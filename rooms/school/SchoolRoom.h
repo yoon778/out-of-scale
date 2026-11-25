@@ -55,7 +55,8 @@ class SchoolRoom {
     glm::vec3 notebookCenter() const { return notebook_.center; }
     bool boardsReady() const;
     static constexpr std::array<float, 4> boardX{-3.04f, -1.58f, -.12f, 1.34f};
-    static constexpr std::array<int, 4> boardStart{1, 0, 1, 1}, boardGoal{1, 3, 0, 2};
+    static constexpr int boardStopCount = 8;
+    static constexpr std::array<int, 4> boardStart{1, 2, 3, 5}, boardGoal{1, 5, 2, 6};
     glm::vec3 boardHandle(int index) const;
     bool canAdjustProjector(const Camera& camera) const;
     bool toggleProjector(const Camera& camera);

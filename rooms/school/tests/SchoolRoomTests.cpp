@@ -62,8 +62,18 @@ bool turnMirrorToNotebook(SchoolRoom& room, Camera& camera) {
     room.rotateMirror(std::atan2(bisector.x, bisector.y) - std::atan2(normal.x, normal.z));
     return room.toggleMirror(camera);
 }
+std::vector<int> boardPresses() {
+    std::vector<int> presses;
+    for (int index = 0; index < 4; ++index) {
+        const int steps = (SchoolRoom::boardGoal[index] - SchoolRoom::boardStart[index] +
+                          SchoolRoom::boardStopCount) % SchoolRoom::boardStopCount;
+        for (int step = 0; step < steps; ++step)
+            presses.push_back(index);
+    }
+    return presses;
+}
 void solveBoards(SchoolRoom& room, Camera& camera) {
-    for (int index : {0, 0, 1, 1, 1, 2, 3, 3, 3}) {
+    for (int index : boardPresses()) {
         camera.feet = {SchoolRoom::boardX[index], 0, -2.18f};
         camera.grounded = true;
         camera.resetMotion();
@@ -146,17 +156,22 @@ int runTests() {
     check(blocked == 0, "furniture and gallery do not hide the aligned study");
     check(projectionError < 0.00001f, "surface drawing preserves the stair projection");
     auto packed = [](const std::array<int, 4>& state) {
-        return state[0] + 4 * state[1] + 16 * state[2] + 64 * state[3];
+        int result = 0;
+        for (int stop : state)
+            result = result * SchoolRoom::boardStopCount + stop;
+        return result;
     };
     std::vector<std::array<int, 4>> states{SchoolRoom::boardGoal};
-    std::array<int, 256> distance;
+    constexpr int stateCount = SchoolRoom::boardStopCount * SchoolRoom::boardStopCount *
+                               SchoolRoom::boardStopCount * SchoolRoom::boardStopCount;
+    std::array<int, stateCount> distance;
     distance.fill(-1);
     distance[packed(states.front())] = 0;
     for (size_t i = 0; i < states.size(); ++i) {
         for (int board = 0; board < 4; ++board) {
             auto previous = states[i];
-            // Three forward presses undo a single press of that board.
-            for (int step = 0; step < 3; ++step)
+            // A full cycle minus one press finds the predecessor of this state.
+            for (int step = 1; step < SchoolRoom::boardStopCount; ++step)
                 SchoolRoom::advanceBoards(previous, board);
             if (distance[packed(previous)] < 0) {
                 distance[packed(previous)] = distance[packed(states[i])] + 1;
@@ -164,21 +179,40 @@ int runTests() {
             }
         }
     }
-    check(states.size() == 256, "every four-board arrangement can return to the goal");
-    check(distance[packed(SchoolRoom::boardStart)] == 9,
-          "the new scramble requires at least nine board moves");
-    // The printed height clues determine one arrangement among all permutations of the four heights.
-    std::array<int, 4> permutation{1, 2, 3, 4};
-    int matching = 0;
-    bool matchesGoal = false;
-    do {
-        const auto [first, second, third, fourth] = permutation;
-        if (second == 4 && third == 1 && fourth > first) {
-            ++matching;
-            matchesGoal |= std::array{first - 1, second - 1, third - 1, fourth - 1} == SchoolRoom::boardGoal;
+    check(states.size() == stateCount, "every eight-stop board arrangement can return to the goal");
+    check(distance[packed(SchoolRoom::boardStart)] == 11,
+          "the independent scramble takes eleven presses without disturbing solved neighbors");
+    for (int board = 0; board < 4; ++board) {
+        room.reset();
+        Camera boardCamera;
+        std::array<bool, SchoolRoom::boardStopCount> seen{};
+        float lowest = 100, highest = -100;
+        for (int press = 0; press < SchoolRoom::boardStopCount; ++press) {
+            boardCamera.feet = {SchoolRoom::boardX[board], 0, -2.18f};
+            boardCamera.grounded = true;
+            boardCamera.resetMotion();
+            boardCamera.face(room.boardHandle(board) + glm::vec3(0, .55f, 0));
+            const auto positions = room.boardPositions_;
+            const auto offsets = room.boardOffsets_;
+            check(room.moveBoard(boardCamera), "each board remains reachable at every height");
+            tick(room, boardCamera, {}, 36);
+            for (int other = 0; other < 4; ++other)
+                if (other != board)
+                    check(room.boardPositions_[other] == positions[other] && room.boardOffsets_[other] == offsets[other],
+                          "moving a board leaves every other board's number and height unchanged");
+            seen[room.boardPositions_[board]] = true;
+            lowest = std::min(lowest, room.boardShift(board));
+            highest = std::max(highest, room.boardShift(board));
+            check(1.235f + room.boardShift(board) > .35f && 3.205f + room.boardShift(board) < 4.13f,
+                  "expanded travel keeps the full board inside the rail and clear of floor and ceiling");
         }
-    } while (std::next_permutation(permutation.begin(), permutation.end()));
-    check(matching == 1 && matchesGoal, "the simple number clues imply exactly the existing board goal");
+        check(std::all_of(seen.begin(), seen.end(), [](bool visited) { return visited; }) &&
+                  room.boardPositions_ == SchoolRoom::boardStart,
+              "eight presses visit every stop and wrap back to the initial arrangement");
+        check(highest - lowest > .90f && highest - lowest < .92f,
+              "each independent board has over twice the original physical travel");
+    }
+    room.reset();
     float initialVisible = room.boardVisibility();
     std::vector<glm::vec3> coveredInitially;
     for (const auto& stroke : room.chalk_)
@@ -658,7 +692,7 @@ int runTests() {
     check(room.inspectMirror(camera), "read the enlarged notebook during the continuous route");
     check(walkTo(room, camera, {-4.0f, 2.59f}) && walkTo(room, camera, {-4.0f, -2.18f}),
           "walk around the mirror along the window aisle");
-    for (int index : {0, 0, 1, 1, 1, 2, 3, 3, 3}) {
+    for (int index : boardPresses()) {
         check(walkTo(room, camera, {SchoolRoom::boardX[index], -2.18f}),
               "reach the corresponding board rail");
         camera.face(room.boardHandle(index) + glm::vec3(0, .55f, 0));
@@ -1172,10 +1206,10 @@ int runTests() {
         check(first < middle * .3f && room.cupboardAngle() > 1.57079f && bounded,
               "cupboard accelerates gently, respects speed cap and settles exactly at both frame rates");
     }
-    // Every physical press counts even if the previous linked panels are still moving.
+    // Every physical press counts even while the previously selected panel is moving.
     room.reset();
     camera = Camera();
-    for (int index : {0, 0, 1, 1, 1, 2, 3, 3, 3}) {
+    for (int index : boardPresses()) {
         camera.feet = {SchoolRoom::boardX[index], 0, -2.18f};
         camera.resetMotion();
         camera.face(room.boardHandle(index) + glm::vec3(0, .55f, 0));
@@ -1185,7 +1219,7 @@ int runTests() {
         room.update(camera, {}, .05f);
     }
     check(room.boardPositions_ == SchoolRoom::boardGoal && !room.boardsReady(),
-          "rapid solution accepts all nine presses but waits for panels to settle");
+          "rapid solution accepts all eleven presses but waits for panels to settle");
     tick(room, camera, {}, 32);
     check(room.boardsReady() && room.boardOffsets_ == std::array<float, 4>{},
           "retargeted panels finish exactly at the solved drawing");
