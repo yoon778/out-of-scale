@@ -441,14 +441,42 @@ std::optional<float> SchoolCorridor::doorViewAlignment(const Camera& camera) con
     }
     return std::clamp(1 - error / .12f, 0.0f, 1.0f);
 }
+SchoolCorridor::MaterializationTarget SchoolCorridor::materializationTarget(const Camera& camera) const {
+    if (holdingClassroomKey())
+        return MaterializationTarget::none;
+    if (!forming_ && std::abs(angle_ - halfPi) < cupboardAngleTolerance &&
+        recognition_ >= recognitionDuration && alignment(camera) >= doorAlignmentThreshold)
+        return MaterializationTarget::doorway;
+    if (!bridgeForming_ && bridgeHeld_ >= bridgeRecognitionDuration &&
+        bridgeAlignment(camera) >= bridgeAlignmentThreshold)
+        return MaterializationTarget::bridge;
+    return MaterializationTarget::none;
+}
+const wchar_t* SchoolCorridor::materializationLabel(const Camera& camera) const {
+    switch (materializationTarget(camera)) {
+    case MaterializationTarget::doorway: return L"문 실물화";
+    case MaterializationTarget::bridge: return L"발판 실물화";
+    default: return nullptr;
+    }
+}
+bool SchoolCorridor::materialize(const Camera& camera) {
+    switch (materializationTarget(camera)) {
+    case MaterializationTarget::doorway:
+        forming_ = true;
+        targetOpen_ = false;
+        return true;
+    case MaterializationTarget::bridge:
+        bridgeForming_ = true;
+        return true;
+    default:
+        return false;
+    }
+}
 void SchoolCorridor::updateIllusion(const Camera& camera, float dt) {
     if (!forming_) {
         const float score = std::abs(angle_ - halfPi) < cupboardAngleTolerance ? alignment(camera) : 0;
-        recognition_ = advanceAlignmentHold(recognition_, score, doorAlignmentThreshold, dt);
-        if (score >= doorAlignmentThreshold && recognition_ >= recognitionDuration) {
-            forming_ = true;
-            targetOpen_ = false;
-        }
+        recognition_ = std::min(recognitionDuration,
+            advanceAlignmentHold(recognition_, score, doorAlignmentThreshold, dt));
         return;
     }
     if (formation_ < 1)
@@ -927,15 +955,15 @@ std::optional<AlignmentFeedback> SchoolCorridor::alignmentFeedback(const Camera&
     if (!bridgeForming_) {
         if (const auto score = bridgeViewAlignment(camera))
             return AlignmentFeedback{*score, bridgeAlignmentThreshold, *score >= bridgeAlignmentThreshold,
-                                     std::clamp(bridgeHeld_ / .5f, 0.f, 1.f)};
+                                     std::clamp(bridgeHeld_ / bridgeRecognitionDuration, 0.f, 1.f)};
     }
     return std::nullopt;
 }
 void SchoolCorridor::updateBridge(const Camera& camera, float dt) {
     if (!bridgeForming_) {
         const float score = bridgeAlignment(camera);
-        bridgeHeld_ = advanceAlignmentHold(bridgeHeld_, score, bridgeAlignmentThreshold, dt);
-        bridgeForming_ = score >= bridgeAlignmentThreshold && bridgeHeld_ >= .5f;
+        bridgeHeld_ = std::min(bridgeRecognitionDuration,
+            advanceAlignmentHold(bridgeHeld_, score, bridgeAlignmentThreshold, dt));
         return;
     }
     bridgeFormation_ = std::min(1.0f, bridgeFormation_ + dt / formationDuration);

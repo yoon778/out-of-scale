@@ -43,6 +43,7 @@ class SchoolRoom {
     void reset();
     void update(Camera& camera, const Input& input, float elapsed, bool active = true);
     float alignment(const Camera& camera) const;
+    bool materialize(const Camera& camera);
     bool moveBoard(const Camera& camera);
     bool inspectMirror(const Camera& camera);
     bool toggleMirror(const Camera& camera);
@@ -132,6 +133,9 @@ class SchoolRoom {
     void scene(Renderer& renderer, const Camera& camera, bool reflection,
                const std::optional<perspective::Pose>& placement) const;
     const wchar_t* interactionLabel(const Camera& camera) const;
+    enum class MaterializationTarget { none, stairs, corridor };
+    MaterializationTarget materializationTarget(const Camera& camera) const;
+    const wchar_t* materializationLabel(const Camera& camera) const;
     void drawNotebookPages(Renderer& renderer, int width, int height, float scale) const;
     void hud(Renderer& renderer, const Camera& camera, int width, int height,
              const std::optional<perspective::Pose>& placement) const;

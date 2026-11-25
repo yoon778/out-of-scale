@@ -442,7 +442,7 @@ void SchoolRoom::update(Camera& camera, const Input& input, float elapsed, bool 
                         glm::dot(projectorTarget, projectorRotation() * projectorTarget) >=
                             std::cos(glm::radians(projectorAimToleranceDegrees)) &&
                         boardVisibility() > .85f;
-    // Recognition needs a brief steady view. Once committed, the transition can finish while moving.
+    // Recognition only readies the E action. Once committed, formation can finish while moving.
     if (materializing_) {
         formation_ = std::min(1.0f, formation_ + dt / formationDuration);
         if (formation_ >= 1) {
@@ -451,11 +451,8 @@ void SchoolRoom::update(Camera& camera, const Input& input, float elapsed, bool 
         }
     } else if (!stairsReady_) {
         const float score = projectorAligned_ ? alignment(camera) : 0;
-        alignmentHeld_ = advanceAlignmentHold(alignmentHeld_, score, stairAlignmentThreshold, dt);
-        if (score >= stairAlignmentThreshold && alignmentHeld_ >= recognitionDuration) {
-            materializing_ = true;
-            adjustingProjector_ = false;
-        }
+        alignmentHeld_ = std::min(recognitionDuration,
+            advanceAlignmentHold(alignmentHeld_, score, stairAlignmentThreshold, dt));
     }
     if (corridor_.finished(camera))
         escaped_ = true;
@@ -1797,7 +1794,37 @@ std::optional<AlignmentFeedback> SchoolRoom::alignmentFeedback(const Camera& cam
     }
     return corridor_.alignmentFeedback(camera);
 }
+SchoolRoom::MaterializationTarget SchoolRoom::materializationTarget(const Camera& camera) const {
+    if (notebookRatio_ > 0 || corridor_.holdingClassroomKey() || adjustingProjector_ || adjustingMirror_)
+        return MaterializationTarget::none;
+    if (!stairsReady_ && !materializing_ && projectorAligned_ && alignmentHeld_ >= recognitionDuration &&
+        alignment(camera) >= stairAlignmentThreshold)
+        return MaterializationTarget::stairs;
+    if (corridor_.materializationLabel(camera))
+        return MaterializationTarget::corridor;
+    return MaterializationTarget::none;
+}
+const wchar_t* SchoolRoom::materializationLabel(const Camera& camera) const {
+    switch (materializationTarget(camera)) {
+    case MaterializationTarget::stairs: return L"계단 실물화";
+    case MaterializationTarget::corridor: return corridor_.materializationLabel(camera);
+    default: return nullptr;
+    }
+}
+bool SchoolRoom::materialize(const Camera& camera) {
+    switch (materializationTarget(camera)) {
+    case MaterializationTarget::stairs:
+        materializing_ = true;
+        return true;
+    case MaterializationTarget::corridor:
+        return corridor_.materialize(camera);
+    default:
+        return false;
+    }
+}
 const wchar_t* SchoolRoom::interactionLabel(const Camera& camera) const {
+    if (const auto action = materializationLabel(camera))
+        return action;
     if (adjustingProjector_ || adjustingMirror_)
         return L"마침";
     if (canAdjustProjector(camera))
@@ -1927,7 +1954,7 @@ void SchoolRoom::hud(Renderer& r, const Camera& camera, int width, int height,
         const wchar_t* status = materializing_ ? L"계단이 만들어지고 있어요"
                                 : !projectorAligned_ ? L"칠판 완료 · 프로젝터 방향을 맞춰 주세요"
                                 : adjustingProjector_ ? L"투사 완료 · E로 조정을 마쳐 주세요"
-                                : L"투사 완료 · 오른쪽 통로에서 계단 그림을 바라보세요";
+                                : L"투사 완료 · 오른쪽 통로에서 그림을 맞춘 뒤 E를 누르세요";
         const float textWidth = r.textWidth(status, 23 * scale);
         const float x = (width - textWidth) * .5f;
         r.panel(x - 12 * scale, height - 60 * scale, textWidth + 24 * scale, 36 * scale,

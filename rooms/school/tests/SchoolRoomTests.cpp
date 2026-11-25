@@ -32,6 +32,11 @@ void viewStudy(Camera& camera) {
 void tickFor(SchoolRoom& room, Camera& camera, float seconds) {
     tick(room, camera, {}, static_cast<int>(std::ceil(seconds * 120)) + 2);
 }
+void materializeAfterView(SchoolRoom& room, Camera& camera, float recognition, float formation) {
+    tickFor(room, camera, recognition);
+    room.materialize(camera); // A separate E action, including rejected attempts in negative-view tests.
+    tickFor(room, camera, formation);
+}
 void aimProjector(SchoolRoom& room, float fraction = 1) {
     auto start = glm::normalize(SchoolRoom::projectorStartAim - SchoolRoom::projectorOrigin);
     auto target = glm::normalize(SchoolRoom::projectorPaper - SchoolRoom::projectorOrigin);
@@ -504,7 +509,7 @@ int runTests() {
         camera.feet = {4.25f, 0, 2.8f};
         camera.face(SchoolRoom::alignmentFocus);
         camera.yaw += glm::radians(18.f);
-        tickFor(room, camera, SchoolRoom::recognitionDuration + SchoolRoom::formationDuration);
+        materializeAfterView(room, camera, SchoolRoom::recognitionDuration, SchoolRoom::formationDuration);
         check(room.stairsReady(), "approximate projection and a nearby off-center view create walkable stairs");
     }
     for (const auto offset : {glm::vec2(6.f, 0), glm::vec2(0, 8.f), glm::vec2(3.5f, 3.5f)}) {
@@ -524,7 +529,7 @@ int runTests() {
         viewStudy(camera);
         camera.feet = position;
         camera.face(SchoolRoom::alignmentFocus);
-        tickFor(room, camera, SchoolRoom::recognitionDuration + SchoolRoom::formationDuration);
+        materializeAfterView(room, camera, SchoolRoom::recognitionDuration, SchoolRoom::formationDuration);
         if (position.z == 6.f)
             check(!room.stairsReady() && !room.materializing(),
                   "the formerly accepted distant rear view now needs closer stair alignment");
@@ -574,11 +579,52 @@ int runTests() {
     check(!room.alignmentFeedback(camera), "the alignment HUD hides when the player looks away");
     viewStudy(camera);
     tick(room, camera, {}, 27);
-    check(!room.materializing(), "recognition still requires a brief continuous view before 0.25 seconds");
+    check(!room.materialize(camera) && !room.materializing(), "recognition still requires a brief continuous view before 0.25 seconds");
     auto beforeFormation = room.collisionBoxes().size();
     tick(room, camera, {}, 6);
-    check(room.materializing() && !room.stairsReady(),
-          "steady view starts formation automatically without E");
+    const auto confirmWithE = [&](const wchar_t* label) {
+        tickFor(room, camera, 5.f);
+        const auto ready = room.materializationLabel(camera);
+        const auto feedback = room.alignmentFeedback(camera);
+        check(ready && std::wstring_view(ready) == label && feedback && feedback->holdProgress == 1,
+              "a prolonged correct view waits at full readiness and displays the E action");
+        const float held = std::wstring_view(label) == L"계단 실물화" ? room.alignmentHeld_ :
+                           std::wstring_view(label) == L"문 실물화" ? room.corridor_.recognition_ :
+                                                                     room.corridor_.bridgeHeld_;
+        const float duration = std::wstring_view(label) == L"계단 실물화" ? SchoolRoom::recognitionDuration :
+                               std::wstring_view(label) == L"문 실물화" ? SchoolCorridor::recognitionDuration :
+                                                                         SchoolCorridor::bridgeRecognitionDuration;
+        check(held == duration, "waiting cannot bank extra recognition time beyond readiness");
+        const bool started = std::wstring_view(label) == L"계단 실물화" ? room.materializing() :
+                             std::wstring_view(label) == L"문 실물화" ? room.corridorDoorForming() :
+                                                                       room.corridor_.bridgeForming_;
+        check(!started,
+              "waiting alone never starts the requested materialization");
+        Camera turned = camera;
+        turned.yaw += 1;
+        check(!room.materialize(turned) && !room.materializationLabel(turned),
+              "E rejects a stale ready view immediately after looking away");
+        turned = camera;
+        turned.grounded = false;
+        check(!room.materialize(turned), "E rejects a stale ready view while airborne");
+        for (int blocked = 0; blocked < 4; ++blocked) {
+            auto occupied = room;
+            if (blocked == 0) occupied.notebookRatio_ = .1f;
+            if (blocked == 1) occupied.corridor_.keyRatio_ = .1f;
+            if (blocked == 2) occupied.adjustingProjector_ = true;
+            if (blocked == 3) occupied.adjustingMirror_ = true;
+            check(!occupied.materialize(camera) && !occupied.materializationLabel(camera),
+                  "carrying or adjusting reserves E for the existing action");
+        }
+        auto resetReady = room;
+        resetReady.reset();
+        check(!resetReady.materialize(camera), "reset clears a waiting E action");
+        check(room.materialize(camera), "E commits the aligned materialization");
+        check(!room.materialize(camera) && !room.materializationLabel(camera),
+              "another E cannot restart a committed materialization");
+    };
+    confirmWithE(L"계단 실물화");
+    check(room.materializing() && !room.stairsReady(), "E starts the stair formation animation");
     check(room.collisionBoxes().size() == beforeFormation, "unfinished stairs have no invisible collision");
     auto interrupted = room;
     interrupted.reset();
@@ -677,7 +723,7 @@ int runTests() {
     check(glm::distance(Renderer::reflectPoint(reflected, SchoolRoom::mirrorCenter, normal), point) <
               0.00001f,
           "decorative mirror still uses a physical reflection");
-    // Full route uses normal movement, projector controls, mouse look and automatic materialization.
+    // Full route uses normal movement, projector controls, mouse look and explicit E materialization.
     room.reset();
     camera = Camera();
     check(room.toggleProjector(camera), "begin the continuous route by using the projector");
@@ -715,8 +761,8 @@ int runTests() {
     check(walkTo(room, camera, {3.8f, 2.4f}), "continue along the clear side aisle");
     check(walkTo(room, camera, {4.05f, 2.4f}), "approach the art study naturally");
     camera.face(SchoolRoom::alignmentFocus);
-    tickFor(room, camera, SchoolRoom::recognitionDuration + SchoolRoom::formationDuration);
-    check(room.stairsReady(), "discover and materialize with mouse look alone");
+    materializeAfterView(room, camera, SchoolRoom::recognitionDuration, SchoolRoom::formationDuration);
+    check(room.stairsReady(), "discover the aligned image and materialize with E");
     check(walkTo(room, camera, {2.7f, 0.6f}), "walk onto the materialized study");
     check(walkTo(room, camera, {2.9f, -6.1f}) && !room.escaped(),
           "continuous classroom-to-materials-bay route");
@@ -862,15 +908,16 @@ int runTests() {
               partialDoorFeedback->score > 0 && partialDoorFeedback->score < doorFeedback->threshold,
           "the door HUD displays partial alignment before the recognition threshold");
     tick(room, camera, {}, 30);
-    check(!room.corridorDoorForming(), "a brief aligned glance does not materialize the door");
+    check(!room.materialize(camera) && !room.corridorDoorForming(), "a brief aligned glance does not materialize the door");
     camera.yaw += 1.0f;
     tick(room, camera, {}, 30);
     camera.face(SchoolCorridor::illusionFocus);
     tick(room, camera, {}, 30);
     check(!room.corridorDoorForming(), "looking away clears incomplete recognition");
     tick(room, camera, {}, 45);
+    confirmWithE(L"문 실물화");
     check(room.corridorDoorForming() && !room.corridorDoorReady(),
-          "holding the assembled image starts materialization");
+          "E starts materialization of the assembled doorway");
     check(!room.alignmentFeedback(camera), "the door HUD clears when materialization begins");
     const float frozenFormation = room.corridor_.doorwayFormation();
     room.update(camera, {}, 1, false);
@@ -913,7 +960,8 @@ int runTests() {
           "the bridge HUD uses its own recognition threshold and alignment score");
     room.update(camera, {}, 1, false);
     check(!room.corridorBridgeReady(), "pause cannot form a bridge");
-    tickFor(room, camera, .5f + SchoolCorridor::formationDuration);
+    confirmWithE(L"발판 실물화");
+    tickFor(room, camera, SchoolCorridor::formationDuration);
     check(room.corridorBridgeReady(), "the assembled grating becomes a physical crossing");
     check(walkTo(room, camera, {SchoolCorridor::bridgeEye.x, -13.75f}) && camera.feet.y > 1.78f,
           "the formed grating supports walking above the lower level");
@@ -1095,6 +1143,7 @@ int runTests() {
         while (room.corridorDoorFormation() < 1 && elapsed < 3) {
             room.update(camera, {}, 1.0f / rate);
             elapsed += 1.0f / rate;
+            room.materialize(camera); // Press E when the view becomes ready.
             stayedClosedWhileForming &= room.corridorDoorFormation() == 1 || room.corridor_.doorwayOpening() == 0;
         }
         const float expected = SchoolCorridor::recognitionDuration + SchoolCorridor::formationDuration;
@@ -1118,6 +1167,7 @@ int runTests() {
         while (!room.stairsReady() && elapsed < SchoolRoom::recognitionDuration + SchoolRoom::formationDuration + .1f) {
             room.update(camera, {}, 1.0f / rate);
             elapsed += 1.0f / rate;
+            room.materialize(camera); // Press E when the view becomes ready.
         }
         check(room.stairsReady() &&
                   elapsed >= SchoolRoom::recognitionDuration + SchoolRoom::formationDuration &&
@@ -1317,8 +1367,8 @@ int runTests() {
     for (bool bridge : {false, true}) {
         prepareCorridor();
         if (bridge) {
-            tickFor(room, camera, SchoolCorridor::recognitionDuration + SchoolCorridor::formationDuration +
-                                      SchoolCorridor::openingDuration);
+            materializeAfterView(room, camera, SchoolCorridor::recognitionDuration,
+                                 SchoolCorridor::formationDuration + SchoolCorridor::openingDuration);
             camera.feet = SchoolCorridor::bridgeEye - glm::vec3(0, 1.65f, 0);
             camera.resetMotion();
             camera.face(SchoolCorridor::bridgeFocus);
@@ -1368,8 +1418,8 @@ int runTests() {
         } else {
             prepareCorridor();
             if (puzzle == 2) {
-                tickFor(room, camera, SchoolCorridor::recognitionDuration + SchoolCorridor::formationDuration +
-                                          SchoolCorridor::openingDuration);
+                materializeAfterView(room, camera, SchoolCorridor::recognitionDuration,
+                                     SchoolCorridor::formationDuration + SchoolCorridor::openingDuration);
                 camera.feet = SchoolCorridor::bridgeEye - glm::vec3(0, 1.65f, 0);
                 camera.resetMotion();
                 camera.face(SchoolCorridor::bridgeFocus);
@@ -1412,6 +1462,7 @@ int runTests() {
         tick(room, camera, {}, 180);
         const auto feedback = room.alignmentFeedback(camera);
         check(foundFormerBand && feedback && !feedback->aligned && feedback->holdProgress == 0 &&
+                  !room.materialize(camera) &&
                   (puzzle == 0 ? !room.materializing() && !room.stairsReady() :
                    puzzle == 1 ? !room.corridorDoorForming() : !room.corridorBridgeReady()),
               "waiting at an old outer-band view cannot materialize the tightened puzzle: " + std::to_string(puzzle));
