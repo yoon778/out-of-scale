@@ -1944,7 +1944,7 @@ void SchoolRoom::hud(Renderer& r, const Camera& camera, int width, int height,
     r.panel(width / 2.0f - 1.0f, height / 2.0f - 1.0f, 2, 2, dot);
     glEnable(GL_DEPTH_TEST);
 }
-void SchoolRoom::draw(Renderer& r, const Camera& camera, int width, int height) const {
+void SchoolRoom::draw(Renderer& r, const Camera& camera, int width, int height, bool showHud) const {
     glm::vec3 eye = camera.eye(), normal = mirrorNormal();
     glm::mat4 projection = glm::perspective(glm::radians(68.0f), float(width) / height, 0.05f, 50.0f);
     const auto target = eye + camera.direction();
@@ -1977,6 +1977,7 @@ void SchoolRoom::draw(Renderer& r, const Camera& camera, int width, int height) 
     scene(r, camera, false, placement);
     if (reflect)
         r.mirror(glass, mirrorRight, mirrorUp, reflectedVP);
-    hud(r, camera, width, height, placement);
+    if (showHud) hud(r, camera, width, height, placement);
+    else r.flush();
 }
 } // namespace school

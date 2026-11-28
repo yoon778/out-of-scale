@@ -377,11 +377,22 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
     return 0;
 }
 
-int runGame(GLFWwindow* window, Map activeMap) {
+int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
     using Theme = MapPreview::Theme;
     PauseMenu pause;
     if (!pause.initialize()) {
         return 1;
+    }
+    if (showTitle) {
+        const auto selectRoom = [&](int key) {
+            const auto destination = mapForKey(key);
+            if (!destination) return false;
+            activeMap = *destination;
+            showTitle = false;
+            return true;
+        };
+        if (!pause.showTitle(window, restoreFullscreen, selectRoom)) return 1;
+        if (glfwWindowShouldClose(window)) return 0;
     }
     school::PreviewState schoolState;
     SchoolAudio schoolAudio{pause, schoolState};
@@ -420,6 +431,12 @@ int runGame(GLFWwindow* window, Map activeMap) {
                 0, updateAudioAndRestoreFullscreen, &schoolPause, &schoolAudio,
                 [](void* context, GLFWwindow* target) { static_cast<SchoolAudio*>(context)->frame(target); }
             };
+            if (showTitle) {
+                navigation.drawEntrance = [&](int width, int height, float progress) {
+                    return pause.drawSchoolEntrance(window, width, height, progress);
+                };
+                showTitle = false;
+            }
             result = school::runPreview(window, schoolState, {}, &navigation);
             if (const auto map = mapForKey(navigation.requestedKey)) {
                 activeMap = *map;
@@ -464,7 +481,7 @@ int main(int argc, char* argv[]) {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    const char* initialTitle = startMap == Map::Test ? lockedTitle : "Out of Scale | School";
+    const char* initialTitle = startMap == Map::Test ? lockedTitle : "Out of Scale";
     GLFWmonitor* monitor = glfwGetPrimaryMonitor();
     const GLFWvidmode* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
     if (mode) {
@@ -490,7 +507,7 @@ int main(int argc, char* argv[]) {
         if (!audio.initialize()) {
             std::cerr << "Audio initialization failed; continuing without audio\n";
         }
-        result = runGame(window, startMap);
+        result = runGame(window, startMap, startMap == Map::School);
         audio.shutdown();
     } else {
         std::cerr << glewGetErrorString(status) << '\n';

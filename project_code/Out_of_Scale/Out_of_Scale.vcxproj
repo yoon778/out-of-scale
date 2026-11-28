@@ -156,6 +156,7 @@
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
   <Target Name="CopySchoolArtwork" AfterTargets="Build">
+    <Copy SourceFiles="$(ProjectDir)assets\title-night-corridor.png;$(ProjectDir)assets\title-entrance.wav" DestinationFolder="$(TargetDir)assets\" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)..\..\rooms\school\assets\art-class-still-life-v2.png" DestinationFolder="$(TargetDir)assets\" SkipUnchangedFiles="true" />
     <Copy Condition="'$(OpenGLRoot)'!=''" SourceFiles="$(OpenGLRoot)\bin\x64\glew32.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
   </Target>

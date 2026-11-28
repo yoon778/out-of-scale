@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SchoolRoom.h"
+#include <functional>
 #include <string>
 
 struct GLFWwindow;
@@ -26,6 +27,8 @@ struct PreviewNavigation {
     const PreviewPause* pause = nullptr;
     void* frameContext = nullptr;
     void (*afterUpdate)(void*, GLFWwindow*) = nullptr;
+    // Draw over the first classroom view until the opening finishes.
+    std::function<bool(int, int, float)> drawEntrance;
 };
 
 int runPreview(GLFWwindow* window, PreviewState& preview, const std::string& captureFolder = {},
