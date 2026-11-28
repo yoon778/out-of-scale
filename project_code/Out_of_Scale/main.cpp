@@ -268,11 +268,22 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
     return 0;
 }
 
-int runGame(GLFWwindow* window, Map activeMap) {
+int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
     using Theme = MapPreview::Theme;
     PauseMenu pause;
     if (!pause.initialize()) {
         return 1;
+    }
+    if (showTitle) {
+        const auto selectRoom = [&](int key) {
+            const auto destination = mapForKey(key);
+            if (!destination) return false;
+            activeMap = *destination;
+            showTitle = false;
+            return true;
+        };
+        if (!pause.showTitle(window, restoreFullscreen, selectRoom)) return 1;
+        if (glfwWindowShouldClose(window)) return 0;
     }
     const school::PreviewPause schoolPause{
         &pause,
@@ -298,6 +309,12 @@ int runGame(GLFWwindow* window, Map activeMap) {
         case Map::School: {
             glfwSetWindowTitle(window, "Out of Scale | School");
             school::PreviewNavigation navigation{0, restoreFullscreen, &schoolPause};
+            if (showTitle) {
+                navigation.drawEntrance = [&](int width, int height, float progress) {
+                    return pause.drawSchoolEntrance(window, width, height, progress);
+                };
+                showTitle = false;
+            }
             result = school::runPreview(window, schoolState, {}, &navigation);
             if (const auto map = mapForKey(navigation.requestedKey)) {
                 activeMap = *map;
@@ -342,7 +359,7 @@ int main(int argc, char* argv[]) {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    const char* initialTitle = startMap == Map::Test ? lockedTitle : "Out of Scale | School";
+    const char* initialTitle = startMap == Map::Test ? lockedTitle : "Out of Scale";
     GLFWmonitor* monitor = glfwGetPrimaryMonitor();
     const GLFWvidmode* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
     if (mode) {
@@ -364,7 +381,7 @@ int main(int argc, char* argv[]) {
     const GLenum status = glewInit();
     int result = 1;
     if (status == GLEW_OK) {
-        result = runGame(window, startMap);
+        result = runGame(window, startMap, startMap == Map::School);
     } else {
         std::cerr << glewGetErrorString(status) << '\n';
     }
