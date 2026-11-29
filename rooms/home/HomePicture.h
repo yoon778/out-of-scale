@@ -3,6 +3,7 @@
 #include "../shared/BoxRenderer.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <optional>
@@ -29,6 +30,26 @@ inline constexpr glm::vec3 hiddenTarget{
     canvasCenter.y + (keyholeCap.y - .5f) * canvasSize.y,
     canvasCenter.z + keyholeLayer * .0012f,
 };
+
+inline const auto& keyholeOutline() {
+    static const auto outline = [] {
+        constexpr int capSamples = 21;
+        // Follow the circular cap until it meets the tapered stem on either side.
+        const float start = -1.069f;
+        const float sweep = std::numbers::pi_v<float> - 2.0f * start;
+        std::array<glm::vec2, capSamples + 2> points;
+        for (int i = 0; i < capSamples; ++i) {
+            const float angle = start + sweep * static_cast<float>(i) / (capSamples - 1);
+            points[i] = keyholeCap + keyholeRadius * glm::vec2{std::cos(angle), std::sin(angle)};
+        }
+        points[capSamples] = {keyholeCap.x - keyholeStemBottomHalf, keyholeStemBottom};
+        points[capSamples + 1] = {keyholeCap.x + keyholeStemBottomHalf, keyholeStemBottom};
+        return points;
+    }();
+    return outline;
+}
+
+inline constexpr glm::vec2 keyholeFillCenter{keyholeCap.x, .218f};
 
 inline std::optional<float> hiddenKeyholeHit(glm::vec3 eye, glm::vec3 direction, float reach) {
     if (eye.z <= hiddenTarget.z || direction.z >= -.0001f) return std::nullopt;
@@ -152,14 +173,82 @@ inline const Art& art() {
             ellipse({x-.007f,.658f}, {.008f,.008f}, 10, {.94f,.81f,.58f});
         }
         result.pupilCount = static_cast<GLsizei>(result.vertices.size()) - result.backdropCount;
-        constexpr glm::vec3 keyholeShadow{.22f,.145f,.10f};
-        ellipse(keyholeCap, keyholeRadius, keyholeLayer, keyholeShadow);
-        quad({keyholeCap.x - keyholeStemTopHalf,keyholeStemTop},
-             {keyholeCap.x + keyholeStemTopHalf,keyholeStemTop},
-             {keyholeCap.x + keyholeStemBottomHalf,keyholeStemBottom},
-             {keyholeCap.x - keyholeStemBottomHalf,keyholeStemBottom}, keyholeLayer, keyholeShadow);
+        const auto& mark = keyholeOutline();
+        const auto wornGrain = [](glm::vec2 point) {
+            return keyholeFillCenter + (point - keyholeFillCenter) * 1.13f + glm::vec2{-.002f,.001f};
+        };
+        for (size_t i = 0; i < mark.size(); ++i) {
+            const auto next = (i + 1) % mark.size();
+            triangle(wornGrain(keyholeFillCenter), wornGrain(mark[i]), wornGrain(mark[next]),
+                     keyholeLayer, {.525f,.372f,.222f});
+            triangle(keyholeFillCenter, mark[i], mark[next], keyholeLayer + .25f, {.185f,.121f,.078f});
+        }
         return result;
     }();
     return painting;
+}
+
+inline const std::vector<MeshVertex>& socketRecess() {
+    static const auto recess = [] {
+        std::vector<MeshVertex> vertices;
+        // The empty mortise faces -Z. Its outside follows the removable plate's footprint.
+        const auto triangle = [&](glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 color) {
+            vertices.insert(vertices.end(), {{a,color}, {c,color}, {b,color}});
+        };
+        const auto quad = [&](glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, glm::vec3 color) {
+            triangle(a,b,c,color);
+            triangle(a,c,d,color);
+        };
+        constexpr std::array<glm::vec2, 8> mortise{{
+            {-.106f,-.160f}, {.106f,-.160f}, {.120f,-.146f}, {.120f,.146f},
+            {.106f,.160f}, {-.106f,.160f}, {-.120f,.146f}, {-.120f,-.146f},
+        }};
+        constexpr std::array<glm::vec3, 8> rimTones{{
+            {.38f,.26f,.15f}, {.42f,.29f,.16f}, {.46f,.31f,.17f}, {.52f,.36f,.21f},
+            {.56f,.40f,.24f}, {.57f,.41f,.25f}, {.50f,.35f,.20f}, {.42f,.29f,.17f},
+        }};
+        for (size_t i = 0; i < mortise.size(); ++i) {
+            const auto a = mortise[i];
+            const auto b = mortise[(i + 1) % mortise.size()];
+            const glm::vec2 inset{.86f,.90f};
+            quad({a,-.019f}, {b,-.019f}, {b * inset,-.003f}, {a * inset,-.003f}, rimTones[i]);
+            triangle({0,0,-.001f}, {a * inset,-.001f}, {b * inset,-.001f}, {.30f,.19f,.107f});
+        }
+
+        const auto fit = [](glm::vec2 point) {
+            constexpr glm::vec2 center{keyholeCap.x, (keyholeCap.y + keyholeRadius.y + keyholeStemBottom) * .5f};
+            return (point - center) * canvasSize * 1.62f;
+        };
+        const auto& mark = keyholeOutline();
+        const auto center = fit(keyholeFillCenter);
+        for (size_t i = 0; i < mark.size(); ++i) {
+            const auto a = fit(mark[i]);
+            const auto b = fit(mark[(i + 1) % mark.size()]);
+            const auto lip = [&](glm::vec2 point) {
+                return center + (point - center) * 1.14f;
+            };
+            const glm::vec3 tone = b.x < a.x ? glm::vec3{.54f,.37f,.208f} : glm::vec3{.43f,.282f,.153f};
+            quad({lip(a),-.006f}, {lip(b),-.006f}, {b,-.002f}, {a,-.002f}, tone);
+            triangle({center,-.002f}, {a,-.002f}, {b,-.002f}, {.078f,.047f,.027f});
+        }
+
+        constexpr std::array<glm::vec2, 8> screwOutline{{
+            {1,0}, {.707f,.707f}, {0,1}, {-.707f,.707f},
+            {-1,0}, {-.707f,-.707f}, {0,-1}, {.707f,-.707f},
+        }};
+        for (float y : {-.121f,.121f}) {
+            const glm::vec2 screw{0,y};
+            for (size_t i = 0; i < screwOutline.size(); ++i) {
+                const auto a = screwOutline[i];
+                const auto b = screwOutline[(i + 1) % screwOutline.size()];
+                quad({screw + a * .014f,-.005f}, {screw + b * .014f,-.005f},
+                     {screw + b * .008f,-.003f}, {screw + a * .008f,-.003f}, {.44f,.305f,.185f});
+                triangle({screw,-.003f}, {screw + a * .008f,-.003f},
+                         {screw + b * .008f,-.003f}, {.105f,.062f,.035f});
+            }
+        }
+        return vertices;
+    }();
+    return recess;
 }
 } // namespace home_picture

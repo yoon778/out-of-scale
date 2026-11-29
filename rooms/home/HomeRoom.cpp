@@ -35,6 +35,7 @@ constexpr Box monitor{{5.505f, 1.85f, 3.0f}, {0.05f, 1.80f, 3.20f}};
 constexpr Box monitorBody{{5.61f, 1.85f, 3.0f}, {0.20f, 2.0f, 3.40f}};
 constexpr Box cabinetBody{{3.75f, 1.35f, 5.65f}, {3.60f, 2.70f, 1.28f}};
 constexpr Box cabinetFront{{3.75f, 1.35f, 4.99f}, {3.60f, 2.50f, 0.08f}};
+constexpr glm::vec3 cabinetSocketCenter{3.75f, 1.35f, 4.94f};
 constexpr glm::vec3 leftHinge{1.95f, 1.35f, 4.99f};
 constexpr glm::vec3 rightHinge{5.55f, 1.35f, 4.99f};
 constexpr glm::vec3 cabinetLeafSize{1.80f, 2.50f, .08f};
@@ -320,6 +321,8 @@ bool HomeRoom::initialize() {
     auto movable = bedroomMesh().vertices;
     const auto& painting = home_picture::art().vertices;
     movable.insert(movable.end(), painting.begin(), painting.end());
+    const auto& recess = home_picture::socketRecess();
+    movable.insert(movable.end(), recess.begin(), recess.end());
     finaleVisualFirst_ = static_cast<GLint>(movable.size());
     const auto finaleVisual = home_finale::visualVertices();
     movable.insert(movable.end(), finaleVisual.begin(), finaleVisual.end());
@@ -758,7 +761,7 @@ void HomeRoom::interact(const glm::vec3& eye, const glm::vec3& direction) {
         const int index = heldPortable_;
         if (index == socketObject && !socketInstalled_ &&
             aimsAt(eye,direction,cabinetFront,visibleRange(eye,direction,reach))) {
-            portable_[index].center = {3.75f,1.35f,4.94f};
+            portable_[index].center = cabinetSocketCenter;
             portable_[index].yaw = 0.0f;
             portable_[index].loose = false;
             socketFlat_ = false;
@@ -1068,6 +1071,11 @@ void HomeRoom::drawBedroom() const {
     const auto right = glm::rotate(glm::translate(model, rightHinge), -swingAngle(cabinetSwing_), {0.0f, 1.0f, 0.0f});
     drawHomeMesh(renderer_, HomeMesh::CabinetLeftDoor, left);
     drawHomeMesh(renderer_, HomeMesh::CabinetRightDoor, right);
+    if (!socketInstalled_) {
+        const auto first = static_cast<GLint>(bedroomMesh().vertices.size() + home_picture::art().vertices.size());
+        const auto count = static_cast<GLsizei>(home_picture::socketRecess().size());
+        renderer_.drawMovableMesh(first, count, glm::translate(model, cabinetSocketCenter), glm::vec3{1.0f});
+    }
     drawHomeMesh(renderer_, HomeMesh::Shelf, glm::translate(model, shelf.center));
 }
 
