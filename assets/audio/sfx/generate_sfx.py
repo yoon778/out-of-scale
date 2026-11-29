@@ -5,6 +5,7 @@ Run: python generate_sfx.py --output <directory> --proof <temp.json>
 
 No external samples, music models, network, playback, or required attribution.
 The WAVs are mono 32000 Hz PCM16 RIFF; loops repeat their whole file.
+The recorded footsteps and landing are prepared separately and credited in footsteps-credit.txt.
 """
 
 import argparse
@@ -17,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 RATE = 32000
-NAMES = ("footstep", "land", "grab", "place", "bookcase", "lift")
+NAMES = ("grab", "place", "bookcase", "lift")
 
 
 def colored(sample_count, seed, low, high, tilt=0.4, resonances=()):
@@ -57,34 +58,14 @@ def strike(time, start, frequencies, decay):
 
 
 def one_shot(name):
-    duration = {"footstep": 0.18, "land": 0.26, "grab": 0.13, "place": 0.22}[name]
+    duration = {"grab": 0.13, "place": 0.22}[name]
     sample_count = round(duration * RATE)
     time = np.arange(sample_count) / RATE
-    seed = 4131 + NAMES.index(name)
+    seed = 4133 + NAMES.index(name)
     contact = colored(sample_count, seed, 620, 3800, 0.20)
     brush = colored(sample_count, seed + 80, 1550, 5300, 0.24)
 
-    if name == "footstep":
-        # Two dry sole contacts with a short scuff between them.
-        signal = (
-            0.43 * contact * env(time, 0.003, 0.013, 0.0008)
-            + strike(time, 0.003, ((342, 0.32), (788, 0.19)), 0.012)
-        )
-        signal += (
-            0.17 * brush * env(time, 0.015, 0.023, 0.009)
-            + 0.19 * contact * env(time, 0.040, 0.010, 0.0012)
-        )
-    elif name == "land":
-        # Two partially overlapping sole slaps. The low body is a brief layer.
-        signal = (
-            0.53 * contact * env(time, 0.004, 0.021, 0.0009)
-            + strike(time, 0.004, ((235, 0.38), (524, 0.24), (1042, 0.10)), 0.020)
-        )
-        signal += (
-            0.30 * brush * env(time, 0.026, 0.019, 0.0011)
-            + strike(time, 0.029, ((328, 0.21), (712, 0.12)), 0.017)
-        )
-    elif name == "grab":
+    if name == "grab":
         # Fabric grip followed by a bright rising pair of mechanical contacts.
         signal = (
             0.21 * brush * env(time, 0.002, 0.011, 0.003)
@@ -165,8 +146,6 @@ def make(name, output):
     is_loop = name in ("bookcase", "lift")
     signal = continuous(name) if is_loop else one_shot(name)
     target_peak = {
-        "footstep": 0.27,
-        "land": 0.36,
         "grab": 0.26,
         "place": 0.30,
         "bookcase": 0.28,
@@ -216,7 +195,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     records = [make(name, args.output) for name in NAMES]
-    assert len({record["sha256"] for record in records}) == 6
+    assert len({record["sha256"] for record in records}) == len(NAMES)
     text = json.dumps(records, indent=2)
     if args.proof:
         args.proof.write_text(text, encoding="utf-8")

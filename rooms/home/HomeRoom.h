@@ -71,8 +71,7 @@ private:
     void updatePortables(float elapsed, const glm::vec3& eye, const glm::vec3& direction);
     bool grabPortable(const glm::vec3& eye, const glm::vec3& direction);
     void updateDoors(float elapsed, const glm::vec3& eye);
-    bool swingBlocked(const glm::vec3& center, const glm::vec3& size,
-                      const glm::vec3& eye) const;
+    bool swingBlockedByProp(const glm::vec3& center, const glm::vec3& size) const;
     glm::mat4 portableModel(int index) const;
     bool overlapsPortable(const glm::vec3& center, const glm::vec3& size, float yaw, int ignore = -1) const;
 

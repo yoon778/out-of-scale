@@ -320,7 +320,9 @@ inline void architecture(std::vector<MeshVertex>& vertices) {
     box(vertices, {hallCenterX,exitHeight+1.34f,exitZ+.64f}, {2*exitHalfWidth,2.68f,.055f}, {1.0f,.90f,.67f});
 }
 
-inline void locker(std::vector<MeshVertex>& vertices, glm::vec3 body, glm::vec3 face, int doors) {
+inline void locker(std::vector<MeshVertex>& vertices, glm::vec3 body, glm::vec3 face, int doors,
+                   float height = 1.0f) {
+    const auto first = vertices.size();
     box(vertices, {0,0,.012f}, {1,1,.976f}, body);
     for (int i = 0; i < doors; ++i) {
         const float width = .92f / static_cast<float>(doors);
@@ -330,6 +332,103 @@ inline void locker(std::vector<MeshVertex>& vertices, glm::vec3 body, glm::vec3 
         box(vertices, {x,.17f,-.498f}, {width*.42f,.021f,.004f}, body*.64f);
         box(vertices, {x + width*.28f,-.02f,-.497f}, {.022f,.14f,.006f}, bronze);
     }
+    if (height < 1.0f) {
+        for (auto i = first; i < vertices.size(); ++i)
+            vertices[i].position.y = -.5f + (vertices[i].position.y + .5f)*height;
+    }
+}
+
+enum class Bookmark { None, Envelope, Badge, Together };
+
+inline void notebookStroke(std::vector<MeshVertex>& v, glm::vec2 from, glm::vec2 to,
+                           float y, float width, glm::vec3 color) {
+    const auto delta = to - from;
+    const auto edge = glm::normalize(glm::vec2{-delta.y,delta.x}) * width * .5f;
+    const auto point = [y,color](glm::vec2 p) { return MeshVertex{{p.x,y,p.y},color}; };
+    const auto a = point(from-edge), b = point(from+edge);
+    const auto c = point(to+edge), d = point(to-edge);
+    v.insert(v.end(),{a,b,c,c,d,a});
+}
+
+inline void envelope(std::vector<MeshVertex>& v, float z) {
+    constexpr glm::vec3 envelopePaper{.89f,.70f,.50f};
+    constexpr glm::vec3 seam{.56f,.36f,.27f};
+    box(v,{.267f,.470f,z},{.33f,.020f,.276f},seam);
+    plane(v,.110f,.424f,z-.13f,z+.128f,.481f,envelopePaper,envelopePaper*.94f);
+    v.insert(v.end(),{{{.116f,.484f,z-.128f},{.99f,.84f,.67f}},
+                      {{.263f,.484f,z+.033f},{.96f,.78f,.59f}},
+                      {{.418f,.484f,z-.128f},{.99f,.84f,.67f}}});
+    notebookStroke(v,{.116f,z-.127f},{.263f,z+.032f},.487f,.010f,seam);
+    notebookStroke(v,{.263f,z+.032f},{.418f,z-.127f},.487f,.010f,seam);
+    disc(v,{.263f,.491f,z+.031f},.033f,.030f,{.75f,.31f,.24f},{.60f,.23f,.18f});
+}
+
+inline void employeeBadge(std::vector<MeshVertex>& v, float z) {
+    constexpr glm::vec3 teal{.20f,.43f,.52f};
+    box(v,{.275f,.471f,z},{.305f,.022f,.275f},teal);
+    plane(v,.136f,.415f,z-.116f,z+.121f,.484f,{.79f,.89f,.89f},{.93f,.94f,.86f});
+    plane(v,.137f,.412f,z-.122f,z-.079f,.488f,teal,teal);
+    plane(v,.154f,.251f,z-.064f,z+.088f,.489f,{.43f,.65f,.71f},{.32f,.54f,.62f});
+    disc(v,{.202f,.492f,z-.017f},.024f,.031f,{.88f,.69f,.47f},{.79f,.57f,.42f});
+    disc(v,{.202f,.492f,z+.064f},.039f,.035f,teal,teal*.85f);
+    plane(v,.279f,.381f,z-.031f,z-.012f,.489f,teal,teal);
+    plane(v,.279f,.360f,z+.034f,z+.052f,.489f,teal*.68f,teal*.68f);
+}
+
+inline void memoryNotebook(std::vector<MeshVertex>& v, glm::vec3 center, glm::vec3 size,
+                           Bookmark bookmark, float incline = 0.0f) {
+    const auto first = v.size();
+    constexpr glm::vec3 burgundy{.52f,.20f,.18f};
+    constexpr glm::vec3 cream{.97f,.91f,.73f};
+    constexpr glm::vec3 pages{.86f,.76f,.60f};
+    constexpr glm::vec3 graphite{.28f,.25f,.26f};
+    box(v,{0,-.408f,0},{1,.184f,1},burgundy);
+    box(v,{0,-.133f,0},{.137f,.55f,.98f},burgundy*.88f);
+    for (const float x : {-.244f,.244f}) {
+        box(v,{x,.053f,0},{.466f,.751f,.921f},pages);
+        box(v,{x,.429f,0},{.461f,.067f,.912f},cream);
+        for (float y : {-.182f,-.021f,.161f,.328f})
+            box(v,{x,y,-.462f},{.441f,.012f,.005f},pages*.81f);
+        for (float z : {-.298f,-.151f,-.005f,.144f,.293f})
+            plane(v,x-.201f,x+.201f,z-.003f,z+.003f,.464f,cream*.88f,cream*.88f);
+    }
+    box(v,{0,.420f,0},{.028f,.044f,.911f},pages*.78f);
+    const std::array<glm::vec2,5> points{{
+        {-.247f,-.253f},{-.089f,-.075f},{-.143f,.185f},{-.357f,.176f},{-.417f,-.058f},
+    }};
+    constexpr std::array<int,6> penPath{0,2,4,1,3,0};
+    for (std::size_t i = 0; i + 1 < penPath.size(); ++i)
+        notebookStroke(v,points[penPath[i]],points[penPath[i+1]],.470f,
+                       i % 2 == 0 ? .019f : .014f,graphite);
+
+    if (bookmark == Bookmark::Envelope || bookmark == Bookmark::Together)
+        envelope(v,bookmark == Bookmark::Together ? -.170f : .030f);
+    if (bookmark == Bookmark::Badge || bookmark == Bookmark::Together)
+        employeeBadge(v,bookmark == Bookmark::Together ? .170f : .041f);
+    if (bookmark != Bookmark::None) {
+        // The inner edge passes back under the page lip.
+        box(v,{.109f,.477f,0},{.070f,.033f,.863f},cream);
+    }
+
+    const float sine = std::sin(incline), cosine = std::cos(incline);
+    for (auto i = first; i < v.size(); ++i) {
+        const auto p = v[i].position * size;
+        v[i].position = center + glm::vec3{p.x,p.y*cosine-p.z*sine,p.y*sine+p.z*cosine};
+    }
+}
+
+inline void memoryShelf(std::vector<MeshVertex>& v) {
+    for (const float x : {-.453f,.453f})
+        box(v,{x,0,0},{.094f,1.0f,1.0f},oak);
+    box(v,{0,-.438f,0},{.82f,.124f,1.0f},oak*.90f);
+    box(v,{0,.452f,0},{.82f,.096f,1.0f},oak);
+    box(v,{0,0,.461f},{.82f,.83f,.078f},oak*.51f);
+    box(v,{0,.079f,-.008f},{.82f,.062f,.984f},oak*1.14f);
+    box(v,{0,-.218f,-.386f},{.793f,.317f,.212f},oak*.81f);
+    box(v,{0,-.227f,-.494f},{.22f,.053f,.012f},bronze);
+    for (const float x : {-.275f,.275f})
+        box(v,{x,.226f,-.121f},{.054f,.233f,.069f},oak*.80f);
+    memoryNotebook(v,{0,.246f,-.284f},{.78f,.044f,.43f},Bookmark::Together,-.57f);
 }
 
 inline void propArt(std::vector<MeshVertex>& vertices, Kind kind) {
@@ -349,12 +448,7 @@ inline void propArt(std::vector<MeshVertex>& vertices, Kind kind) {
         break;
     }
     case Kind::Book:
-        box(vertices, {0,0,0}, {.94f,.80f,.94f}, linen);
-        box(vertices, {-.425f,0,0}, {.15f,1,1}, {.41f,.37f,.51f});
-        for (float y : {-.45f,.45f})
-            box(vertices, {0,y,0}, {1,.10f,1}, {.41f,.37f,.51f});
-        for (float y : {-.30f,-.14f,.03f,.19f,.32f})
-            box(vertices, {.475f,y,0}, {.010f,.020f,.87f}, linen*.80f);
+        memoryNotebook(vertices,{0,0,0},{1,1,1},Bookmark::None);
         break;
     case Kind::Board:
         box(vertices, {0,0,.008f}, {1,1,.984f}, oak*.87f);
@@ -366,12 +460,11 @@ inline void propArt(std::vector<MeshVertex>& vertices, Kind kind) {
         locker(vertices, {.53f,.59f,.51f}, {.70f,.74f,.66f}, 2);
         break;
     case Kind::Cabinet:
-        locker(vertices, {.33f,.46f,.51f}, {.46f,.62f,.67f}, 2);
+        locker(vertices, {.33f,.46f,.51f}, {.46f,.62f,.67f}, 2, .925f);
+        memoryNotebook(vertices,{0,.462f,0},{.75f,.075f,.74f},Bookmark::Badge);
         break;
     case Kind::Shelf:
-        locker(vertices, oak*.75f, {.53f,.41f,.30f}, 2);
-        for (float y : {-.25f,0.0f,.25f})
-            box(vertices, {0,y,-.497f}, {.87f,.044f,.006f}, oak * 1.30f);
+        memoryShelf(vertices);
         break;
     case Kind::Drawer:
         box(vertices, {0,0,.012f}, {1,1,.976f}, oak*.85f);
@@ -406,13 +499,16 @@ inline void propArt(std::vector<MeshVertex>& vertices, Kind kind) {
         if (kind == Kind::Case) body = {.43f,.35f,.43f};
         if (kind == Kind::Crate) body = oak;
         box(vertices, {0,-.05f,.009f}, {1,.90f,.982f}, body);
-        box(vertices, {0,.444f,0}, {.99f,.102f,.99f}, body * 1.15f);
+        const float lidTop = kind == Kind::Trunk ? .428f : .495f;
+        box(vertices, {0,(.393f+lidTop)*.5f,0}, {.99f,lidTop-.393f,.99f}, body * 1.15f);
         for (float x : {-.36f,.36f}) {
             box(vertices, {x,0,-.498f}, {.08f,.86f,.004f}, body*.69f);
-            box(vertices, {x,.499f,0}, {.08f,.002f,1.0f}, body*.69f);
+            box(vertices, {x,lidTop+.002f,0}, {.08f,.002f,1.0f}, body*.69f);
         }
         box(vertices, {0,.10f,-.498f}, {.25f,.15f,.004f},
             kind == Kind::PaperBox ? linen : bronze * .77f);
+        if (kind == Kind::Trunk)
+            memoryNotebook(vertices,{0,.4625f,0},{.73f,.069f,.74f},Bookmark::Envelope);
         break;
     }
     }

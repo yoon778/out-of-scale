@@ -16,6 +16,7 @@ public:
     void interact(const glm::vec3& eye, const glm::vec3& direction);
     void update(float elapsed, const glm::vec3& playerEye);
     void scroll(double yOffset);
+    std::optional<glm::vec3> barracksArrivalEye() const;
     bool returnToBarracks();
     glm::vec3 resolveMovement(const glm::vec3& previous, const glm::vec3& desired,
                               const glm::vec3& facing = {1.0f, 0.0f, 0.0f}, bool* grounded = nullptr);

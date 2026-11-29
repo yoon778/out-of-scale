@@ -35,8 +35,12 @@ constexpr Box monitor{{5.505f, 1.85f, 3.0f}, {0.05f, 1.80f, 3.20f}};
 constexpr Box monitorBody{{5.61f, 1.85f, 3.0f}, {0.20f, 2.0f, 3.40f}};
 constexpr Box cabinetBody{{3.75f, 1.35f, 5.65f}, {3.60f, 2.70f, 1.28f}};
 constexpr Box cabinetFront{{3.75f, 1.35f, 4.99f}, {3.60f, 2.50f, 0.08f}};
+constexpr glm::vec3 cabinetSocketCenter{3.75f, 1.35f, 4.94f};
 constexpr glm::vec3 leftHinge{1.95f, 1.35f, 4.99f};
 constexpr glm::vec3 rightHinge{5.55f, 1.35f, 4.99f};
+constexpr glm::vec3 cabinetLeafSize{1.80f, 2.50f, .08f};
+constexpr std::array leftLeaf{Box{{.90f, 0, 0}, cabinetLeafSize}};
+constexpr std::array rightLeaf{Box{{-.90f, 0, 0}, cabinetLeafSize}};
 constexpr int socketObject = 0;
 constexpr int completeKeyObject = 1;
 constexpr std::array keyParts{
@@ -159,8 +163,8 @@ Box swungBox(const Box& box, const glm::vec3& hinge, float angle) {
 
 std::array<Box, 2> cabinetDoors(float progress) {
     const float angle = swingAngle(progress);
-    return {swungBox({{2.85f,1.35f,4.99f},{1.80f,2.50f,.08f}},leftHinge,angle),
-            swungBox({{4.65f,1.35f,4.99f},{1.80f,2.50f,.08f}},rightHinge,-angle)};
+    return {swungBox({leftHinge + leftLeaf.front().center, cabinetLeafSize}, leftHinge, angle),
+            swungBox({rightHinge + rightLeaf.front().center, cabinetLeafSize}, rightHinge, -angle)};
 }
 
 bool overlapsPlayer(const glm::vec3& position, const Box& box) {
@@ -278,6 +282,12 @@ bool partsOverlapPlayer(std::span<const Box> parts, const glm::vec3& center, flo
     return false;
 }
 
+bool cabinetOverlapsPlayer(float progress, const glm::vec3& eye) {
+    const float angle = swingAngle(progress);
+    return partsOverlapPlayer(leftLeaf, leftHinge, angle, eye) ||
+           partsOverlapPlayer(rightLeaf, rightHinge, -angle, eye);
+}
+
 std::array<glm::vec3, 8> cubePoints(const glm::vec3& center, float edge, float yaw) {
     std::array<glm::vec3, 8> result{};
     int index = 0;
@@ -311,6 +321,8 @@ bool HomeRoom::initialize() {
     auto movable = bedroomMesh().vertices;
     const auto& painting = home_picture::art().vertices;
     movable.insert(movable.end(), painting.begin(), painting.end());
+    const auto& recess = home_picture::socketRecess();
+    movable.insert(movable.end(), recess.begin(), recess.end());
     finaleVisualFirst_ = static_cast<GLint>(movable.size());
     const auto finaleVisual = home_finale::visualVertices();
     movable.insert(movable.end(), finaleVisual.begin(), finaleVisual.end());
@@ -493,11 +505,8 @@ bool HomeRoom::grabPortable(const glm::vec3& eye, const glm::vec3& direction) {
     return true;
 }
 
-bool HomeRoom::swingBlocked(const glm::vec3& center, const glm::vec3& size,
-                           const glm::vec3& eye) const {
+bool HomeRoom::swingBlockedByProp(const glm::vec3& center, const glm::vec3& size) const {
     const Box leaf{center,size};
-    if (eye.y+headClearance > center.y-size.y*.5f &&
-        eye.y-eyeHeight < center.y+size.y*.5f && overlapsPlayer(eye,leaf)) return true;
     if (computerCube_ && cubeOverlapsBox(computerCube_->center,computerCube_->edge,computerCube_->yaw,leaf)) return true;
     if (keyPiece_) {
         for (const auto& part : keyParts)
@@ -517,9 +526,10 @@ void HomeRoom::updateDoors(float elapsed, const glm::vec3& eye) {
         const float target = std::min(1.0f,cabinetSwing_+elapsed/1.10f);
         while (cabinetSwing_ < target) {
             const float next = std::min(target,cabinetSwing_+.01f);
+            if (cabinetOverlapsPlayer(next, eye)) break;
             const auto leaves = cabinetDoors(next);
             if (std::any_of(leaves.begin(),leaves.end(),[&](const Box& leaf) {
-                    return swingBlocked(leaf.center,leaf.size,eye);
+                    return swingBlockedByProp(leaf.center, leaf.size);
                 })) break;
             const float delta = swingAngle(next)-swingAngle(cabinetSwing_);
             const auto motion = hingeModel(leftHinge,delta);
@@ -735,15 +745,23 @@ float HomeRoom::visibleRange(const glm::vec3& eye, const glm::vec3& direction, f
 }
 
 void HomeRoom::interact(const glm::vec3& eye, const glm::vec3& direction) {
-    if (finale_.isCarrying() || (cabinetOpen_ && eye.z >= finaleEntryZ && held_ == HeldItem::None)) {
+    if (finale_.isCarrying()) {
         finale_.interact(eye, direction);
         return;
+    }
+    if (cabinetOpen_ && held_ == HeldItem::None) {
+        if (eye.z >= home_finale::frontZ) {
+            finale_.interact(eye, direction);
+            return;
+        }
+        if (eye.z >= home_finale::entranceZ &&
+            finale_.interact(eye, direction, visibleRange(eye, direction, reach))) return;
     }
     if (held_ == HeldItem::Portable && heldPortable_ >= 0) {
         const int index = heldPortable_;
         if (index == socketObject && !socketInstalled_ &&
             aimsAt(eye,direction,cabinetFront,visibleRange(eye,direction,reach))) {
-            portable_[index].center = {3.75f,1.35f,4.94f};
+            portable_[index].center = cabinetSocketCenter;
             portable_[index].yaw = 0.0f;
             portable_[index].loose = false;
             socketFlat_ = false;
@@ -915,7 +933,8 @@ void HomeRoom::update(float elapsed, const glm::vec3& eye, const glm::vec3& dire
 glm::vec3 HomeRoom::resolveMovement(const glm::vec3& previous, const glm::vec3& desired, bool* grounded) {
     if (cabinetOpen_ && (previous.z >= finaleEntryZ || desired.z >= finaleEntryZ)) {
         auto target = desired;
-        if (finale_.isCarrying()) target.z = std::max(target.z, home_finale::frontZ + .025f);
+        if (finale_.isCarrying() && previous.z >= home_finale::frontZ + .025f)
+            target.z = std::max(target.z, home_finale::frontZ + .025f);
         return finale_.resolveMovement(previous, target, grounded);
     }
     const auto minX = [](float z) {
@@ -923,6 +942,12 @@ glm::vec3 HomeRoom::resolveMovement(const glm::vec3& previous, const glm::vec3& 
     };
     const auto maxX = [](float z) {
         return z > secretEntryZ ? home_finale::hallCenterX + home_finale::entranceHalfWidth - playerRadius : sideLimit;
+    };
+    const auto solidPortable = [&](int index) {
+        // The leaves already provide collision for their mounted hardware.
+        return portable_[index].active && heldPortable_ != index &&
+               !(index == socketObject && socketInstalled_) &&
+               !(index == completeKeyObject && completeKeyInserted_);
     };
     const auto blocked = [&](const glm::vec3& position) {
         if (position.x < minX(position.z) || position.x > maxX(position.z)) return true;
@@ -938,14 +963,14 @@ glm::vec3 HomeRoom::resolveMovement(const glm::vec3& previous, const glm::vec3& 
         if (!cabinetOpen_ && overlapsPlayer(position,cabinetBody)) return true;
         for (const auto& frame : cabinetFrame)
             if (position.y+headClearance > frame.center.y-frame.size.y*.5f && overlapsPlayer(position,frame)) return true;
-        for (const auto& leaf : cabinetDoors(cabinetSwing_)) if (overlapsPlayer(position,leaf)) return true;
+        if (cabinetOverlapsPlayer(cabinetSwing_, position)) return true;
         if (keyPiece_ && held_ != HeldItem::Key) {
             const float top = keyPiece_->center.y+.20f;
             if (!(previous.y-eyeHeight >= top-.02f && desired.y <= previous.y) &&
                 keyOverlapsPlayer(keyPiece_->center,keyPiece_->yaw,position)) return true;
         }
         for (int index = 0; index < static_cast<int>(portable_.size()); ++index) {
-            if (!portable_[index].active || heldPortable_ == index) continue;
+            if (!solidPortable(index)) continue;
             for (const auto& part : portableParts(index,socketFlat_)) {
                 const float top = portable_[index].center.y+part.center.y+part.size.y*.5f;
                 if (previous.y-eyeHeight >= top-.02f && desired.y <= previous.y) continue;
@@ -996,7 +1021,7 @@ glm::vec3 HomeRoom::resolveMovement(const glm::vec3& previous, const glm::vec3& 
         }
     }
     for (int index = 0; index < static_cast<int>(portable_.size()); ++index) {
-        if (!portable_[index].active || heldPortable_ == index) continue;
+        if (!solidPortable(index)) continue;
         const auto local = cubeLocal(position-portable_[index].center,portable_[index].yaw);
         for (const auto& part : portableParts(index,socketFlat_)) {
             const float x = local.x-std::clamp(local.x,part.center.x-part.size.x*.5f,part.center.x+part.size.x*.5f);
@@ -1046,6 +1071,11 @@ void HomeRoom::drawBedroom() const {
     const auto right = glm::rotate(glm::translate(model, rightHinge), -swingAngle(cabinetSwing_), {0.0f, 1.0f, 0.0f});
     drawHomeMesh(renderer_, HomeMesh::CabinetLeftDoor, left);
     drawHomeMesh(renderer_, HomeMesh::CabinetRightDoor, right);
+    if (!socketInstalled_) {
+        const auto first = static_cast<GLint>(bedroomMesh().vertices.size() + home_picture::art().vertices.size());
+        const auto count = static_cast<GLsizei>(home_picture::socketRecess().size());
+        renderer_.drawMovableMesh(first, count, glm::translate(model, cabinetSocketCenter), glm::vec3{1.0f});
+    }
     drawHomeMesh(renderer_, HomeMesh::Shelf, glm::translate(model, shelf.center));
 }
 

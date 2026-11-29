@@ -127,8 +127,16 @@ std::optional<Prop> Room::placement(glm::vec3 eye, glm::vec3 direction) const {
     return std::nullopt;
 }
 
-bool Room::interact(glm::vec3 eye, glm::vec3 direction) {
-    if (escaped_ || eye.z < frontZ) return false;
+bool Room::interact(glm::vec3 eye, glm::vec3 direction, float maxDistance) {
+    if (escaped_ || eye.z < entranceZ || !std::isfinite(maxDistance) || maxDistance <= .025f) return false;
+    if (eye.z < frontZ) {
+        if (held_ || direction.z <= .0001f ||
+            std::abs(eye.x - hallCenterX) + playerRadius > entranceHalfWidth ||
+            eye.y - eyeHeight < -.025f || eye.y + headClearance > portalHeight) return false;
+        const auto throughEntrance = eye + direction * ((frontZ - eye.z) / direction.z);
+        if (std::abs(throughEntrance.x - hallCenterX) > entranceHalfWidth ||
+            throughEntrance.y < depthInset || throughEntrance.y > portalHeight - depthInset) return false;
+    }
     if (held_) {
         // Re-evaluate at the exact cursor and player pose of the click.
         if (const auto pose = placement(eye, direction)) {
@@ -141,7 +149,7 @@ bool Room::interact(glm::vec3 eye, glm::vec3 direction) {
         return false;
     }
 
-    const auto hit = sight(eye, direction, reach);
+    const auto hit = sight(eye, direction, std::min(reach, maxDistance));
     if (!exitOpen_ && hit.box && !hit.prop && hit.box->center.z == backZ &&
         hit.box->center.y == exitDoor.center.y &&
         hit.distance < 2.65f && eye.y - eyeHeight >= exitHeight - .05f &&
@@ -249,6 +257,14 @@ glm::vec3 Room::resolveMovement(glm::vec3 previous, glm::vec3 desired, bool* gro
         return true;
     };
     const auto blocked = [&](glm::vec3 candidate) {
+        if (descending) {
+            forEachSolid([&](Box obstacle) {
+                if (overFootprint(candidate, obstacle) && previousFeet >= top(obstacle) - stepHeight) {
+                    candidate.y = std::max(candidate.y, top(obstacle) + eyeHeight);
+                }
+            });
+        }
+        // Check the raised body before allowing a step beneath another prop or a doorway.
         if (!inside(candidate)) return true;
         bool collides = false;
         const float feet = candidate.y - eyeHeight;
