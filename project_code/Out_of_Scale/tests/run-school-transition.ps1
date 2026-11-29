@@ -23,7 +23,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Team build failed: $outputRoot/team-build.log" }
     $objectsRoot = (& $msbuild $project @properties -getProperty:IntDir | Select-Object -Last 1).Trim()
     if ($LASTEXITCODE -ne 0) { throw 'Could not locate current team object files' }
-    $objects = @('MilitaryRoom', 'ParadeGround', 'HomeRoom', 'HomeFinale', 'ComputerScreen', 'CourseworkLabs',
+    $objects = @('MilitaryRoom', 'HomeRoom', 'HomeFinale', 'ComputerScreen', 'CourseworkLabs',
                  'TestRoom', 'BoxRenderer', 'PauseMenu', 'SchoolRoom', 'SchoolCorridor', 'SchoolRenderer',
                  'Audio') | ForEach-Object {
         $object = Join-Path $objectsRoot "$_.obj"

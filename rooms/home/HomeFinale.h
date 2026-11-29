@@ -57,7 +57,7 @@ struct Prop {
 
 class Room {
 public:
-    bool interact(glm::vec3 eye, glm::vec3 direction);
+    bool interact(glm::vec3 eye, glm::vec3 direction, float maxDistance = 28.0f);
     void scroll(double yOffset);
     void rotate();
     void update(float elapsed, glm::vec3 eye, glm::vec3 direction);

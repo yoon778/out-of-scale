@@ -742,9 +742,17 @@ float HomeRoom::visibleRange(const glm::vec3& eye, const glm::vec3& direction, f
 }
 
 void HomeRoom::interact(const glm::vec3& eye, const glm::vec3& direction) {
-    if (finale_.isCarrying() || (cabinetOpen_ && eye.z >= finaleEntryZ && held_ == HeldItem::None)) {
+    if (finale_.isCarrying()) {
         finale_.interact(eye, direction);
         return;
+    }
+    if (cabinetOpen_ && held_ == HeldItem::None) {
+        if (eye.z >= home_finale::frontZ) {
+            finale_.interact(eye, direction);
+            return;
+        }
+        if (eye.z >= home_finale::entranceZ &&
+            finale_.interact(eye, direction, visibleRange(eye, direction, reach))) return;
     }
     if (held_ == HeldItem::Portable && heldPortable_ >= 0) {
         const int index = heldPortable_;
@@ -922,7 +930,8 @@ void HomeRoom::update(float elapsed, const glm::vec3& eye, const glm::vec3& dire
 glm::vec3 HomeRoom::resolveMovement(const glm::vec3& previous, const glm::vec3& desired, bool* grounded) {
     if (cabinetOpen_ && (previous.z >= finaleEntryZ || desired.z >= finaleEntryZ)) {
         auto target = desired;
-        if (finale_.isCarrying()) target.z = std::max(target.z, home_finale::frontZ + .025f);
+        if (finale_.isCarrying() && previous.z >= home_finale::frontZ + .025f)
+            target.z = std::max(target.z, home_finale::frontZ + .025f);
         return finale_.resolveMovement(previous, target, grounded);
     }
     const auto minX = [](float z) {
