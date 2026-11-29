@@ -162,7 +162,9 @@ struct Audio::State {
     std::optional<WaveData> click;
     std::array<Music, musicFiles.size()> tracks;
     std::array<Effect, 4> effects;
+    std::array<Effect, 3> footstepVariants;
     std::array<Mechanism, 2> mechanisms;
+    std::size_t nextFootstep = 0;
     int selected = -1;
     float fadeElapsed = crossfadeSeconds;
     float duckElapsed = duckHoldSeconds + duckRestoreSeconds;
@@ -172,6 +174,7 @@ struct Audio::State {
     ~State() {
         for (auto& track : tracks) destroySource(track.voice);
         for (auto& effect : effects) destroySource(effect.voice);
+        for (auto& footstep : footstepVariants) destroySource(footstep.voice);
         for (auto& mechanism : mechanisms) destroySource(mechanism.voice);
         destroySource(clickVoice);
         if (master) master->DestroyVoice();
@@ -233,6 +236,9 @@ bool Audio::initialize() {
         constexpr const wchar_t* effectNames[]{L"footstep.wav", L"land.wav", L"grab.wav", L"place.wav"};
         for (std::size_t index = 0; index < state->effects.size(); ++index)
             state->effects[index].wave = readWave(effectsDirectory / effectNames[index], false);
+        constexpr const wchar_t* footstepNames[]{L"footstep_02.wav", L"footstep_03.wav", L"footstep_04.wav"};
+        for (std::size_t index = 0; index < state->footstepVariants.size(); ++index)
+            state->footstepVariants[index].wave = readWave(effectsDirectory / footstepNames[index], false);
         constexpr const wchar_t* mechanismNames[]{L"bookcase.wav", L"lift.wav"};
         for (std::size_t index = 0; index < state->mechanisms.size(); ++index)
             state->mechanisms[index].wave = readWave(effectsDirectory / mechanismNames[index], false);
@@ -311,8 +317,20 @@ void Audio::playEffect(SoundEffect effect, float gain) {
     const int index = static_cast<int>(effect);
     if (index < 0 || index >= static_cast<int>(state_->effects.size())) return;
     gain = std::clamp(gain, 0.0f, 1.0f);
+    if (gain == 0.0f) return;
+    if (effect == SoundEffect::Footstep) {
+        auto& state = *state_;
+        const std::size_t count = state.footstepVariants.size() + 1;
+        for (std::size_t attempt = 0; attempt < count; ++attempt) {
+            const std::size_t selected = state.nextFootstep;
+            state.nextFootstep = (selected + 1) % count;
+            auto& sample = selected == 0 ? state.effects[0] : state.footstepVariants[selected - 1];
+            if (sample.wave && state.startVoice(sample.voice, *sample.wave, false, effectGain * gain)) return;
+        }
+        return;
+    }
     auto& sample = state_->effects[static_cast<std::size_t>(index)];
-    if (gain > 0.0f && sample.wave)
+    if (sample.wave)
         state_->startVoice(sample.voice, *sample.wave, false, effectGain * gain);
 }
 

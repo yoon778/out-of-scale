@@ -1,0 +1,9 @@
+Footsteps adapted from "Oculus Audio Pack 01" by Oculus VR, LLC (2015).
+Original pack: https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/
+Source files: https://github.com/facebookincubator/Meta-open-sound/tree/main/corpora/oculus-audio-pack
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Source takes: FEETHmn_ShoeConcreteWalk_OS_01, _02, _04, and _05.
+Changes: decoded the published OGG takes, filtered low and high frequencies,
+faded the clip boundaries, matched levels, and exported as 32 kHz mono PCM WAV.

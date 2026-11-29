@@ -176,6 +176,10 @@
   <Target Name="CopySoundEffects" AfterTargets="Build">
     <ItemGroup>
       <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\footstep.wav" />
+      <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\footstep_02.wav" />
+      <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\footstep_03.wav" />
+      <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\footstep_04.wav" />
+      <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\footsteps-credit.txt" />
       <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\land.wav" />
       <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\grab.wav" />
       <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\place.wav" />
