@@ -493,12 +493,20 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
     if (!renderer.initialize())
         return 2;
     if (navigation && navigation->drawEntrance) {
+        if (navigation->handleWindowShortcut) {
+            glfwSetWindowUserPointer(window, &state);
+            glfwSetKeyCallback(window, [](GLFWwindow* w, int key, int, int action, int) {
+                if (action != GLFW_PRESS || !glfwGetWindowAttrib(w, GLFW_FOCUSED)) return;
+                auto& navigation = *app(w).navigation;
+                navigation.handleWindowShortcut(w, key, navigation.remotePlay);
+            });
+        }
         TitleEntranceAudio entranceAudio;
         double elapsed = 0.0;
         double previous = glfwGetTime();
         while (!glfwWindowShouldClose(window)) {
             glfwPollEvents();
-            if (glfwWindowShouldClose(window)) return 0;
+            if (glfwWindowShouldClose(window)) break;
             if (navigation->restoreFullscreen) navigation->restoreFullscreen(window);
             int width, height;
             glfwGetFramebufferSize(window, &width, &height);
@@ -527,7 +535,13 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
             elapsed += std::min(now - previous, 0.10);
             previous = now;
         }
-        if (glfwWindowShouldClose(window)) return 0;
+        if (glfwWindowShouldClose(window)) {
+            if (navigation->handleWindowShortcut) {
+                glfwSetKeyCallback(window, nullptr);
+                glfwSetWindowUserPointer(window, nullptr);
+            }
+            return 0;
+        }
     }
     glfwSetWindowUserPointer(window, &state);
     glfwSetCursorPosCallback(window, [](GLFWwindow* w, double x, double y) {
@@ -564,6 +578,11 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
         if (action != GLFW_PRESS || !glfwGetWindowAttrib(w, GLFW_FOCUSED))
             return;
         auto& a = app(w);
+        if (a.navigation && a.navigation->handleWindowShortcut &&
+            a.navigation->handleWindowShortcut(w, key, a.navigation->remotePlay)) {
+            pause(w, a.paused);
+            return;
+        }
         const auto* sharedPause = a.sharedPause;
         if (sharedPause) {
             const bool consumed = sharedPause->keyPressed(sharedPause->context, w, key);
