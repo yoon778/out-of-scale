@@ -1,3 +1,5 @@
+> 현재 실행 기준: 저장소의 `project_code/Out_of_Scale/Out_of_Scale.slnx`를 Visual Studio에서 열고 **Debug · x64**, **F5**를 사용한다. 아래 이전 명령줄 실행 예시는 과거 기록이며 실행하지 않는다.
+
 # 회사 — 다가오는 회사방과 반복 계단실
 
 [play-release.cmd](../../../../play-release.cmd)로 실행하고 F3으로 회사에 들어간다.
