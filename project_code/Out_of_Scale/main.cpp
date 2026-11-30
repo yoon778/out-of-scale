@@ -4,7 +4,6 @@
 #include "src/core/PauseMenu.h"
 #include "../../rooms/home/HomeRoom.h"
 #include "../../rooms/military/MilitaryRoom.h"
-#include "../../rooms/shared/MapPreview.h"
 #include "../../rooms/office/OfficeRoom.h"
 #include "../../rooms/school/SchoolPreview.h"
 #include "../../rooms/test/TestRoom.h"
@@ -229,7 +228,7 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
     movement.reset(scene.player.eyePosition(), scene.player.isGrounded());
     updatePauseCursor(window,scene,pause.isPaused());
     const auto titleForRoom = [&scene] {
-        if constexpr (std::is_same_v<Room, MapPreview> || std::is_same_v<Room, OfficeRoom>) {
+        if constexpr (std::is_same_v<Room, OfficeRoom>) {
             return scene.room.title();
         } else {
             return windowTitle(scene.room.exitState());
@@ -290,15 +289,13 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
                 if (scene.room.inspectingWindow()) return;
             }
             scene.player.jump();
-        } else if constexpr (!std::is_same_v<Room, MapPreview>) {
-            if (key == GLFW_KEY_E) {
-                const bool wasCarrying = scene.room.isCarrying();
-                scene.room.interact(scene.player.eyePosition(), scene.player.viewDirection());
-                if constexpr (std::is_same_v<Room, OfficeRoom>) {
-                    if (scene.room.inspectingWindow()) scene.player.resetMouseSample();
-                }
-                playCarryChange(wasCarrying, scene.room.isCarrying());
+        } else if (key == GLFW_KEY_E) {
+            const bool wasCarrying = scene.room.isCarrying();
+            scene.room.interact(scene.player.eyePosition(), scene.player.viewDirection());
+            if constexpr (std::is_same_v<Room, OfficeRoom>) {
+                if (scene.room.inspectingWindow()) scene.player.resetMouseSample();
             }
+            playCarryChange(wasCarrying, scene.room.isCarrying());
         }
     });
     glfwSetMouseButtonCallback(window, [](GLFWwindow* target, int button, int action, int mods) {
@@ -357,11 +354,17 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
                                 std::is_same_v<Room, MilitaryRoom> || std::is_same_v<Room, HomeRoom> || std::is_same_v<Room, OfficeRoom>);
             const glm::vec3 desiredEye = scene.player.eyePosition();
             if constexpr (std::is_same_v<Room, MilitaryRoom>) {
+                const auto previousState = scene.room.exitState();
                 scene.room.update(elapsed, previousEye);
                 bool grounded = false;
                 const glm::vec3 resolved = scene.room.resolveMovement(previousEye, desiredEye,
                                                                      scene.player.viewDirection(), &grounded);
                 scene.player.setRoomPosition(resolved, grounded);
+                if (previousState != MilitaryRoom::ExitState::Escaped &&
+                    scene.room.exitState() == MilitaryRoom::ExitState::Escaped) {
+                    activeMap = Map::Office;
+                    break;
+                }
             } else if constexpr (std::is_same_v<Room, OfficeRoom>) {
                 const bool wasEscaped = scene.room.escaped();
                 const bool wasInspecting = scene.room.inspectingWindow();

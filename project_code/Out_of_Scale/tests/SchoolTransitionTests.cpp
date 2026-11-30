@@ -1,6 +1,5 @@
-// Exercise the real team and school loops with a hidden window and fixed input.
-// Only the final school doorway is used as a fixture; the 474 school checks cover
-// the preceding puzzle route. No puzzle completion flag is written by this test.
+// Exercise the actual map loops using fixed input in a hidden window.
+// Puzzle setup uses arrival/aim fixtures and the rooms' public interactions.
 #include <GL/glew.h>
 #include <GL/glfw3.h>
 #include <cmath>
@@ -38,6 +37,7 @@ GLFWwindow* testWindow = nullptr;
 int frames = 0, phaseFrames = 0, schoolVisits = 0, militaryVisits = 0;
 int checks = 0, failures = 0;
 bool walking = false, standalone = false, stairShortcut = false;
+bool militaryTransfer = false;
 enum class Phase { none, school, military, office } phase = Phase::none;
 glm::vec3 stoppedSchool{}, stoppedMilitary{}, lastMilitary{};
 std::filesystem::path output;
@@ -61,6 +61,98 @@ void approachExit(school::Camera& camera) {
     camera.face({23.55f, 2.25f, -22.4f});
     camera.resetMotion();
 }
+
+void prepareShadowBridge(MilitaryRoom& room) {
+    auto aim = [&](glm::vec3 eye, glm::vec3 target) {
+        room.interact(eye, glm::normalize(target - eye));
+    };
+    auto settle = [&] {
+        for (int i = 0; i < 120; ++i) room.update(1.f / 60, MilitaryRoom::spawnEye);
+    };
+    aim({8.9f,1.65f,-4.05f}, {8.9f,.04f,-4.05f}); // plate across both pads
+    aim({11.1f,1.65f,-3.05f}, {11.1f,.20f,-6.55f});
+    settle();
+    auto putAway = [&](glm::vec3 pickEye, glm::vec3 item, float lockerX, float shelfY) {
+        aim(pickEye, item);
+        aim({lockerX,shelfY+.04f,-1.45f}, {lockerX,shelfY,-1.075f});
+        settle();
+    };
+    putAway(MilitaryRoom::spawnEye, {4.8f,.725f,-5.95f}, 11.625f, 2.0862f);
+    putAway({2.8f,1.65f,-4.4f}, {7.3f,.28f,-4.45f}, 11.90f, 2.451f);
+    putAway({15.55f,.6f,-5.94f}, {15.55f,.4912f,-8.94f}, 12.16f, .456f);
+    check(room.exitState() == MilitaryRoom::ExitState::Open, "returning the three items enables the TV");
+    aim({13.4f,1.65f,-5.2f}, {14.7f,.54f,-5.2f});
+    aim({8.5f,1.65f,-5.2f}, {14.f,1.6f,-5.2f});
+    settle();
+    auto clearing = room.resolveMovement({11.7f,1.65f,-5.2f}, {11.9f,1.65f,-5.2f}, {1,0,0});
+    check(room.exitState() == MilitaryRoom::ExitState::OutpostReached, "walking into the TV enters the clearing");
+    aim(clearing, {159.673f,33.334f,136.524f});
+    aim({10.5f,1.65f,4.f}, {10.5f,2.65f,1.f});
+    check(room.exitState() == MilitaryRoom::ExitState::BridgeReady, "placing the moon creates a crossing");
+    const glm::vec3 besideShadow{8.8f,1.65f,10.f};
+    const auto falling = room.resolveMovement(besideShadow, besideShadow - glm::vec3{0,.05f,0});
+    check(falling.y < besideShadow.y && room.exitState() == MilitaryRoom::ExitState::BridgeReady,
+          "falling beside the shadow leaves the military exit pending");
+}
+
+void walkToOffice() {
+    static int officeFrame = 0;
+    static bool crossedMidpoint = false;
+    static glm::vec3 savedOffice{};
+    if (frames == 1 && phase == Phase::military) {
+        auto& state = sceneFor<MilitaryRoom>(testWindow);
+        prepareShadowBridge(state.room);
+        state.player = Player{{10.5f,1.65f,7.45f}, glm::radians(180.f)};
+        walking = true;
+        press(GLFW_KEY_ESCAPE);
+        return;
+    }
+    if (officeFrame == 0 && phase == Phase::military) {
+        const auto& state = sceneFor<MilitaryRoom>(testWindow);
+        if (frames == 5) {
+            check(state.pause->isPaused() && std::abs(state.player.eyePosition().z - 7.45f) < .001f,
+                  "the military route stays paused until resumed");
+            press(GLFW_KEY_ESCAPE);
+        }
+        if (state.player.eyePosition().z > 10.f && state.player.eyePosition().z < 11.f)
+            crossedMidpoint = state.player.isGrounded();
+        if (state.room.exitState() == MilitaryRoom::ExitState::Escaped) {
+            check(false, "walking onto the far bank must switch to Office before another military frame");
+            glfwSetWindowShouldClose(testWindow, GLFW_TRUE);
+        }
+        return;
+    }
+    if (phase == Phase::office) {
+        auto& state = sceneFor<OfficeRoom>(testWindow);
+        ++officeFrame;
+        if (officeFrame == 1) {
+            walking = false;
+            check(crossedMidpoint, "the player walks on the projected shadow across the trench");
+            check(state.room.phase() == OfficeRoom::Phase::Day &&
+                  glm::distance(state.player.eyePosition(), OfficeRoom::spawnEye) < .001f,
+                  "military completion enters the daytime office at its spawn");
+            check(!state.pause->isPaused(), "the destination accepts normal movement");
+            walking = true;
+        }
+        if (officeFrame == 6) {
+            savedOffice = state.player.eyePosition();
+            check(glm::distance(savedOffice, OfficeRoom::spawnEye) > .05f, "the office player can move");
+            walking = false;
+            press(GLFW_KEY_F2);
+        }
+        if (officeFrame == 7) {
+            check(glm::distance(state.player.eyePosition(), savedOffice) < .001f,
+                  "manual F3 retains the existing office position");
+            glfwSetWindowShouldClose(testWindow, GLFW_TRUE);
+        }
+    } else if (phase == Phase::military && phaseFrames == 5) {
+        const auto& state = sceneFor<MilitaryRoom>(testWindow);
+        check(state.room.exitState() == MilitaryRoom::ExitState::Open &&
+              glm::distance(state.player.eyePosition(), MilitaryRoom::spawnEye) < .001f,
+              "F2 keeps the solved barracks playable without repeating the handoff");
+        press(GLFW_KEY_F3);
+    }
+}
 }
 
 double testTime() { return frames / 60.0; }
@@ -81,6 +173,9 @@ void testTitle(GLFWwindow*, const char* title) {
         phase = Phase::military;
         ++militaryVisits;
         phaseFrames = 0;
+    } else if (militaryTransfer && phase == Phase::office && value.find("| TV on |") != std::string::npos) {
+        phase = Phase::military;
+        phaseFrames = 0;
     }
 }
 void testPoll() {
@@ -89,6 +184,10 @@ void testPoll() {
     if (frames > 220) {
         check(false, "game loop reaches the expected room without timing out");
         glfwSetWindowShouldClose(testWindow, GLFW_TRUE);
+        return;
+    }
+    if (militaryTransfer) {
+        walkToOffice();
         return;
     }
     if (stairShortcut) {
@@ -234,6 +333,12 @@ int main(int argc, char** argv) {
     frames = phaseFrames = 0;standalone=false;stairShortcut=true;walking=false;
     check(runGame(testWindow, Map::School)==0,"F9 shortcut callback flow completes");
     check(glGetError()==GL_NO_ERROR,"F9 stair entry renders without OpenGL errors");
+    glfwSetWindowShouldClose(testWindow, GLFW_FALSE);
+    frames = phaseFrames = 0;
+    stairShortcut = walking = false;
+    militaryTransfer = true;
+    check(runGame(testWindow, Map::Military) == 0, "military-to-office route exits cleanly");
+    check(glGetError() == GL_NO_ERROR, "military-to-office route renders without OpenGL errors");
     glfwDestroyWindow(testWindow);
     glfwTerminate();
     std::cout << checks << " checks, " << failures << " failures\n";
