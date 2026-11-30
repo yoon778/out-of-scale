@@ -1570,7 +1570,8 @@ int runTests() {
     camera.feet = {3.8f, 0, 2.4f};
     camera.yaw = 3.14159265f;
     float previousScale = 0, largestScaleStep = 0, minimumScale = 100, maximumScale = 0;
-    bool continuousAim = true, clearBody = true;
+    bool continuousAim = true, clearBody = true, heldSizeStable = true;
+    float smallestHeld = 100.f, largestHeld = 0.f;
     const auto sweepSolids = room.collisionBoxes(true, false);
     for (int sample = 0; sample <= 1000; ++sample) {
         camera.pitch = -1.f + sample * .0015f;
@@ -1583,6 +1584,12 @@ int runTests() {
         const float depth = glm::dot(toward, ray);
         continuousAim = continuousAim && depth > 0 && glm::length(toward - ray * depth) < .0001f &&
                         std::abs(pose->scale / depth - room.notebookRatio_) < .0001f;
+        const auto shown = room.heldNotebookPose(camera, pose);
+        const float shownDepth = glm::dot(shown.center - camera.eye(), ray);
+        heldSizeStable = heldSizeStable && shownDepth > .055f &&
+            std::abs(shown.scale / shownDepth - room.notebookRatio_) < .0001f;
+        smallestHeld = std::min(smallestHeld, shown.scale);
+        largestHeld = std::max(largestHeld, shown.scale);
         if (previousScale > 0)
             largestScaleStep = std::max(largestScaleStep, std::abs(pose->scale - previousScale));
         previousScale = pose->scale;
@@ -1598,6 +1605,8 @@ int runTests() {
         }
     }
     check(continuousAim, "a held notebook keeps its apparent scale and stays on the sight ray during a slow sweep");
+    check(heldSizeStable && largestHeld > smallestHeld + 1.f,
+          "the rendered held notebook varies in physical size without changing its apparent scale");
     check(largestScaleStep < .03f && maximumScale - minimumScale > 2.f,
           "floor/wall contact changes size continuously instead of shrinking in discrete 16 percent steps");
     check(clearBody, "continuous scaling never places the notebook through a solid or behind an occluder");
@@ -1746,6 +1755,12 @@ int runTests() {
                     keyCamera.face({11.5f, 3.45f, -16.6f});
                 }
                 const auto preview = keyCorridor.keyPlacement(keyCamera, world);
+                if (preview) {
+                    const auto shown = keyCorridor.carriedKeyPose(keyCamera, world, preview);
+                    const float depth = glm::dot(shown.center - keyCamera.eye(), keyCamera.direction());
+                    check(depth > .055f && std::abs(shown.scale / depth - keyCorridor.keyRatio_) < .0001f,
+                          "the rendered key preserves its pickup's apparent size before releasing");
+                }
                 check(preview && keyRoom.interactCorridor(keyCamera) && keyCorridor.looseClassroomKey() &&
                           !keyCorridor.classroomDoorUnlocked_, "E commits a world key instead of unlocking with a preview");
                 const auto released = keyCorridor.key_;

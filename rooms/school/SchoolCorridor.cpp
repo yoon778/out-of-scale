@@ -1,6 +1,8 @@
+#include "../shared/QuadMesh.h"
 #include "SchoolCorridor.h"
 #include "SchoolRoom.h"
 #include "SchoolRenderer.h"
+#include "../shared/PerspectiveView.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -72,19 +74,7 @@ bool touches(const Camera& camera, const Box& b) {
            p.y + SchoolRoom::bodyHeight > b.min.y + .002f && p.y < b.max.y - .002f;
 }
 void beveledBoard(Renderer& r, glm::vec3 c, glm::vec3 size, glm::vec3 color, float bevel) {
-    const auto half = size * .5f;
-    r.box(c - glm::vec3(0, bevel * .5f, 0), size - glm::vec3(0, bevel, 0), color);
-    r.quad(c + glm::vec3(0, half.y, 0), {half.x - bevel, 0, 0}, {0, 0, -half.z + bevel}, color * 1.025f);
-    const glm::vec2 signs[] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
-    for (int i = 0; i < 4; ++i) {
-        const auto a = signs[i], b = signs[(i + 1) % 4];
-        const auto lowA = c + glm::vec3(a.x * half.x, half.y - bevel, a.y * half.z);
-        const auto lowB = c + glm::vec3(b.x * half.x, half.y - bevel, b.y * half.z);
-        const auto topA = c + glm::vec3(a.x * (half.x - bevel), half.y, a.y * (half.z - bevel));
-        const auto topB = c + glm::vec3(b.x * (half.x - bevel), half.y, b.y * (half.z - bevel));
-        r.triangle(lowA, topA, topB, color);
-        r.triangle(lowA, topB, lowB, color);
-    }
+    quadmesh::beveledBoard(c,size,bevel).draw(r,color);
 }
 } // namespace
 float advanceAlignmentHold(float held, float score, float threshold, float dt) {
@@ -140,15 +130,18 @@ void SchoolCorridor::build() {
         solid({x, floorHeight + 1.65f, (z0 + z1) * .5f}, {.2f, 3.3f, z1 - z0}, plaster);
     };
     // The old materials bay opens into this passage, then turns east into the corridor.
-    floor(2.37f, 3.73f, -8.4f, -7.0f);
+    floor(2.37f, 3.73f, -8.3f, -7.0f);
     side(2.27f, -8.3f, -7.0f);
     side(3.83f, -8.3f, -7.0f);
-    solid({3.05f, 4.4f, -7.7f}, {1.76f, .15f, 1.4f}, plaster);
+    solid({3.05f, 4.4f, -7.7f}, {1.76f, .15f, 1.4f}, plaster, false);
+    detail({3.05f, 4.4f, -7.65f}, {1.56f, .15f, 1.30f}, plaster);
     // Carry the same wall finish through the old materials bay and the short connector.
     for (float x : {2.378f, 3.722f}) {
-        detail({x, 2.32f, -6.65f}, {.012f, 1.04f, 3.25f}, paint);
-        detail({x, 1.90f, -6.65f}, {.022f, .20f, 3.25f}, paint * .77f);
-        detail({x, 2.86f, -6.65f}, {.022f, .04f, 3.25f}, paint * .90f);
+        constexpr float finishStart=-8.3f, finishEnd=-5.025f;
+        constexpr float center=(finishStart+finishEnd)*.5f, length=finishEnd-finishStart;
+        detail({x, 2.32f, center}, {.012f, 1.04f, length}, paint);
+        detail({x, 1.90f, center}, {.022f, .20f, length}, paint * .77f);
+        detail({x, 2.86f, center}, {.022f, .04f, length}, paint * .90f);
     }
     detail({3.05f, 1.806f, -7.03f}, {1.34f, .012f, .10f}, wood);
     detail({3.05f, 4.28f, -7.8f}, {.62f, .07f, .26f}, {.95f, .91f, .78f});
@@ -160,14 +153,15 @@ void SchoolCorridor::build() {
     side(25.2f, -17, -8.3f);
     solid({13.735f, 5.2f, -9.9f}, {22.93f, .2f, 3.4f}, plaster);
     // Keep the pane collision at the window while the view extends into the courtyard.
-    wall(3.73f, 25.1f, -8.2f, 0, 1.0f);
-    wall(3.73f, 25.1f, -8.2f, 2.65f, 3.3f);
+    wall(3.93f, 25.1f, -8.2f, 0, 1.0f);
+    wall(3.93f, 25.1f, -8.2f, 2.65f, 3.3f);
     detail({14.415f, 2.30f, -8.306f}, {21.37f, 1.0f, .014f}, paint);
     detail({14.415f, 1.90f, -8.32f}, {21.37f, .20f, .025f}, paint * .77f);
     for (float x = 3.73f; x < 25.1f; x += 3.55f) {
         float length = std::min(3.55f, 25.1f - x);
         solid({x + length * .5f, 3.625f, -8.2f}, {length, 1.65f, .06f}, plaster, false);
-        detail({x, 3.625f, -8.32f}, {.09f, 1.7f, .12f}, wood);
+        if (length > .12f)
+            detail({x, 3.625f, -8.32f}, {.09f, 1.7f, .12f}, wood);
         if (length > 1.f)
             detail({x + length * .5f, 3.625f, -8.32f}, {.055f, 1.64f, .10f}, wood);
         detail({x + length * .5f, 3.65f, -8.33f}, {length, .06f, .10f}, wood);
@@ -214,9 +208,10 @@ void SchoolCorridor::build() {
                    wood);
     }
     // 2-1's rear doorway leads around the painted cross-wall; glass remains closed.
-    solid({falseHallWallX, 3.45f, -9.90f}, {.20f, 3.30f, 3.20f}, plaster);
+    solid({falseHallWallX, 3.45f, -9.90f}, {.20f, 3.30f, 3.20f}, plaster, false);
+    detail({falseHallWallX, 3.45f, -9.90f}, {.20f, 3.30f, 3.40f}, plaster);
     for (float x : {falseHallWallX, 20.60f})
-        detail({x, 3.625f, -8.25f}, {.2f, 1.65f, .25f}, plaster);
+        detail({x, 3.625f, -8.1625f}, {.2f, 1.65f, .075f}, plaster);
     for (const auto range : {glm::vec2(5.2f, 12.3f), glm::vec2(12.7f, 20.5f)}) {
         floor(range.x, range.y, -16.6f, -11.7f);
         side(range.x - .1f, -16.7f, -11.7f);
@@ -269,7 +264,10 @@ void SchoolCorridor::build() {
     detail({15.19f, 2.80f, -11.40f}, {.25f, .055f, .16f}, paint * .8f);
     // A real partition, with a doorway-sized section that only becomes a passage on materialization.
     for (float z : {-11.1f, -8.7f}) {
-        solid({20.60f, 3.45f, z}, {.20f, 3.3f, .80f}, plaster);
+        solid({20.60f, 3.45f, z}, {.20f, 3.3f, .80f}, plaster, false);
+        // Bury the end in its adjoining wall or pillar rather than drawing a cap on their skin.
+        const float extension=z < -10.f ? -.05f : .05f;
+        detail({20.60f, 3.45f, z+extension}, {.20f, 3.3f, .90f}, plaster);
         detail({20.493f, 2.32f, z}, {.012f, 1.04f, .80f}, paint);
         detail({20.485f, 1.9f, z}, {.02f, .20f, .80f}, paint * .77f);
     }
@@ -281,9 +279,11 @@ void SchoolCorridor::build() {
     side(25.2f, -17 + stairShift, -17);
     floor(21.99f, 25.1f, gapFar, gapNear, 0);
     // Close the void under the near landing when viewed back up the stairs.
-    solid({23.545f, .78f, gapNear + .10f}, {3.11f, 1.56f, .2f}, plaster);
-    // Meet the landing underside so the two front faces do not overlap at the lip.
-    solid({23.545f, .78f, gapFar - .10f}, {3.11f, 1.56f, .2f}, plaster);
+    // Keep the visible caps inside the side walls and the collision footprint in the gap.
+    for (float z : {gapNear + .10f, gapFar - .10f}) {
+        solid({23.545f, .78f, z}, {3.11f, 1.56f, .2f}, plaster, false);
+        detail({23.545f, .78f, z}, {3.31f, 1.56f, .2f}, plaster);
+    }
     floor(21.99f, 25.1f, gapFar - .72f, gapFar);
     // Return stairs serve the inspection level, without providing a route up the far wall.
     for (int i = 0; i < 6; ++i) {
@@ -315,20 +315,23 @@ void SchoolCorridor::build() {
         const float nose = stairStart - (i + 1) * stairRun;
         solid({23.545f, top - .12f, nose + stairRun * .5f}, {3.11f, .24f, stairRun}, {.65f, .66f, .60f});
         detail({23.545f, top + .007f, nose + .032f}, {3.06f, .014f, .062f}, metal * 1.12f);
-        detail({23.545f, top - .04f, nose - .003f}, {3.06f, .08f, .006f}, {.47f, .49f, .44f});
+        if (i < 5)
+            detail({23.545f, top - .04f, nose - .003f}, {3.06f, .08f, .006f}, {.47f, .49f, .44f});
     }
     floor(21.99f, 25.1f, -17 + stairShift, -16.32f + stairShift, .6f);
     // Stairwell walls extend below the corridor floor to enclose the descending flight.
-    for (float x : {21.89f, 25.2f})
-        solid({x, 1.2f, -14.3f + stairShift}, {.2f, 1.2f, 5.4f}, plaster);
+    for (float x : {21.89f, 25.2f}) {
+        const float farEnd=-17.f+stairShift;
+        solid({x, 1.2f, (gapFar+farEnd)*.5f}, {.2f, 1.2f, gapFar-farEnd}, plaster);
+    }
     solid({22.32f, 2.85f, -17.1f + stairShift}, {.86f, 4.5f, .2f}, plaster);
     solid({24.78f, 2.85f, -17.1f + stairShift}, {.86f, 4.5f, .2f}, plaster);
     solid({23.55f, 4.0f, -17.1f + stairShift}, {1.6f, 2.2f, .2f}, plaster);
     floor(22.75f, 24.35f, -18.8f + stairShift, -17.0f + stairShift, .6f);
     for (float x : {22.65f, 24.45f})
-        solid({x, 1.85f, -17.95f + stairShift}, {.2f, 2.5f, 1.9f}, plaster);
+        solid({x, 1.85f, -18.f + stairShift}, {.2f, 2.5f, 1.6f}, plaster);
     solid({23.55f, 1.85f, -18.9f + stairShift}, {2.0f, 2.5f, .2f}, plaster);
-    solid({23.55f, 3.2f, -17.95f + stairShift}, {2.0f, .2f, 1.9f}, plaster);
+    solid({23.55f, 3.2f, -18.05f + stairShift}, {2.0f, .2f, 1.7f}, plaster);
     solid({23.55f, 5.2f, (-11.6f - 17.0f + stairShift) * .5f}, {3.3f, .2f, 5.4f - stairShift}, plaster);
 }
 void SchoolCorridor::buildDrawing() {
@@ -491,28 +494,30 @@ void SchoolCorridor::drawFalseHall(Renderer& r) const {
     constexpr float left = -11.5f, right = -8.3f, low = floorHeight + .004f, high = 5.10f;
     if (!r.visible({a, 3.45f, -9.90f}, {.04f, 1.65f, 1.60f}))
         return;
-    auto project = [&](glm::vec3 p, float offset) {
-        return eye + (p - eye) * ((a - .002f - offset - eye.x) / (p.x - eye.x));
+    r.flush();
+    GLboolean depthWrites;glGetBooleanv(GL_DEPTH_WRITEMASK,&depthWrites);
+    glDepthMask(GL_FALSE);
+    // Compose the painting on one physical sheet; drawing order replaces depth layers.
+    auto project = [&](glm::vec3 p) {
+        return eye + (p - eye) * ((a - .004f - eye.x) / (p.x - eye.x));
     };
-    auto patch = [&](glm::vec3 p0, glm::vec3 p1, glm::vec3 p2, glm::vec3 p3, glm::vec3 color, float offset = 0.f) {
-        p0 = project(p0, offset);
-        p1 = project(p1, offset);
-        p2 = project(p2, offset);
-        p3 = project(p3, offset);
+    auto patch = [&](glm::vec3 p0, glm::vec3 p1, glm::vec3 p2, glm::vec3 p3, glm::vec3 color) {
+        p0 = project(p0);
+        p1 = project(p1);
+        p2 = project(p2);
+        p3 = project(p3);
         if (glm::cross(p1 - p0, p2 - p0).x > 0)
             std::swap(p1, p3);
-        r.triangle(p0, p1, p2, color);
-        r.triangle(p0, p2, p3, color);
+        quadmesh::face(r,p0,p1,p2,p3,color);
     };
-    auto sidePatch = [&](float x0, float x1, float y0, float y1, float z, glm::vec3 color, float offset = 0.f) {
-        patch({x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}, color, offset);
+    auto sidePatch = [&](float x0, float x1, float y0, float y1, float z, glm::vec3 color) {
+        patch({x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}, color);
     };
-    auto horizontalPatch = [&](float x0, float x1, float z0, float z1, float y, glm::vec3 color,
-                               float offset = 0.f) {
-        patch({x0, y, z0}, {x1, y, z0}, {x1, y, z1}, {x0, y, z1}, color, offset);
+    auto horizontalPatch = [&](float x0, float x1, float z0, float z1, float y, glm::vec3 color) {
+        patch({x0, y, z0}, {x1, y, z0}, {x1, y, z1}, {x0, y, z1}, color);
     };
-    auto endPatch = [&](float z0, float z1, float y0, float y1, glm::vec3 color, float offset = 0.f) {
-        patch({b, y0, z0}, {b, y0, z1}, {b, y1, z1}, {b, y1, z0}, color, offset);
+    auto endPatch = [&](float z0, float z1, float y0, float y1, glm::vec3 color) {
+        patch({b, y0, z0}, {b, y0, z1}, {b, y1, z1}, {b, y1, z0}, color);
     };
 
     // Match the nearby wall shading and tile grid as they cross onto the painting.
@@ -520,42 +525,43 @@ void SchoolCorridor::drawFalseHall(Renderer& r) const {
     const glm::vec3 grout{.68f, .69f, .63f};
     horizontalPatch(a, b, left, right, low, floorTint);
     for (float x = 9.57f; x < b; x += .8f)
-        horizontalPatch(x, x + .009f, left, right, low, grout, .001f);
+        horizontalPatch(x, x + .009f, left, right, low, grout);
     for (float z = left + .8f; z < right - .01f; z += .8f)
-        horizontalPatch(a, b, z, z + .009f, low, grout, .002f);
+        horizontalPatch(a, b, z, z + .009f, low, grout);
     horizontalPatch(a, b, left, right, high, plaster * .80f);
     for (float z : {left, right}) {
         const float shade = z == left ? .88f : .80f;
         const float dado = z == left ? 2.84f : 2.80f;
         sidePatch(a, b, low, dado, z, paint * shade);
         sidePatch(a, b, dado, high, z, plaster * shade);
-        sidePatch(a, b, low, 1.99f, z, paint * (.77f * shade), .001f);
-        sidePatch(a, b, dado, dado + .04f, z, paint * (.90f * shade), .002f);
+        sidePatch(a, b, low, 1.99f, z, paint * (.77f * shade));
+        sidePatch(a, b, dado, dado + .04f, z, paint * (.90f * shade));
     }
 
     for (float x : {12.8f, 17.0f, 21.2f}) {
-        sidePatch(x, x + 1.40f, low, 4.10f, left, wood * .71f, .003f);
-        sidePatch(x + .07f, x + 1.33f, low, 4.02f, left, wood * .92f, .004f);
-        sidePatch(x + .23f, x + 1.17f, 2.94f, 3.82f, left, paint * .86f, .006f);
+        sidePatch(x, x + 1.40f, low, 4.10f, left, wood * .71f);
+        sidePatch(x + .07f, x + 1.33f, low, 4.02f, left, wood * .92f);
+        sidePatch(x + .23f, x + 1.17f, 2.94f, 3.82f, left, paint * .86f);
     }
     for (float x : {10.04f, 13.59f, 17.14f, 20.69f}) {
-        sidePatch(x, x + 3.43f, 2.80f, 4.45f, right, wood * .82f, .003f);
-        sidePatch(x + .055f, x + 3.375f, 2.88f, 4.38f, right, {.65f, .78f, .81f}, .004f);
-        sidePatch(x + .055f, x + 3.375f, 2.88f, 3.24f, right, {.48f, .59f, .48f}, .006f);
-        sidePatch(x + 1.69f, x + 1.74f, 2.88f, 4.38f, right, wood * .88f, .007f);
-        sidePatch(x, x + 3.43f, 3.62f, 3.68f, right, wood * .88f, .008f);
+        sidePatch(x, x + 3.43f, 2.80f, 4.45f, right, wood * .82f);
+        sidePatch(x + .055f, x + 3.375f, 2.88f, 4.38f, right, {.65f, .78f, .81f});
+        sidePatch(x + .055f, x + 3.375f, 2.88f, 3.24f, right, {.48f, .59f, .48f});
+        sidePatch(x + 1.69f, x + 1.74f, 2.88f, 4.38f, right, wood * .88f);
+        sidePatch(x, x + 3.43f, 3.62f, 3.68f, right, wood * .88f);
     }
     for (float x : {12.0f, 16.0f, 20.0f, 23.5f}) {
-        horizontalPatch(x - .525f, x + .525f, -10.06f, -9.74f, 4.98f, metal * .93f, .003f);
-        horizontalPatch(x - .48f, x + .48f, -10.02f, -9.78f, 4.96f, {.98f, .96f, .85f}, .004f);
+        horizontalPatch(x - .525f, x + .525f, -10.06f, -9.74f, 4.98f, metal * .93f);
+        horizontalPatch(x - .48f, x + .48f, -10.02f, -9.78f, 4.96f, {.98f, .96f, .85f});
     }
     endPatch(left, right, low, high, plaster * .85f);
-    endPatch(left, right, low, 2.82f, paint * .85f, .001f);
-    endPatch(-10.59f, -9.21f, low, 4.12f, wood * .72f, .003f);
-    endPatch(-10.52f, -9.28f, low, 4.04f, wood * .89f, .004f);
-    endPatch(-10.35f, -9.45f, 2.90f, 3.82f, paint * .87f, .006f);
+    endPatch(left, right, low, 2.82f, paint * .85f);
+    endPatch(-10.59f, -9.21f, low, 4.12f, wood * .72f);
+    endPatch(-10.52f, -9.28f, low, 4.04f, wood * .89f);
+    endPatch(-10.35f, -9.45f, 2.90f, 3.82f, paint * .87f);
     const auto latch = eye + (classroomKeySpot - eye) * ((b - eye.x) / (classroomKeySpot.x - eye.x));
-    endPatch(latch.z - .065f, latch.z + .065f, latch.y - .14f, latch.y + .14f, brass * .83f, .007f);
+    endPatch(latch.z - .065f, latch.z + .065f, latch.y - .14f, latch.y + .14f, brass * .83f);
+    r.flush();glDepthMask(depthWrites);
 }
 Box SchoolCorridor::classroomDoorBox(float opening) const {
     const float slide = 1.32f * glm::smoothstep(0.0f, 1.0f, opening);
@@ -743,11 +749,19 @@ std::optional<perspective::Pose> SchoolCorridor::keyPlacement(const Camera& came
     // No hidden fallback behind a wall or above the ceiling.
     return std::nullopt;
 }
-perspective::Pose SchoolCorridor::carriedKeyPose(const Camera& camera, const std::vector<Box>& world) const {
+perspective::Pose SchoolCorridor::carriedKeyPose(const Camera& camera, const std::vector<Box>& world,
+    const std::optional<perspective::Pose>& placement) const {
     const auto direction = camera.direction();
-    const glm::vec3 right{std::cos(camera.yaw), 0, std::sin(camera.yaw)};
-    const auto up = glm::normalize(glm::cross(right, direction));
-    const auto carry = direction + right * .30f - up * .28f;
+    const auto axes = perspective::viewAxes(direction);
+    if (placement) {
+        constexpr glm::vec3 half{keyHalfSize.x, keyHalfSize.z, keyHalfSize.y};
+        const auto eye = camera.eye();
+        const float limit = perspective::displayDepth(*placement, eye, direction, keyRatio_);
+        if (const auto aimed = perspective::heldView(eye, direction, keyRatio_, limit,
+                                                    perspective::rotatedHalfSize(axes, half), half.z, world))
+            return *aimed;
+    }
+    const auto carry = direction + axes[0] * .30f - axes[1] * .28f;
     float depth = .60f;
     perspective::Pose pose{};
     for (int attempt = 0; attempt < 24; ++attempt) {
@@ -786,18 +800,12 @@ void SchoolCorridor::updateKey(float dt, const std::vector<Box>& world) {
 void SchoolCorridor::drawHeldKey(Renderer& r, const Camera& camera, const std::vector<Box>& world) const {
     if (!holdingClassroomKey())
         return;
-    if (const auto lock = keyAtLock(camera, world); lock && keyFits(key_.scale)) {
-        drawKey(r, lock->center, {-1, 0, 0}, {0, 1, 0}, key_.scale);
-        return;
-    }
-    if (const auto placement = keyPlacement(camera, world)) {
-        drawKey(r, placement->center, {1, 0, 0}, {0, 0, -1}, placement->scale,
-                keyFits(placement->scale) ? glm::vec3(.43f, .86f, .65f) : brass);
-        return;
-    }
-    const auto pose = carriedKeyPose(camera, world);
-    const glm::vec3 right{std::cos(camera.yaw), 0, std::sin(camera.yaw)};
-    drawKey(r, pose.center, right, glm::normalize(glm::cross(right, camera.direction())), pose.scale);
+    auto target = keyFits(key_.scale) ? keyAtLock(camera, world) : std::nullopt;
+    if (!target)
+        target = keyPlacement(camera, world);
+    const auto pose = carriedKeyPose(camera, world, target);
+    const auto axes = perspective::viewAxes(camera.direction());
+    drawKey(r, pose.center, axes[0], axes[1], pose.scale);
 }
 const wchar_t* SchoolCorridor::classroomKeyStatus(const Camera& camera, const std::vector<Box>& world) const {
     if (!holdingClassroomKey())
@@ -976,16 +984,10 @@ void SchoolCorridor::drawBridge(Renderer& r) const {
         for (size_t i = 0; i < p.size(); ++i)
             p[i] = glm::mix(patch.receiver[i], patch.target[i], progress);
         const auto color = patch.color * (patch.onLeaf ? 1.f : glm::mix(1.22f, 1.f, progress));
-        r.triangle(p[0], p[1], p[2], color);
-        r.triangle(p[0], p[2], p[3], color);
-        if (thickness > .002f) {
-            const glm::vec3 drop{0, thickness, 0};
-            for (size_t i = 0; i < p.size(); ++i) {
-                const auto a = p[i], b = p[(i + 1) % p.size()];
-                r.triangle(a, a - drop, b - drop, color * .83f);
-                r.triangle(a, b - drop, b, color * .83f);
-            }
-        }
+        if(thickness>.002f) {
+            quadmesh::prism(std::vector<glm::vec3>(p.begin(),p.end()),{0,-thickness,0}).draw(r,color);
+        } else quadmesh::face(r,p[0],p[1],p[2],p[3],color);
+
     }
     const float rail = glm::smoothstep(.80f, 1.f, bridgeFormation_);
     if (rail > .02f) {
@@ -1036,8 +1038,7 @@ void SchoolCorridor::drawIllusion(Renderer& r) const {
             // A complete painted door is not exposed before recognition. Its panels fill in as it forms.
             r.opacity(formed);
         }
-        r.triangle(p[0], p[1], p[2], color);
-        r.triangle(p[0], p[2], p[3], color);
+        quadmesh::face(r,p[0],p[1],p[2],p[3],color);
         if (patch.material == DoorMaterial::infill && formed < 1)
             r.opacity(1);
         if (patch.material == DoorMaterial::timber && formed < 1) {
@@ -1046,11 +1047,9 @@ void SchoolCorridor::drawIllusion(Renderer& r) const {
             const auto lip = normal * (.006f * (1 - formed));
             for (int edge = 0; edge < 4; ++edge) {
                 const auto a = p[edge], b = p[(edge + 1) % 4];
-                r.triangle(a, b, b + lip, color * .82f);
-                r.triangle(a, b + lip, a + lip, color * .82f);
+                quadmesh::face(r,a,b,b+lip,a+lip,color*.82f);
             }
-            r.triangle(p[0] + lip, p[1] + lip, p[2] + lip, color);
-            r.triangle(p[0] + lip, p[2] + lip, p[3] + lip, color);
+            quadmesh::face(r,p[0]+lip,p[1]+lip,p[2]+lip,p[3]+lip,color);
         }
     }
     drawCupboardNotices(r);
@@ -1275,40 +1274,11 @@ void SchoolCorridor::draw(Renderer& r) const {
         if (!r.visible({tree.x, tree.y * .5f, tree.z}, {radius, tree.y * .5f, radius}))
             continue;
         r.box({tree.x, tree.y * .29f, tree.z}, {.12f, tree.y * .58f, .12f}, {.39f, .34f, .25f}, .3f);
-        constexpr float fullCircle = 6.283185307f;
-        for (int segment = 0; segment < 9; ++segment) {
-            const float a = segment * fullCircle / 9 + tree.x, b = a + fullCircle / 9;
-            auto ring = [&](float angle, float radius, float y) {
-                return glm::vec3(tree.x + std::cos(angle) * tree.w * radius, y,
-                                 tree.z + std::sin(angle) * tree.w * radius);
-            };
-            const auto lowerA = ring(a, .64f, tree.y * .47f), lowerB = ring(b, .64f, tree.y * .47f);
-            const auto midA = ring(a, .98f, tree.y * .70f), midB = ring(b, .98f, tree.y * .70f);
-            const auto upperA = ring(a, .62f, tree.y * .91f), upperB = ring(b, .62f, tree.y * .91f);
-            const glm::vec3 shade = glm::vec3(.40f, .53f, .34f) * (1.f + .04f * (segment % 3));
-            r.triangle(lowerA, midB, lowerB, shade * .85f);
-            r.triangle(lowerA, midA, midB, shade * .85f);
-            r.triangle(midA, upperB, midB, shade);
-            r.triangle(midA, upperA, upperB, shade);
-            r.triangle(upperA, {tree.x, tree.y, tree.z}, upperB, shade * 1.04f);
-            r.triangle(lowerA, lowerB, {tree.x, tree.y * .45f, tree.z}, shade * .82f);
-        }
+        quadmesh::foliageCrown(tree).draw(r,{.40f,.53f,.34f});
     }
-    r.opacity(.012f);
-    for (const auto& base : furnitureBases_) {
-        if (!r.visible(base + glm::vec3(0, .008f, 0), {.67f, .002f, .58f}))
-            continue;
-        for (int layer = 0; layer < 20; layer++) {
-            const auto center = base + glm::vec3(0, .007f + layer * .00008f, 0);
-            const float rx = .67f - layer * .021f, rz = .58f - layer * .018f;
-            for (int segment = 0; segment < 32; segment++) {
-                const float a = segment * 6.283185307f / 32, b = (segment + 1) * 6.283185307f / 32;
-                r.triangle(center, center + glm::vec3(std::cos(b) * rx, 0, std::sin(b) * rz),
-                           center + glm::vec3(std::cos(a) * rx, 0, std::sin(a) * rz), {.18f, .24f, .20f});
-            }
-        }
-    }
-    r.opacity(1);
+    // One UV-mapped quad replaces twenty almost-coplanar overlapping discs.
+    for(const auto& base:furnitureBases_)
+        r.softShadow(base+glm::vec3(0,.007f,0),{.67f,0,0},{0,0,-.58f},{.18f,.24f,.20f});
     for (float x : {4.5f, 8.0f, 12.0f, 16.0f, 20.0f, 23.5f}) {
         r.box({x, 5.03f, -9.9f}, {1.05f, .10f, .32f}, metal);
         r.box({x, 4.97f, -9.9f}, {.96f, .02f, .24f}, {.98f, .96f, .85f});

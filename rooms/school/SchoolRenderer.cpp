@@ -79,6 +79,12 @@ void main() {
         return;
     }
     if(mode==3) { pixel=vec4(tint,1); return; }
+    if(mode==7) {
+        float radius=length(texCoord*2.0-1.0);
+        float alpha=0.215*(1.0-smoothstep(0.12,1.0,radius));
+        if(alpha<0.001) discard;
+        pixel=vec4(tint,alpha); return;
+    }
     if(mode==4 || mode==5 || mode==6) {
         vec3 ray=projectorInverse*(world-projectorOrigin);
         if(ray.z>=-0.001) discard;
@@ -201,6 +207,20 @@ GLuint loadArtwork() {
         std::cerr << "Could not load art-class still life: " << path << '\n';
     return texture;
 }
+void createVertexArray(GLuint& array, GLuint& buffer) {
+    glGenVertexArrays(1, &array);
+    glBindVertexArray(array);
+    glGenBuffers(1, &buffer);
+    glBindBuffer(GL_ARRAY_BUFFER, buffer);
+    const int counts[] = {3, 3, 3, 2};
+    const size_t offsets[] = {offsetof(Vertex, position), offsetof(Vertex, normal), offsetof(Vertex, color),
+                              offsetof(Vertex, uv)};
+    for (int i = 0; i < 4; ++i) {
+        glEnableVertexAttribArray(i);
+        glVertexAttribPointer(i, counts[i], GL_FLOAT, GL_FALSE, sizeof(Vertex),
+                              reinterpret_cast<void*>(offsets[i]));
+    }
+}
 } // namespace
 
 Renderer::~Renderer() {
@@ -216,6 +236,10 @@ Renderer::~Renderer() {
         glDeleteTextures(1, &reflectionTexture_);
     if (reflectionBuffer_)
         glDeleteFramebuffers(1, &reflectionBuffer_);
+    if (reflectionShellBuffer_)
+        glDeleteBuffers(1, &reflectionShellBuffer_);
+    if (reflectionShellArray_)
+        glDeleteVertexArrays(1, &reflectionShellArray_);
     if (vertexBuffer_)
         glDeleteBuffers(1, &vertexBuffer_);
     if (vertexArray_)
@@ -223,7 +247,7 @@ Renderer::~Renderer() {
     if (program_)
         glDeleteProgram(program_);
 }
-bool Renderer::initialize() {
+bool Renderer::initializeOverlay() {
     GLuint v = compile(GL_VERTEX_SHADER, vertexSource), f = compile(GL_FRAGMENT_SHADER, fragmentSource);
     if (!v || !f) {
         if (v)
@@ -246,18 +270,12 @@ bool Renderer::initialize() {
         std::cerr << log << '\n';
         return false;
     }
-    glGenVertexArrays(1, &vertexArray_);
-    glBindVertexArray(vertexArray_);
-    glGenBuffers(1, &vertexBuffer_);
-    glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer_);
-    const int counts[] = {3, 3, 3, 2};
-    const size_t offsets[] = {offsetof(Vertex, position), offsetof(Vertex, normal), offsetof(Vertex, color),
-                              offsetof(Vertex, uv)};
-    for (int i = 0; i < 4; ++i) {
-        glEnableVertexAttribArray(i);
-        glVertexAttribPointer(i, counts[i], GL_FLOAT, GL_FALSE, sizeof(Vertex),
-                              reinterpret_cast<void*>(offsets[i]));
-    }
+    createVertexArray(vertexArray_, vertexBuffer_);
+    return true;
+}
+bool Renderer::initialize() {
+    if (!initializeOverlay())
+        return false;
     glGenFramebuffers(1, &reflectionBuffer_);
     glBindFramebuffer(GL_FRAMEBUFFER, reflectionBuffer_);
     glGenTextures(1, &reflectionTexture_);
@@ -400,14 +418,31 @@ void Renderer::box(glm::vec3 c, glm::vec3 size, glm::vec3 color, float yaw) {
     appendQuad(c - u, r, f, color);
 }
 void Renderer::line(glm::vec3 a, glm::vec3 b, float width, glm::vec3 color) {
-    glm::vec3 d = b - a;
-    if (glm::length(d) < 0.00001f)
-        return;
-    glm::vec3 axis = std::abs(glm::normalize(d).y) < 0.9f ? glm::vec3(0, 1, 0) : glm::vec3(1, 0, 0);
-    glm::vec3 r = glm::normalize(glm::cross(d, axis)) * width / 2.0f;
-    glm::vec3 s = glm::normalize(glm::cross(d, r)) * width / 2.0f;
-    quad((a + b) / 2.0f, r, d / 2.0f, color);
-    quad((a + b) / 2.0f, s, d / 2.0f, color);
+    if(!visible((a+b)*.5f,glm::abs(b-a)*.5f+glm::vec3(width)))return;
+    const auto d=b-a;if(glm::length(d)<.00001f || width<=0)return;
+    const auto axis=std::abs(glm::normalize(d).y)<.9f?glm::vec3(0,1,0):glm::vec3(1,0,0);
+    const auto right=glm::normalize(glm::cross(d,axis))*width*.5f;
+    const auto up=glm::normalize(glm::cross(d,right))*width*.5f;
+    const auto center=(a+b)*.5f,forward=d*.5f;
+    appendQuad(center+forward,right,up,color);appendQuad(center-forward,-right,up,color);
+    appendQuad(center+right,-forward,up,color);appendQuad(center-right,forward,up,color);
+    appendQuad(center+up,right,-forward,color);appendQuad(center-up,right,forward,color);
+}
+void Renderer::softShadow(glm::vec3 center,glm::vec3 right,glm::vec3 up,glm::vec3 color) {
+    if(!visible(center,glm::abs(right)+glm::abs(up)))return;
+    flush();
+    GLint previousMode;glGetUniformiv(program_,glGetUniformLocation(program_,"mode"),&previousMode);
+    GLboolean previousDepth;glGetBooleanv(GL_DEPTH_WRITEMASK,&previousDepth);
+    const GLboolean previousBlend=glIsEnabled(GL_BLEND);
+    GLint sourceRGB,destinationRGB,sourceAlpha,destinationAlpha;
+    glGetIntegerv(GL_BLEND_SRC_RGB,&sourceRGB);glGetIntegerv(GL_BLEND_DST_RGB,&destinationRGB);
+    glGetIntegerv(GL_BLEND_SRC_ALPHA,&sourceAlpha);glGetIntegerv(GL_BLEND_DST_ALPHA,&destinationAlpha);
+    glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);glUniform1i(glGetUniformLocation(program_,"mode"),7);
+    appendQuad(center,right,up,color);flush();
+    glUniform1i(glGetUniformLocation(program_,"mode"),previousMode);glDepthMask(previousDepth);
+    glBlendFuncSeparate(sourceRGB,destinationRGB,sourceAlpha,destinationAlpha);
+    if(!previousBlend)glDisable(GL_BLEND);
 }
 void Renderer::flush() {
     if (vertices_.empty())
@@ -509,6 +544,22 @@ void Renderer::beginReflection() {
     glViewport(0, 0, reflectionSize, reflectionSize);
     glClearColor(0.66f, 0.74f, 0.76f, 1);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+}
+void Renderer::drawReflectionShell(void (*build)(Renderer&)) {
+    flush();
+    if (!reflectionShellArray_) {
+        // Build the fixed opaque geometry once. Each reflected view clips it on the GPU.
+        const auto planes = viewPlanes_;
+        viewPlanes_ = {};
+        build(*this);
+        viewPlanes_ = planes;
+        createVertexArray(reflectionShellArray_, reflectionShellBuffer_);
+        glBufferData(GL_ARRAY_BUFFER, vertices_.size() * sizeof(Vertex), vertices_.data(), GL_STATIC_DRAW);
+        reflectionShellVertices_ = static_cast<GLsizei>(vertices_.size());
+        vertices_.clear();
+    }
+    glBindVertexArray(reflectionShellArray_);
+    glDrawArrays(GL_TRIANGLES, 0, reflectionShellVertices_);
 }
 void Renderer::endReflection(int w, int h) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);

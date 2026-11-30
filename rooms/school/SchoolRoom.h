@@ -120,7 +120,8 @@ class SchoolRoom {
     bool canReadNotebook(const Camera& camera) const;
     bool canGrabNotebook(const Camera& camera) const;
     std::optional<perspective::Pose> notebookPlacement(const Camera& camera) const;
-    perspective::Pose heldNotebookPose(const Camera& camera) const;
+    perspective::Pose heldNotebookPose(const Camera& camera,
+        const std::optional<perspective::Pose>& placement = {}) const;
     float notebookSupport(const Box& area, const std::vector<Box>& solids) const;
     void updateNotebookFall(const Camera& camera, float dt);
     Box notebookBounds(const perspective::Pose& pose) const;
@@ -157,6 +158,7 @@ class SchoolRoom {
     glm::vec4 slideBounds() const;
     void makeSlideMask();
     float slideLight(glm::vec2 source) const;
+    static void drawClassroomShell(Renderer& renderer);
     void drawProjector(Renderer& renderer) const;
     void refreshProjectionGeometry() const;
     struct ProjectionStroke {

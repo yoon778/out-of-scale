@@ -1,5 +1,7 @@
+#include "../shared/QuadMesh.h"
 #include "SchoolRoom.h"
 #include "SchoolRenderer.h"
+#include "../shared/PerspectiveView.h"
 #include <GL/glm/gtc/matrix_transform.hpp>
 #include <algorithm>
 #include <cmath>
@@ -663,9 +665,19 @@ std::optional<perspective::Pose> SchoolRoom::notebookPlacement(const Camera& cam
     }
     return std::nullopt;
 }
-perspective::Pose SchoolRoom::heldNotebookPose(const Camera& camera) const {
+perspective::Pose SchoolRoom::heldNotebookPose(const Camera& camera,
+    const std::optional<perspective::Pose>& placement) const {
     const auto eye = camera.eye(), direction = camera.direction();
-    const auto solids = collisionBoxes(true, false);
+    auto solids = collisionBoxes(true, false);
+    solids.push_back({{-6.5f, -.28f, -4.95f}, {6.5f, 0, 9.f}});
+    if (placement) {
+        const auto axes = perspective::viewAxes(direction);
+        constexpr glm::vec3 half{notebookSize.x * .5f, notebookSize.y * .5f, .052f};
+        const float limit = perspective::displayDepth(*placement, eye, direction, notebookRatio_);
+        if (const auto aimed = perspective::heldView(eye, direction, notebookRatio_, limit,
+                                                    perspective::rotatedHalfSize(axes, half), half.z, solids))
+            return *aimed;
+    }
     float depth = std::min(1.14f, maxNotebookScale / notebookRatio_);
     // Keep a blocked placement visible in the player's hands. This does not change its carry ratio.
     const auto carryDirection = direction - glm::vec3(0, .12f, 0);
@@ -1182,18 +1194,15 @@ void SchoolRoom::drawProjector(Renderer& r) const {
     const glm::vec3 direction = heading * std::cos(projectorPitch_) + glm::vec3(0, std::sin(projectorPitch_), 0);
     const auto up = glm::cross(right, direction);
     const auto lens = projectorOrigin + direction * .064f;
-    for (int i = 0; i < 12; ++i) {
-        const float a = i * 6.2831853f / 12, b = (i + 1) * 6.2831853f / 12;
-        const auto rimA = (right * std::cos(a) + up * std::sin(a)) * .092f;
-        const auto rimB = (right * std::cos(b) + up * std::sin(b)) * .092f;
-        const auto neck = direction * .178f;
-        const glm::vec3 casing{.25f, .29f, .28f};
-        r.triangle(lens + rimA, lens - neck + rimB, lens - neck + rimA, casing);
-        r.triangle(lens + rimA, lens + rimB, lens - neck + rimB, casing);
-        r.triangle(lens, lens + rimB, lens + rimA, casing);
-        const auto glass = lens + direction * .001f;
-        r.triangle(glass, glass + rimB * .73f, glass + rimA * .73f, {.92f, .96f, .82f});
+    std::vector<glm::vec3> casingRim,glassRim;
+    for(int i=0;i<12;++i) {
+        const float a=i*6.2831853f/12;
+        const auto radial=(right*std::cos(a)+up*std::sin(a))*.092f;
+        casingRim.push_back(lens+radial);
+        glassRim.push_back(lens+direction*.004f+radial*.73f);
     }
+    quadmesh::prism(casingRim,-direction*.178f).draw(r,{.25f,.29f,.28f});
+    quadmesh::prism(glassRim,-direction*.002f).draw(r,{.92f,.96f,.82f});
     const auto socket = body - heading * .253f + right * .22f - glm::vec3(0, .065f, 0);
     const glm::vec3 cableGuide{5.16f, .806f, 5.25f};
     r.line(socket, cableGuide, .016f, timber * .5f);
@@ -1314,32 +1323,22 @@ void SchoolRoom::refreshProjectionGeometry() const {
 }
 void SchoolRoom::drawNotebook(Renderer& r, const Camera& camera,
                               const std::optional<perspective::Pose>& placement) const {
-    auto pose = notebook_;
-    const bool onStand = notebookRatio_ == 0 && pose.center == notebookStart;
-    bool preview = false;
-    if (notebookRatio_ > 0) {
-        if (placement) {
-            pose = *placement;
-        } else {
-            pose = heldNotebookPose(camera);
-            preview = true;
-        }
-    }
+    const bool carrying = notebookRatio_ > 0;
+    const auto pose = carrying ? heldNotebookPose(camera, placement) : notebook_;
+    const bool onStand = !carrying && pose.center == notebookStart;
     auto [right, up, normal] = notebookAxes(pose.center, onStand);
-    if (preview) {
-        auto toEye = camera.eye() - pose.center;
-        toEye.y = 0;
-        if (glm::dot(toEye, toEye) > .01f) {
-            normal = glm::normalize(toEye);
-            right = {normal.z, 0, -normal.x};
-        }
+    if (carrying) {
+        const auto axes = perspective::viewAxes(camera.direction());
+        right = axes[0];
+        up = axes[1];
+        normal = axes[2];
     }
     const float scale = pose.scale, yaw = std::atan2(normal.x, normal.z);
     auto at = [&](float x, float y, float z) {
         return pose.center + scale * (right * x + up * y + normal * z);
     };
     auto layer = [&](glm::vec3 center, glm::vec3 size, glm::vec3 color) {
-        if (!onStand) {
+        if (!onStand && !carrying) {
             r.box(center, size * scale, color, yaw);
             return;
         }
@@ -1353,7 +1352,7 @@ void SchoolRoom::drawNotebook(Renderer& r, const Camera& camera,
         r.quad(center + y, x, -z, color);
         r.quad(center - y, x, z, color);
     };
-    const bool readable = scale >= readableNotebookScale;
+    const bool readable = (carrying ? notebook_.scale : scale) >= readableNotebookScale;
     layer(pose.center, notebookSize, notebookCover);
     for (float side : {-1.f, 1.f}) {
         layer(at(side * .103f, 0, .026f), {.191f, .295f, .024f}, cream * .86f);
@@ -1401,13 +1400,7 @@ void SchoolRoom::drawNotebook(Renderer& r, const Camera& camera,
     }
 }
 
-void SchoolRoom::scene(Renderer& r, const Camera& camera, bool reflection,
-                       const std::optional<perspective::Pose>& placement) const {
-    r.box(notebookStand.center, notebookStand.size, timber * 1.10f);
-    r.box({-6.36f, 1.195f, notebookStart.z}, {.16f, .105f, .46f}, timber * .86f);
-    r.box({-6.005f, 1.172f, notebookStart.z}, {.030f, .046f, .56f}, timber);
-    r.sign(L"관찰 노트", {-5.95f, 1.105f, notebookStart.z}, {0, 0, -.23f}, {0, .066f, 0});
-    drawNotebook(r, camera, placement);
+void SchoolRoom::drawClassroomShell(Renderer& r) {
     // Architecture. Every visible walkable solid has a corresponding collision box.
     r.box({0, -0.16f, 2}, {13.2f, 0.24f, 14.2f}, {0.30f, 0.22f, 0.15f});
     for (int x = 0; x < 26; ++x)
@@ -1430,20 +1423,25 @@ void SchoolRoom::scene(Renderer& r, const Camera& camera, bool reflection,
     r.box({0, 0.56f, 8.98f}, {13, 1.12f, 0.035f}, mint);
     for (float y : {0.10f, 1.14f, 4.32f}) {
         r.box({6.45f, y, 2}, {0.08f, 0.07f, 14}, timber * 0.85f);
-        r.box({0, y, 8.94f}, {13, 0.07f, 0.08f}, timber * 0.85f);
-        r.box({0, y, -4.94f}, {13, 0.07f, 0.08f}, timber * 0.85f);
+        // The ends meet the side molding at x=6.41 without overlapping its top.
+        r.box({-.045f, y, 8.94f}, {12.91f, 0.07f, 0.08f}, timber * 0.85f);
+        r.box({-.045f, y, -4.94f}, {12.91f, 0.07f, 0.08f}, timber * 0.85f);
     }
     for (float z : {-3.25f, 0.25f, 3.75f, 7.25f}) {
         r.quad({-6.56f, 2.30f, z}, {0, 0, 1.64f}, {0, 1.16f, 0}, {0.64f, 0.80f, 0.82f});
         // Layered courtyard silhouettes outside the window.
         for (int j = 0; j < 6; ++j)
             r.box({-6.54f, 1.12f + (j % 3) * 0.14f, z - 1.3f + j * 0.52f},
-                  {0.02f, 0.7f + (j % 3) * 0.28f, 0.62f}, {0.44f + 0.035f * (j % 2), 0.56f, 0.37f});
-        for (float offset : {-1.65f, 0.0f, 1.65f})
-            r.box({-6.43f, 2.3f, z + offset}, {0.16f, 2.45f, 0.08f}, timber);
+                  {0.02f, 0.7f + (j % 3) * 0.28f, 0.52f}, {0.44f + 0.035f * (j % 2), 0.56f, 0.37f});
+        for (float offset : {-1.65f, 0.0f, 1.65f}) {
+            // Draw each mullion between the horizontal rails so its face never overlaps theirs.
+            r.box({-6.43f, 1.0875f, z + offset}, {.16f, .025f, .08f}, timber);
+            r.box({-6.43f, 1.72f, z + offset}, {.16f, 1.08f, .08f}, timber);
+            r.box({-6.43f, 2.90f, z + offset}, {.16f, 1.12f, .08f}, timber);
+        }
         for (float y : {1.14f, 2.3f, 3.5f})
             r.box({-6.43f, y, z}, {0.16f, 0.08f, 3.38f}, timber);
-        r.box({-6.30f, 1.08f, z}, {0.42f, 0.10f, 3.46f}, timber);
+        r.box({-6.29f, 1.08f, z}, {0.40f, 0.10f, 3.44f}, timber);
         // Short gathered curtains stay beside the glass, leaving the view open.
         for (float edge : {-1.45f, 1.45f})
             for (int fold = 0; fold < 4; ++fold) {
@@ -1508,6 +1506,19 @@ void SchoolRoom::scene(Renderer& r, const Camera& camera, bool reflection,
             }
             ++seat;
         }
+}
+
+void SchoolRoom::scene(Renderer& r, const Camera& camera, bool reflection,
+                       const std::optional<perspective::Pose>& placement) const {
+    r.box(notebookStand.center, notebookStand.size, timber * 1.10f);
+    r.box({-6.36f, 1.195f, notebookStart.z}, {.16f, .105f, .46f}, timber * .86f);
+    r.box({-6.005f, 1.172f, notebookStart.z}, {.030f, .046f, .56f}, timber);
+    r.sign(L"관찰 노트", {-5.95f, 1.105f, notebookStart.z}, {0, 0, -.23f}, {0, .066f, 0});
+    drawNotebook(r, camera, placement);
+    if (reflection)
+        r.drawReflectionShell(drawClassroomShell);
+    else
+        drawClassroomShell(r);
 
     // The moving boards sit in a single frame. The numbered detents belong to each rail.
     r.box({-.85f, 2.24f, -4.86f}, {5.96f, 3.86f, .11f}, timber);
@@ -1563,11 +1574,12 @@ void SchoolRoom::scene(Renderer& r, const Camera& camera, bool reflection,
     // The materials room door remains open behind the gallery.
     r.box({4.05f, 2.85f, -4.65f}, {0.09f, 2.08f, 1.3f}, mint);
     r.box({4.11f, 3.24f, -4.65f}, {0.015f, 0.72f, 0.87f}, {0.64f, 0.76f, 0.71f});
-    r.box({3.05f, 1.77f, -6.05f}, {1.35f, 0.06f, 2.1f}, timber);
+    // The corridor owns the connector surfaces starting at z=-7.
+    r.box({3.05f, 1.77f, -6.0f}, {1.36f, 0.06f, 2.0f}, timber);
     for (float x : {2.27f, 3.83f})
-        r.box({x, 3.1f, -6.05f}, {0.2f, 2.6f, 2.1f}, cream);
+        r.box({x, 3.1f, -6.0f}, {0.2f, 2.6f, 2.0f}, cream);
     r.box({3.05f, 4.20f, -6.1f}, {0.80f, 0.06f, 0.30f}, {1.0f, 0.96f, 0.77f});
-    r.box({3.05f, 4.4f, -6.05f}, {1.76f, 0.15f, 2.2f}, cream);
+    r.box({3.05f, 4.4f, -5.975f}, {1.56f, .15f, 2.05f}, cream);
     corridor_.draw(r);
     if (corridor_.holdingClassroomKey())
         corridor_.drawHeldKey(r, camera, collisionBoxes());

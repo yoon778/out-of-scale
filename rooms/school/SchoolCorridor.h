@@ -104,7 +104,8 @@ class SchoolCorridor {
     Box classroomDoorBox(float opening) const;
     std::optional<perspective::Pose> keyAtLock(const Camera& camera, const std::vector<Box>& world) const;
     std::optional<perspective::Pose> keyPlacement(const Camera& camera, const std::vector<Box>& world) const;
-    perspective::Pose carriedKeyPose(const Camera& camera, const std::vector<Box>& world) const;
+    perspective::Pose carriedKeyPose(const Camera& camera, const std::vector<Box>& world,
+        const std::optional<perspective::Pose>& placement = {}) const;
     void drawBridge(Renderer& renderer) const;
     void updateBridge(const Camera& camera, float dt);
     glm::vec3 paintedPoint(const InkPatch& patch, int corner) const;

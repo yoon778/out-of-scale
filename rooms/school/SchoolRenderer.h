@@ -21,12 +21,14 @@ class Renderer {
     Renderer& operator=(const Renderer&) = delete;
     ~Renderer();
     bool initialize();
+    bool initializeOverlay();
     void begin(const glm::mat4& viewProjection, glm::vec3 eye, glm::vec4 clipPlane = {0, 0, 0, 1});
     bool visible(glm::vec3 center, glm::vec3 halfExtents) const;
     static bool visible(const glm::mat4& viewProjection, glm::vec3 center, glm::vec3 halfExtents);
     void box(glm::vec3 center, glm::vec3 size, glm::vec3 color, float yaw = 0);
     void quad(glm::vec3 center, glm::vec3 right, glm::vec3 up, glm::vec3 color);
     void triangle(glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 color);
+    void softShadow(glm::vec3 center, glm::vec3 right, glm::vec3 up, glm::vec3 color);
     void beginProjection(glm::vec3 origin, const glm::mat3& inverseRotation, glm::vec4 slideBounds,
                          float planeZ, const std::vector<float>& mask, int resolution,
                          const glm::mat3& artworkInverse, glm::vec4 artworkFrame, float brightness);
@@ -42,6 +44,7 @@ class Renderer {
     void sign(const std::wstring& text, glm::vec3 center, glm::vec3 right, glm::vec3 up);
     void mirror(glm::vec3 center, glm::vec3 right, glm::vec3 up, const glm::mat4& reflectedViewProjection);
     void beginReflection();
+    void drawReflectionShell(void (*build)(Renderer&));
     void endReflection(int width, int height);
     void overlay(int width, int height);
     void text(const std::wstring& value, float x, float y, float height,
@@ -62,6 +65,8 @@ class Renderer {
                      glm::vec3 color, const glm::mat4& reflected);
     GLuint program_ = 0, vertexArray_ = 0, vertexBuffer_ = 0;
     GLuint reflectionBuffer_ = 0, reflectionTexture_ = 0, reflectionDepth_ = 0;
+    GLuint reflectionShellArray_ = 0, reflectionShellBuffer_ = 0;
+    GLsizei reflectionShellVertices_ = 0;
     GLuint projectionMask_ = 0;
     GLuint artworkTexture_ = 0;
     std::array<glm::vec4, 7> viewPlanes_{};
