@@ -18,16 +18,17 @@ public:
     }
     bool draw(const glm::mat4& vp,glm::vec3 eye,glm::vec3 emitter,float radius,float strength,
               glm::vec3 tint={.62f,.48f,.25f},float reach=6.5f,glm::vec3 beamDirection={},
-              bool hideOccludedEmitter=false) {
-        return render(vp,eye,emitter,radius,strength,tint,reach,beamDirection,0.f,1.f,hideOccludedEmitter);
+              bool hideOccludedEmitter=false,bool reuseDepth=false) {
+        return render(vp,eye,emitter,radius,strength,tint,reach,beamDirection,0.f,1.f,hideOccludedEmitter,reuseDepth);
     }
     bool limitVisibility(const glm::mat4& vp,glm::vec3 eye,float amount,float sightScale=1.f) {
-        return render(vp,eye,{},0.f,0.f,{},0.f,{},amount,sightScale,false);
+        return render(vp,eye,{},0.f,0.f,{},0.f,{},amount,sightScale,false,false);
     }
 
 private:
     bool render(const glm::mat4& vp,glm::vec3 eye,glm::vec3 emitter,float radius,float strength,
-                glm::vec3 tint,float reach,glm::vec3 beamDirection,float visibility,float sightScale,bool hideOccludedEmitter) {
+                glm::vec3 tint,float reach,glm::vec3 beamDirection,float visibility,float sightScale,
+                bool hideOccludedEmitter,bool reuseDepth) {
         if(!program_ && !initialize()) return false;
         GLint viewport[4];glGetIntegerv(GL_VIEWPORT,viewport);
         if(viewport[2]<=0 || viewport[3]<=0) return true;
@@ -45,8 +46,10 @@ private:
         if(width_!=viewport[2] || height_!=viewport[3]) {
             width_=viewport[2];height_=viewport[3];
             glTexImage2D(GL_TEXTURE_2D,0,GL_DEPTH_COMPONENT24,width_,height_,0,GL_DEPTH_COMPONENT,GL_FLOAT,nullptr);
+            reuseDepth=false;
         }
-        glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,viewport[0],viewport[1],width_,height_);
+        // The visibility pass does not write depth, so the following moon pass can sample its copy.
+        if(!reuseDepth) glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,viewport[0],viewport[1],width_,height_);
         glUseProgram(program_);
         const auto inverse=glm::inverse(vp);
         glUniformMatrix4fv(glGetUniformLocation(program_,"inverseVP"),1,GL_FALSE,glm::value_ptr(inverse));

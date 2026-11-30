@@ -74,3 +74,14 @@
 - 공유 확인: origin/main TEAM 및 origin/yoon778 B-052.
 - 이번 검증: Git 변경 범위 확인. 당시 검증은 위 기록을 참고하며 새 실행 검증은 STRUCTURE-001에서 진행한다.
 - 로컬 커밋: 이 기록과 함께 저장. 원격 푸시와 main 통합 미수행.
+
+## 2026-11-30 — 계단실 렌더링과 달빛 단계 조정
+
+- 담당과 기준: 김새누 작업 지원, `saenu`의 `c3b488d`. 공식 기획서의 회사 구간, `origin/main`의 TEAM·OFFICE-029, `origin/yoon778`의 B-052를 확인했다.
+- 달이 한 바퀴를 완료할 때마다 계단실 기본 밝기를 10%p 높인다. 기본 밝기는 10%, 20%, 30%, 40%로 오른다. 거리 감쇠 범위는 약 4.81m, 6.15m, 7.50m, 8.84m로 늘어나며 세 번째 바퀴에서 기존 상한에 도달한다. 누적 효과는 달을 다시 집어도 이어진다.
+- 계단 장식의 경계가 카메라의 같은 클리핑 평면 밖에 모두 놓이면 해당 장식의 박스 그리기 호출을 건너뛴다. 거리 감쇠 직후 굴러가는 달의 조명을 그릴 때 같은 깊이 텍스처를 재사용해 해당 경로의 프레임당 깊이 복사를 두 번에서 한 번으로 줄였다.
+- 변경 파일: `project_code/Out_of_Scale/rooms/office/`의 OfficeCorridor.h, OfficeCorridorDraw.inc, OfficeCorridorMoon.inc, OfficePortableLight.h, OfficeStairDecor.h, tests/OfficeBlockoutTests.cpp, README.md와 `docs/office-room-design.md`.
+- 기존 회사 검사에서 바퀴별 증가량, 기존 시야 상한, 네 번째 바퀴의 상한 유지, 달을 다시 집었을 때의 누적 밝기와 F9 초기화의 기대값을 갱신했다. 설정값을 계산해 네 단계 밝기·시야를 확인했고 `git diff --check`를 통과했다.
+- Visual Studio Debug x64에서 솔루션 전체를 다시 빌드했다. 새 실행 파일을 F5와 `--remote`로 실행했고, F9 진입 후 어두워진 시작점 화면과 조작 안내를 확인했다.
+- 회사 C++ 회귀 검사 실행, 세 바퀴 전 구간의 실제 플레이, 프레임 시간 전후 비교 및 사용자 체감은 미확인이다.
+- 공용 인터페이스 변경 없이 회사 계단실 범위에서 수정했다. 이 기록과 함께 로컬 커밋한다. 원격 푸시와 main 통합은 미수행이다.

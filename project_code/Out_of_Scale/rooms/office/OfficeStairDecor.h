@@ -5,6 +5,7 @@
 #include <vector>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 // Flush wall fittings and high ceiling services only. No floor props or colliders.
 namespace officeStairDecor {
@@ -153,17 +154,49 @@ inline std::vector<Part> parts(int flight) {
     }
     return result;
 }
+struct Layout {
+    std::vector<Part> fittings;
+    glm::vec3 minimum{std::numeric_limits<float>::max()};
+    glm::vec3 maximum{-std::numeric_limits<float>::max()};
+
+    explicit Layout(int flight):fittings(parts(flight)) {
+        for(const auto& part:fittings) {
+            const float sine=std::abs(std::sin(part.rotationX));
+            const float cosine=std::abs(std::cos(part.rotationX));
+            const glm::vec3 halfSize=.5f*part.size;
+            const glm::vec3 extent{halfSize.x,cosine*halfSize.y+sine*halfSize.z,
+                                  sine*halfSize.y+cosine*halfSize.z};
+            minimum=glm::min(minimum,part.center-extent);
+            maximum=glm::max(maximum,part.center+extent);
+        }
+    }
+
+    bool visible(const glm::mat4& clip) const {
+        // Cull only when every corner is outside the same clip plane.
+        unsigned outside=0x3fu;
+        for(float x:{minimum.x,maximum.x}) for(float y:{minimum.y,maximum.y}) for(float z:{minimum.z,maximum.z}) {
+            const auto p=clip*glm::vec4(x,y,z,1);
+            const unsigned planes=(p.x < -p.w ? 1u : 0u) | (p.x > p.w ? 2u : 0u) |
+                                  (p.y < -p.w ? 4u : 0u) | (p.y > p.w ? 8u : 0u) |
+                                  (p.z < -p.w ? 16u : 0u) | (p.z > p.w ? 32u : 0u);
+            outside&=planes;
+            if(!outside) return true;
+        }
+        return false;
+    }
+};
 inline void draw(const glm::mat4& vp,const glm::mat4& frame,float base,int flight,const BoxRenderer& renderer) {
-    static const std::array<std::vector<Part>,3> layouts{parts(0),parts(1),parts(2)};
-    renderer.begin(vp*frame);
-    for(const auto& part:layouts[flight]) {
-        const auto center=part.center+glm::vec3(0,base,0);
-        if(part.rotationX==0) renderer.drawBox(center,part.size,part.color);
+    static const std::array<Layout,3> layouts{Layout(0),Layout(1),Layout(2)};
+    const auto& layout=layouts[flight];
+    const auto flightVP=vp*glm::translate(frame,{0,base,0});
+    if(!layout.visible(flightVP)) return;
+    renderer.begin(flightVP);
+    for(const auto& part:layout.fittings) {
+        if(part.rotationX==0) renderer.drawBox(part.center,part.size,part.color);
         else {
-            const auto model=glm::rotate(glm::translate(frame,center),part.rotationX,glm::vec3(1,0,0));
-            renderer.begin(vp*model);
+            renderer.begin(glm::rotate(glm::translate(flightVP,part.center),part.rotationX,glm::vec3(1,0,0)));
             renderer.drawBox({0,0,0},part.size,part.color);
-            renderer.begin(vp*frame);
+            renderer.begin(flightVP);
         }
     }
 }

@@ -161,17 +161,20 @@ public:
         return p;
     }
     void draw(const glm::mat4&,glm::vec3,glm::vec3,const BoxRenderer&,school::Renderer&,float,int,int) const;
-    static constexpr float stairDarkness=.86f;
+    static constexpr float stairDarkness=.90f;
     float stairAmbientBoost() const {
         constexpr float cap=moonLapLimit*moonLapLightStep;
         const float headroom=1.f-moonLapLight_/cap;
-        return moonLapLight_+.035f*moonMotionLight_*headroom;
+        return moonLapLight_+.05f*moonMotionLight_*headroom;
     }
-    float stairSightScale() const { return 1.f+.065f*(moonLapLight_/moonLapLightStep); }
+    float stairSightScale() const {
+        constexpr float fullLight=moonLapLimit*moonLapLightStep;
+        return glm::mix(.65f,1.195f,moonLapLight_/fullLight);
+    }
     static void shadeAmbient(school::Renderer& hud,float darkness);
-    void limitSight(const glm::mat4& vp,glm::vec3 eye,float amount) const;
+    bool limitSight(const glm::mat4& vp,glm::vec3 eye,float amount) const;
     void drawMoonAndLight(const glm::mat4& vp,school::Renderer& hud,glm::vec3 eye,glm::vec3 direction,
-                          bool drawSurface=true) const;
+                          bool drawSurface=true,bool reuseDepth=false) const;
     void drawCarriedLamp(const glm::mat4&,const BoxRenderer&,glm::vec3,glm::vec3) const;
 private:
     bool officeEntrance_=false;
@@ -199,7 +202,7 @@ private:
     bool doorRequested_=false;
     MoonState moonState_=MoonState::Sky;
     static constexpr int moonLapLimit=3;
-    static constexpr float moonLapLightStep=.06f;
+    static constexpr float moonLapLightStep=.10f;
     int moonLitLaps_=0;
     float moonMotionLight_=0.f,moonLapLight_=0.f;
     float moonTripDistance_=0.f,nextMoonLap_=routeLength;

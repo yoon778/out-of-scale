@@ -546,7 +546,7 @@ void corridorChecks() {
         auto laps=corridor;
         const float startRoute=laps.moonRoute();
         const auto observer=OfficeCorridor::point(114,-4.9f);
-        std::array<float,5> boost{},sight{1.f};
+        std::array<float,5> boost{},sight{OfficeCorridor{}.stairSightScale()};
         int nextLap=1;
         for(int frame=0;frame<60*180 && nextLap<=4;++frame) {
             laps.update(1.f/60,observer);
@@ -563,20 +563,21 @@ void corridorChecks() {
                 const auto catcher=caughtMoon.moonPosition()+glm::vec3(0,1,.9f);
                 caughtMoon.interact(catcher,face(catcher,caughtMoon.moonPosition()));
                 caughtMoon.update(3,catcher);
-                check(caughtMoon.holdingMoon() && std::abs(caughtMoon.stairAmbientBoost()-.06f)<.002f,
+                check(caughtMoon.holdingMoon() && std::abs(caughtMoon.stairAmbientBoost()-.10f)<.002f,
                       "the light earned from a completed lap remains after catching the moon");
             }
             ++nextLap;
         }
         check(nextLap==5,"one unassisted moon roll can complete four circuits");
-        check(boost[1]>.06f && boost[2]>boost[1]+.025f && boost[3]>boost[2]+.025f,
+        check(boost[1]>.10f && boost[2]>boost[1]+.07f && boost[3]>boost[2]+.07f,
               "each completed lunar circuit raises the stair light");
-        check(std::abs(boost[3]-.18f)<.002f && std::abs(boost[4]-boost[3])<.002f,
+        check(std::abs(boost[3]-.30f)<.002f && std::abs(boost[4]-boost[3])<.002f,
               "the fourth circuit cannot brighten the staircase past the cap");
-        check(sight[1]>sight[0]+.05f && sight[2]>sight[1]+.05f && sight[3]>sight[2]+.05f &&
-              std::abs(sight[4]-sight[3])<.002f,"sight widens by the same small steps and stops at the third lap");
+        check(sight[1]>sight[0]+.16f && sight[2]>sight[1]+.16f && sight[3]>sight[2]+.16f &&
+              std::abs(sight[3]-1.195f)<.002f && std::abs(sight[4]-sight[3])<.002f,
+              "sight widens by perceptible steps and reaches the previous maximum on lap three");
         laps.enter();
-        check(laps.stairAmbientBoost()==0.f && laps.stairSightScale()==1.f,
+        check(laps.stairAmbientBoost()==0.f && laps.stairSightScale()==.65f,
               "restarting the stage resets ambient brightness and sight range");
     }
     const auto unlit=shot("36-stairs-moon-ahead.ppm",eye,downhill,false);

@@ -82,7 +82,7 @@ inline void OfficeCorridor::updateMoon(float dt,glm::vec3 eye) {
     moonLapLight_=glm::mix(moonLapLight_,target,1.f-std::exp(-3.4f*dt));
 }
 inline void OfficeCorridor::drawMoonAndLight(const glm::mat4& vp,school::Renderer& hud,glm::vec3 eye,
-                                            glm::vec3 direction,bool drawSurface) const {
+                                            glm::vec3 direction,bool drawSurface,bool reuseDepth) const {
     if(drawSurface) {
         hud.begin(vp,officeStairSpace::stair(eye));
         drawMoon(hud,eye,direction);
@@ -95,7 +95,7 @@ inline void OfficeCorridor::drawMoonAndLight(const glm::mat4& vp,school::Rendere
     const bool rolling=moonState_==MoonState::Rolling;
     const float reach=(rolling?5.5f:6.5f)*(radius/moonPose.scale);
     portableLight_->draw(vp,officeStairSpace::stair(eye),center,radius,rolling?.94f:.68f,
-                         {.38f,.54f,.73f},reach,{},rolling);
+                         {.38f,.54f,.73f},reach,{},rolling,reuseDepth);
 }
 inline void OfficeCorridor::drawMoon(school::Renderer& hud,glm::vec3 eye,glm::vec3 direction,float brightness) const {
     glm::vec3 center;float radius;glm::mat4 rotation(1);

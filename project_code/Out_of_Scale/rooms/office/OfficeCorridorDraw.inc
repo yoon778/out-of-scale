@@ -8,10 +8,10 @@ inline void OfficeCorridor::shadeAmbient(school::Renderer& hud,float darkness) {
     glGetIntegerv(GL_VIEWPORT,viewport);
     officeCar::shadeScene(hud,darkness,viewport[2],viewport[3]);
 }
-inline void OfficeCorridor::limitSight(const glm::mat4& vp,glm::vec3 eye,float amount) const {
-    if(amount<=0.f) return;
+inline bool OfficeCorridor::limitSight(const glm::mat4& vp,glm::vec3 eye,float amount) const {
+    if(amount<=0.f) return false;
     if(!portableLight_) portableLight_=std::make_shared<OfficePortableLight>();
-    portableLight_->limitVisibility(vp,eye,amount,stairSightScale());
+    return portableLight_->limitVisibility(vp,eye,amount,stairSightScale());
 }
 inline void OfficeCorridor::draw(const glm::mat4& inputVP,glm::vec3 eye,glm::vec3 direction,
                                  const BoxRenderer& renderer,school::Renderer& hud,float,int width,int height) const {
@@ -281,10 +281,10 @@ inline void OfficeCorridor::draw(const glm::mat4& inputVP,glm::vec3 eye,glm::vec
 
         const float exitBlend=exitAngle_>75.f?glm::smoothstep(.25f,1.5f,eye.z-panelZ):1.f;
         const float visibility=passageBlend*(1.f-facilityBlend)*exitBlend;
-        if(!inGallery) limitSight(vp,eye,visibility);
+        const bool capturedDepth=!inGallery && limitSight(vp,eye,visibility);
         if(trackMoon) {
             // A short pool of light travels around the moon, including beyond the near-field fade.
-            drawMoonAndLight(lightVP,hud,eye,direction,false);
+            drawMoonAndLight(lightVP,hud,eye,direction,false,capturedDepth);
             const float distance=glm::distance(eye,moonPosition_);
             const float brightness=glm::mix(1.f,.23f,glm::smoothstep(10.f,28.f,distance));
             hud.begin(lightVP,officeStairSpace::stair(eye));
