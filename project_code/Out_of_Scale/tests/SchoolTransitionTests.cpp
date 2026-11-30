@@ -37,8 +37,8 @@ namespace {
 GLFWwindow* testWindow = nullptr;
 int frames = 0, phaseFrames = 0, schoolVisits = 0, militaryVisits = 0;
 int checks = 0, failures = 0;
-bool walking = false, standalone = false;
-enum class Phase { none, school, military } phase = Phase::none;
+bool walking = false, standalone = false, stairShortcut = false;
+enum class Phase { none, school, military, office } phase = Phase::none;
 glm::vec3 stoppedSchool{}, stoppedMilitary{}, lastMilitary{};
 std::filesystem::path output;
 
@@ -75,6 +75,8 @@ void testTitle(GLFWwindow*, const char* title) {
         phase = Phase::school;
         ++schoolVisits;
         phaseFrames = 0;
+    } else if (value.find("| Office |") != std::string::npos) {
+        phase = Phase::office;phaseFrames = 0;
     } else if (value.find("Barracks") != std::string::npos) {
         phase = Phase::military;
         ++militaryVisits;
@@ -87,6 +89,38 @@ void testPoll() {
     if (frames > 220) {
         check(false, "game loop reaches the expected room without timing out");
         glfwSetWindowShouldClose(testWindow, GLFW_TRUE);
+        return;
+    }
+    if (stairShortcut) {
+        if (frames == 1) press(GLFW_KEY_F9);
+        if (frames == 2 || frames == 4 || frames == 6) {
+            check(phase == Phase::office,"F9 routes school, stairs and military to office");
+            if(phase != Phase::office) { glfwSetWindowShouldClose(testWindow,true);return; }
+            auto& state=sceneFor<OfficeRoom>(testWindow);
+            check(state.room.phase()==OfficeRoom::Phase::Corridor &&
+                  glm::distance(state.player.eyePosition(),OfficeCorridor::point(6))<.001f,
+                  "F9 starts directly at stair landing");
+            check(!state.pause->isPaused() && !state.room.inspectingWindow() && !state.room.escaped(),
+                  "F9 restores active movement without completing the puzzle");
+            check(state.room.corridor().loops()==0 && !state.room.corridor().roomUnlocked() &&
+                  state.room.corridor().moonState()==OfficeCorridor::MoonState::Sky,
+                  "F9 resets lap, lock and moon state");
+            if(frames==2) {
+                state.player=Player{OfficeCorridor::point(25),1};
+                auto callback=glfwSetKeyCallback(testWindow,nullptr);
+                glfwSetKeyCallback(testWindow,callback);
+                callback(testWindow,GLFW_KEY_F9,0,GLFW_REPEAT,0);
+            }
+            if(frames==4) press(GLFW_KEY_F2);
+            if(frames==6) glfwSetWindowShouldClose(testWindow,true);
+        }
+        if(frames==3) {
+            auto& state=sceneFor<OfficeRoom>(testWindow);
+            check(glm::distance(state.player.eyePosition(),OfficeCorridor::point(25))<.001f,
+                  "held F9 repeat does not restart stairs");
+            press(GLFW_KEY_ESCAPE);press(GLFW_KEY_F9);
+        }
+        if(frames==5) press(GLFW_KEY_F9);
         return;
     }
     if (standalone) {
@@ -196,6 +230,10 @@ int main(int argc, char** argv) {
               "standalone completion does not return into an unavailable destination");
     }
     check(glGetError() == GL_NO_ERROR, "standalone completion renders without OpenGL errors");
+    glfwSetWindowShouldClose(testWindow, GLFW_FALSE);
+    frames = phaseFrames = 0;standalone=false;stairShortcut=true;walking=false;
+    check(runGame(testWindow, Map::School)==0,"F9 shortcut callback flow completes");
+    check(glGetError()==GL_NO_ERROR,"F9 stair entry renders without OpenGL errors");
     glfwDestroyWindow(testWindow);
     glfwTerminate();
     std::cout << checks << " checks, " << failures << " failures\n";

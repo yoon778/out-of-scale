@@ -1,0 +1,252 @@
+#pragma once
+#include "../shared/BoxRenderer.h"
+#include "OfficeMoonLight.h"
+#include "OfficeStairPassage.h"
+#include "OfficePanelAudio.h"
+#include <memory>
+#include "../shared/PerspectiveCarry.h"
+#include "../school/SchoolRenderer.h"
+#include <GL/glm/gtc/matrix_transform.hpp>
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+#include "OfficeStorage.h"
+#include "OfficeOverlook.h"
+#include "OfficeCarEscape.h"
+#include "OfficeTrafficPuzzle.h"
+#include "OfficeRoadPuzzles.h"
+
+// Three real descending flights around a triangular void. The next storey repeats
+// the same 3F landing; Player position and view are never teleported or rotated.
+class OfficeCorridor {
+public:
+    static constexpr float edgeLength=36.f,routeLength=108.f,period=108.f,halfWidth=2.4f,eyeHeight=1.65f;
+    static constexpr float tread=.5f,riser=.18f,flightDrop=7.2f,loopDrop=21.6f;
+    static glm::vec3 vertex(int i) {
+        const glm::vec3 v[]{{0,0,0},{0,0,-36},{31.1769145f,0,-18}};
+        return v[(i%3+3)%3];
+    }
+    static glm::vec3 forward(int i) { return glm::normalize(vertex(i+1)-vertex(i)); }
+    static glm::vec3 right(int i) { return glm::cross(forward(i),glm::vec3(0,1,0)); }
+    static float localStation(float s) { return s-std::floor(s/routeLength)*routeLength; }
+    static float groundAt(float s) {
+        const float flight=std::floor(s/edgeLength),t=s-flight*edgeLength;
+        // A continuous support ramp under discrete treads keeps the camera steady.
+        return -flight*flightDrop-glm::clamp(t-10.f,0.f,20.f)*(riser/tread);
+    }
+    static glm::vec3 point(float s,float lateral=0) {
+        const float wrapped=localStation(s);
+        const int i=std::min(2,int(wrapped/edgeLength));
+        auto p=vertex(i)+forward(i)*(wrapped-i*edgeLength)+right(i)*lateral;
+        p.y=groundAt(s)+eyeHeight;return p;
+    }
+    static float phase(glm::vec3 p) {
+        float nearest=1e9f,result=0;
+        for(int i=0;i<3;++i) {
+            const float t=glm::clamp(glm::dot(p-vertex(i),forward(i)),0.f,edgeLength);
+            auto d=p-(vertex(i)+forward(i)*t);d.y=0;
+            if(glm::length(d)<nearest) { nearest=glm::length(d);result=i*edgeLength+t; }
+        }
+        return localStation(result);
+    }
+    static float station(glm::vec3 p) {
+        const float s=phase(p);
+        return s+std::round((groundAt(s)-(p.y-eyeHeight))/loopDrop)*routeLength;
+    }
+    static float floorAt(glm::vec3 p) {
+        if(officeOverlook::contains(p.x,p.z))
+            return std::round((p.y-eyeHeight+flightDrop)/loopDrop)*loopDrop-flightDrop;
+        return groundAt(station(p));
+    }
+    static float levelBase(glm::vec3 p) {
+        if(officeOverlook::contains(p.x,p.z)) return floorAt(p)+flightDrop;
+        return -std::floor(station(p)/routeLength)*loopDrop;
+    }
+    glm::vec3 enter() { *this=OfficeCorridor{};return point(6); }
+    void openOfficeEntrance() { officeEntrance_=true; }
+    bool inOfficePassage(glm::vec3 p) const {
+        return officeEntrance_ && std::abs(p.y-eyeHeight)<3.f && officePassage::contains(p.x,p.z);
+    }
+    bool trafficActive() const { return busy() && traffic_.active(carTime_); }
+    const OfficeRoadPuzzles& roadPuzzles() const {return roads_;}
+    const OfficeTrafficPuzzle& traffic() const { return traffic_; }
+    void trafficLook(float dx,float dy) { if(roads_.started)roads_.look(dx,dy);else if(trafficActive()) traffic_.look(dx,dy); }
+    void trafficDrive(float input,float side=0) { drive_=glm::clamp(input,-1.f,1.f);strafe_=glm::clamp(side,-1.f,1.f); }
+    bool busy() const { return carTime_>=0; }
+    float carTime() const { return carTime_; }
+    glm::vec3 carHandle(glm::vec3 eye) const { return officeCar::handle(floorAt(eye)); }
+    bool carAimed(glm::vec3 eye,glm::vec3 direction) const {
+        return !busy() && panelAngle_>75 && officeOverlook::contains(eye.x,eye.z) &&
+            aimed(eye,direction,carHandle(eye),2.1f);
+    }
+    glm::vec3 carEye() const {
+        if(roads_.started)return roads_.eye();
+        if(trafficActive()) return traffic_.eye(carTime_);
+        return glm::mix(officeStairSpace::point(carBoardEye_),officeCar::seat(carTime_),
+                        glm::smoothstep(0.f,officeCar::boardSeconds,carTime_));
+    }
+    glm::vec3 carDirection() const {
+        if(roads_.started)return roads_.direction();
+        if(trafficActive()) return traffic_.direction(carTime_);
+        const auto target=officeCar::aim(carTime_);
+        const float t=glm::smoothstep(0.f,officeCar::boardSeconds,carTime_);
+        const float start=std::atan2(carBoardDirection_.x,carBoardDirection_.z);
+        const float yaw=start+std::remainder(std::atan2(target.x,target.z)-start,glm::two_pi<float>())*t;
+        const float pitch=glm::mix(std::asin(glm::clamp(carBoardDirection_.y,-1.f,1.f)),std::asin(target.y),t);
+        return {std::sin(yaw)*std::cos(pitch),std::sin(pitch),std::cos(yaw)*std::cos(pitch)};
+    }
+    bool finished() const { return escaped_; }
+    bool panelUnlatched() const { return panelUnlatched_; }
+    float panelAngle() const { return panelAngle_; }
+    float cabinetFlatness() const { return cabinetFlatness_; }
+    glm::vec3 panelGrip(glm::vec3 eye) const;
+    bool panelGripAimed(glm::vec3 eye,glm::vec3 direction) const;
+    int loops() const { return loops_; }
+    int descendedSteps() const { return downSteps_; }
+    int ascendedSteps() const { return upSteps_; }
+    enum class MoonState { Sky, Held, Rolling };
+    MoonState moonState() const { return moonState_; }
+    int moonReturns() const { return moonReturns_; }
+    float moonRoute() const { return moonS_; }
+    glm::vec3 moonPosition() const { return moonPosition_; }
+    glm::vec3 moonVelocity() const { return moonVelocity_; }
+    static glm::vec3 skyMoon(glm::vec3 eye) { return {-75,levelBase(eye)+20,-6}; }
+    perspective::Pose carriedMoon(glm::vec3 eye,glm::vec3 direction) const;
+    bool roomUnlocked() const { return loops_>0; }
+    float doorAmount() const { return door_; }
+    static glm::vec3 doorHandle(glm::vec3 eye) { return {-2.17f,levelBase(eye)+1.1f,-6.7f}; }
+    static bool inSideRoom(glm::vec3 eye) {
+        return eye.x< -2.4f && eye.x>=-8.4f && eye.z< -2.5f && eye.z> -9.5f;
+    }
+    const wchar_t* label(glm::vec3 eye,glm::vec3 direction) const;
+    void interact(glm::vec3 eye,glm::vec3 direction);
+    void update(float dt,glm::vec3 eye);
+    glm::vec3 resolve(glm::vec3 previous,glm::vec3 desired,bool* grounded) {
+        if(busy()) { *grounded=true;return carBoardEye_; }
+        const auto movement=desired-previous;
+        const int count=std::max(1,int(std::ceil(glm::length(glm::vec2(movement.x,movement.z))/.08f)));
+        const auto delta=movement/float(count);
+        auto p=previous;
+        bool blockedX=false,blockedZ=false;
+        for(int step=0;step<count;++step) {
+            for(int axis:{0,2}) {
+                auto next=p;next[axis]+=delta[axis];
+                if(clear(next)) p=next;
+                else if(axis==0) blockedX=true;
+                else blockedZ=true;
+            }
+        }
+        if(!blockedX) p.x=desired.x;
+        if(!blockedZ) p.z=desired.z;
+        const float oldFloor=floorAt(previous),floor=floorAt(p);
+        const bool standing=std::abs(previous.y-eyeHeight-oldFloor)<.03f;
+        p.y=(standing && movement.y<=0)?floor+eyeHeight:std::max(desired.y,floor+eyeHeight);
+        p.y=std::min(p.y,floor+3.12f);
+        if(inOfficePassage(p)) p.y=std::min(p.y,officePassage::height-.13f);
+        if(std::abs(p.x)<panelWidth*.5f+.25f && std::abs(p.z-panelZ)<.34f) p.y=std::min(p.y,floor+panelHeight-.13f);
+        *grounded=std::abs(p.y-eyeHeight-floor)<.002f;
+        const float current=station(p);
+        const int before=stepIndex(travel_),after=stepIndex(current);
+        if(!officeOverlook::contains(p.x,p.z) && !officeOverlook::contains(previous.x,previous.z)) {
+            if(*grounded) { downSteps_+=std::max(0,after-before);upSteps_+=std::max(0,before-after); }
+            travel_=current;
+            loops_=std::max(loops_,int(std::floor((std::abs(travel_-6.f)+.02f)/routeLength)));
+        }
+        return p;
+    }
+    void draw(const glm::mat4&,glm::vec3,glm::vec3,const BoxRenderer&,school::Renderer&,float,int,int) const;
+    void drawMoonAndLight(const glm::mat4&,school::Renderer&,glm::vec3,glm::vec3) const;
+private:
+    bool officeEntrance_=false;
+    OfficeTrafficPuzzle traffic_;
+    OfficeRoadPuzzles roads_;
+    float drive_=0,strafe_=0;
+    float carTime_=-1;
+    double carClock_=0;
+    glm::vec3 carBoardEye_{0},carBoardDirection_{0,0,1};
+    void drawMoon(school::Renderer&,glm::vec3,glm::vec3) const;
+    mutable std::shared_ptr<OfficeMoonLight> moonLight_;
+    bool skyAimed(glm::vec3,glm::vec3) const;
+    bool canRoll(glm::vec3,glm::vec3) const;
+    bool catchAimed(glm::vec3,glm::vec3) const;
+    float moonSupport(float) const;
+    void collideMoon(glm::vec3&,glm::vec3&);
+    static constexpr float panelZ=-37.2f,panelWidth=1.72f,panelHeight=2.2f;
+    bool panelUnlatched_=false,panelRequested_=false,escaped_=false;
+    float panelAngle_=0,panelWobble_=0,cabinetFlatness_=0;
+    bool cabinetContact(glm::vec3 p,float radius) const;
+    glm::mat4 panelModel(float base,float angle) const;
+    bool panelContact(glm::vec3 p,float radius,float angle) const;
+    void updatePanel(float dt,glm::vec3 eye);
+    void drawPanel(const glm::mat4&,glm::vec3,const BoxRenderer&,school::Renderer&,int) const;
+    bool moonVisible(glm::vec3) const;
+    void stepMoon(float,glm::vec3);
+    void steerMoonCorner(glm::vec3&,float,bool);
+    bool inMoonCover() const { const auto p=moonPosition_;return p.x>.6f && p.x<2.2f && p.z< -3.7f && p.z> -9.3f; }
+    int loops_=0,downSteps_=0,upSteps_=0;
+    float door_=0,travel_=6;
+    bool doorRequested_=false;
+    MoonState moonState_=MoonState::Sky;
+    float moonRatio_=.14f,moonRadius_=.31f,moonS_=0,returnAt_=0;
+    glm::vec3 moonPosition_{0},moonVelocity_{0};
+    double moonAccumulator_=0;
+    int moonReturns_=0;
+    int moonTurnCorner_=-1;
+    bool moonTurning_=false,moonCornerExit_=false;
+    float moonTurnOffset_=0;
+    glm::mat4 moonRotation_{1};
+    static int stepIndex(float s) {
+        const float f=std::floor(s/edgeLength);
+        return int(f)*40+int(std::floor(glm::clamp(s-f*edgeLength-10.f,0.f,20.f)/tread+.0001f));
+    }
+    static bool aimed(glm::vec3 eye,glm::vec3 direction,glm::vec3 target,float reach) {
+        const auto delta=target-eye;
+        return glm::length(delta)<reach && glm::length(delta)>.001f && glm::dot(glm::normalize(delta),direction)>.9f;
+    }
+    static bool inside(float x,float z) {
+        if(officeOverlook::contains(x,z)) return true;
+        if(x>=-8.4f && x<=-2.4f && z>=-9.5f && z<=-2.5f) return true;
+        const glm::vec3 p{x,0,z};
+        bool inner=true;
+        for(int i=0;i<3;++i) {
+            const float d=glm::dot(p-vertex(i),right(i));
+            if(d< -halfWidth) return false;
+            if(d<=halfWidth) inner=false;
+        }
+        return !inner;
+    }
+    bool clear(glm::vec3 p) const {
+        if(officeOverlook::contains(p.x,p.z) && officeCar::blocks(p)) return false;
+        for(float x:{-.25f,.25f}) for(float z:{-.25f,.25f})
+            if(!inside(p.x+x,p.z+z) && !inOfficePassage(p+glm::vec3(x,0,z))) return false;
+        if(panelContact(p,.27f,panelAngle_)) return false;
+        if(cabinetContact(p,.27f)) return false;
+        // The cabinet panel is inset in a solid wall: closed side gaps do not exist.
+        if(p.x> -2.4f && p.x<2.76f && p.z< -36.91f && p.z> -37.45f && std::abs(p.x)>panelWidth*.5f-.25f) return false;
+        if(officeStorage::blocksPlayer(p,floorAt(p))) return false;
+        if(p.z< -36.95f && ((p.z> -40.2f && std::abs(p.x-1.38f)<.33f) ||
+                           (p.z> -39.45f && std::abs(p.x+1.38f)<.33f))) return false;
+        const float t=-p.z;
+        // Solid service casing conceals the moon's impossible vertical return.
+        if(p.x>.32f && p.x<2.48f && t>3.45f && t<9.55f) return false;
+        if(t>2.2f && t<9.8f && std::abs(p.x+2.4f)<.34f && (t<5.15f || t>6.85f || door_<.99f)) return false;
+        if(p.x< -2.05f && p.x> -4.95f && t>4.4f && t<7.5f) {
+            const auto q=glm::vec3(glm::rotate(glm::mat4(1),-door_*glm::half_pi<float>(),glm::vec3(0,1,0))*
+                                  glm::vec4(p.x+2.4f,0,4.9f-t,0));
+            if(std::abs(q.x)<.32f && q.z> -2.45f && q.z<.25f) return false;
+        }
+        if(inSideRoom(p)) {
+            if(p.x< -6.15f && t>4.15f && t<7.85f) return false;
+            if(p.x< -4.f && p.x> -6.8f && t>8.05f) return false;
+        }
+        return true;
+    }
+    static glm::mat4 frame(int i) {
+        glm::mat4 m(1);m[0]=glm::vec4(right(i),0);m[2]=glm::vec4(-forward(i),0);m[3]=glm::vec4(vertex(i),1);return m;
+    }
+};
+#include "OfficePaintedPanel.inc"
+#include "OfficeMoonPhysics.inc"
+#include "OfficeCorridorMoon.inc"
+#include "OfficeCorridorDraw.inc"

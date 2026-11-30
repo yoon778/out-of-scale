@@ -5,6 +5,7 @@
 #include "../../rooms/home/HomeRoom.h"
 #include "../../rooms/military/MilitaryRoom.h"
 #include "../../rooms/shared/MapPreview.h"
+#include "../../rooms/office/OfficeRoom.h"
 #include "../../rooms/school/SchoolPreview.h"
 #include "../../rooms/test/TestRoom.h"
 
@@ -21,7 +22,7 @@
 namespace {
 constexpr char lockedTitle[] = "Out of Scale | Return the cube | E Grab/Place | WASD Move | Esc Pause";
 
-enum class Map { School, Military, Office, Home, Test };
+enum class Map { School, Military, Office, Home, Test, OfficeStairs };
 
 std::optional<Map> mapForKey(int key) {
     switch (key) {
@@ -29,6 +30,7 @@ std::optional<Map> mapForKey(int key) {
     case GLFW_KEY_F2: return Map::Military;
     case GLFW_KEY_F3: return Map::Office;
     case GLFW_KEY_F4: return Map::Home;
+    case GLFW_KEY_F9: return Map::OfficeStairs;
     default: return std::nullopt;
     }
 }
@@ -37,7 +39,8 @@ RoomMusic musicForMap(Map map) {
     switch (map) {
     case Map::School: return RoomMusic::School;
     case Map::Military: return RoomMusic::Military;
-    case Map::Office: return RoomMusic::Office;
+    case Map::Office:
+    case Map::OfficeStairs: return RoomMusic::Office;
     case Map::Home: return RoomMusic::Home;
     case Map::Test: return RoomMusic::None;
     }
@@ -159,6 +162,8 @@ struct Scene {
     bool initialized = false;
     std::optional<Map> destination;
     PauseMenu* pause = nullptr;
+    double carMouseX=0,carMouseY=0;
+    bool carMouseSample=false;
 };
 
 template<class Room>
@@ -172,6 +177,7 @@ void updatePauseCursor(GLFWwindow* window, Scene<Room>& scene, bool wasPaused) {
     const int cursor = pointer ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED;
     if (scene.pause->isPaused() != wasPaused || glfwGetInputMode(window,GLFW_CURSOR) != cursor) {
         scene.player.resetMouseSample();
+        scene.carMouseSample=false;
         if constexpr (std::is_same_v<Room, HomeRoom>) scene.room.computerClearInput();
         glfwSetInputMode(window, GLFW_CURSOR, cursor);
     }
@@ -189,13 +195,19 @@ void drawAimDot(int width, int height) {
 }
 
 template<class Room>
-void drawFrame(const Player& player, const Room& room, int width, int height) {
+void drawFrame(const Player& player, const Room& room, int width, int height, bool showInteraction = true) {
     glViewport(0, 0, width, height);
     glClearColor(0.12f, 0.18f, 0.25f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     const glm::mat4 projection = glm::perspective(
         glm::radians(68.0f), static_cast<float>(width) / static_cast<float>(height), 0.05f, 600.0f);
-    room.draw(projection * player.view(), player.eyePosition(), player.viewDirection());
+    if constexpr (std::is_same_v<Room, OfficeRoom>) {
+        room.draw(projection * player.view(), player.eyePosition(), player.viewDirection(),
+                  showInteraction ? width : 0, height);
+        if (room.inspectingWindow()) return;
+    } else {
+        room.draw(projection * player.view(), player.eyePosition(), player.viewDirection());
+    }
     drawAimDot(width, height);
     if constexpr (std::is_same_v<Room, HomeRoom>) {
         room.drawEndingOverlay();
@@ -217,7 +229,7 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
     movement.reset(scene.player.eyePosition(), scene.player.isGrounded());
     updatePauseCursor(window,scene,pause.isPaused());
     const auto titleForRoom = [&scene] {
-        if constexpr (std::is_same_v<Room, MapPreview>) {
+        if constexpr (std::is_same_v<Room, MapPreview> || std::is_same_v<Room, OfficeRoom>) {
             return scene.room.title();
         } else {
             return windowTitle(scene.room.exitState());
@@ -229,12 +241,22 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
     glfwSetWindowUserPointer(window, &scene);
     glfwSetCursorPosCallback(window, [](GLFWwindow* target, double x, double y) {
         auto& scene = sceneFor<Room>(target);
+        if constexpr (std::is_same_v<Room, OfficeRoom>) {
+            if(scene.room.carControls()) {
+                if(!scene.pause->isPaused() && scene.carMouseSample)
+                    scene.room.carLook(float(x-scene.carMouseX),float(y-scene.carMouseY));
+                scene.carMouseX=x;scene.carMouseY=y;scene.carMouseSample=!scene.pause->isPaused();return;
+            }
+            scene.carMouseSample=false;
+            if (scene.room.inspectingWindow()) return;
+        }
         if (!scene.pause->isPaused()) {
             scene.player.look(x, y);
         }
     });
     glfwSetWindowFocusCallback(window, [](GLFWwindow* target, int) {
         sceneFor<Room>(target).player.resetMouseSample();
+        sceneFor<Room>(target).carMouseSample=false;
         if constexpr (std::is_same_v<Room, HomeRoom>) sceneFor<Room>(target).room.computerClearInput();
     });
     glfwSetKeyCallback(window, [](GLFWwindow* target, int key, int, int action, int mods) {
@@ -264,11 +286,17 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
             scene.room.computerKey(key,action,mods);
         }
         if (key == GLFW_KEY_SPACE) {
+            if constexpr (std::is_same_v<Room, OfficeRoom>) {
+                if (scene.room.inspectingWindow()) return;
+            }
             scene.player.jump();
         } else if constexpr (!std::is_same_v<Room, MapPreview>) {
             if (key == GLFW_KEY_E) {
                 const bool wasCarrying = scene.room.isCarrying();
                 scene.room.interact(scene.player.eyePosition(), scene.player.viewDirection());
+                if constexpr (std::is_same_v<Room, OfficeRoom>) {
+                    if (scene.room.inspectingWindow()) scene.player.resetMouseSample();
+                }
                 playCarryChange(wasCarrying, scene.room.isCarrying());
             }
         }
@@ -320,8 +348,13 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
         const bool updating = !wasPaused && !pause.isPaused();
         if (updating) {
             const glm::vec3 previousEye = scene.player.eyePosition();
+            if constexpr (std::is_same_v<Room, OfficeRoom>) {
+                const bool shift = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS ||
+                                   glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS;
+                scene.player.setSprinting(shift && !scene.room.inspectingWindow());
+            }
             scene.player.update(window, elapsed, Room::halfSize,
-                                std::is_same_v<Room, MilitaryRoom> || std::is_same_v<Room, HomeRoom>);
+                                std::is_same_v<Room, MilitaryRoom> || std::is_same_v<Room, HomeRoom> || std::is_same_v<Room, OfficeRoom>);
             const glm::vec3 desiredEye = scene.player.eyePosition();
             if constexpr (std::is_same_v<Room, MilitaryRoom>) {
                 scene.room.update(elapsed, previousEye);
@@ -329,6 +362,19 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
                 const glm::vec3 resolved = scene.room.resolveMovement(previousEye, desiredEye,
                                                                      scene.player.viewDirection(), &grounded);
                 scene.player.setRoomPosition(resolved, grounded);
+            } else if constexpr (std::is_same_v<Room, OfficeRoom>) {
+                const bool wasEscaped = scene.room.escaped();
+                const bool wasInspecting = scene.room.inspectingWindow();
+                scene.room.carDrive((glfwGetKey(window,GLFW_KEY_W)==GLFW_PRESS?1.f:0.f)-
+                                    (glfwGetKey(window,GLFW_KEY_S)==GLFW_PRESS?1.f:0.f),
+                                    (glfwGetKey(window,GLFW_KEY_D)==GLFW_PRESS?1.f:0.f)-(glfwGetKey(window,GLFW_KEY_A)==GLFW_PRESS?1.f:0.f));
+                scene.room.update(elapsed, previousEye, scene.player.viewDirection());
+                if (wasInspecting && !scene.room.inspectingWindow())
+                    scene.player.resetMouseSample();
+                bool grounded = false;
+                const auto resolved = scene.room.resolveMovement(previousEye, desiredEye, &grounded);
+                scene.player.setRoomPosition(resolved, grounded);
+                if (!wasEscaped && scene.room.escaped()) { activeMap = Map::Home; break; }
             } else if constexpr (std::is_same_v<Room, HomeRoom>) {
                 scene.room.update(elapsed, previousEye, scene.player.viewDirection());
                 bool grounded = false;
@@ -357,7 +403,8 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
         int height = 0;
         glfwGetFramebufferSize(window, &width, &height);
         if (width > 0 && height > 0) {
-            drawFrame(scene.player, scene.room, width, height);
+            drawFrame(scene.player, scene.room, width, height,
+                      !pause.isPaused() && glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE);
             if (pause.isPaused()) {
                 pause.draw(window, width, height);
             }
@@ -378,7 +425,6 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
 }
 
 int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
-    using Theme = MapPreview::Theme;
     PauseMenu pause;
     if (!pause.initialize()) {
         return 1;
@@ -411,7 +457,7 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
         },
     };
     Scene<MilitaryRoom> military{Player{MilitaryRoom::spawnEye, MilitaryRoom::spawnYaw}, {}};
-    Scene<MapPreview> office{Player{}, MapPreview{Theme::Office}};
+    Scene<OfficeRoom> office{Player{OfficeRoom::spawnEye, OfficeRoom::spawnYaw}, {}};
     Scene<HomeRoom> home{Player{HomeRoom::spawnEye, HomeRoom::spawnYaw}, {}};
     Scene<TestRoom> test{Player{}, {}};
 
@@ -458,7 +504,15 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
             }
             result = run(window, military, activeMap, pause);
             break;
-        case Map::Office: result = run(window, office, activeMap, pause); break;
+        case Map::OfficeStairs:
+            office.player = Player{office.room.startStairTest(), OfficeRoom::spawnYaw};
+            activeMap = Map::Office;
+            [[fallthrough]];
+        case Map::Office:
+            result = run(window, office, activeMap, pause);
+            if (activeMap == Map::Home && !office.destination && office.room.escaped())
+                home.player = Player{HomeRoom::spawnEye, HomeRoom::spawnYaw};
+            break;
         case Map::Home: result = run(window, home, activeMap, pause); break;
         case Map::Test: result = run(window, test, activeMap, pause); break;
         }
