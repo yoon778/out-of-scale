@@ -1,7 +1,7 @@
 param(
     [switch]$BuildOnly,
     [string]$VisualStudioRoot,
-    [string]$OpenGLRoot = "$env:USERPROFILE/source/libs/OpenGL"
+    [string]$OpenGLRoot
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path "$PSScriptRoot/..").Path
@@ -19,15 +19,19 @@ try {
     }
     $msbuild = Join-Path $VisualStudioRoot 'MSBuild/Current/Bin/MSBuild.exe'
     if (!(Test-Path -LiteralPath $msbuild)) { throw "MSBuild not found: $msbuild" }
-    if (!(Test-Path -LiteralPath "$OpenGLRoot/include/GL/glew.h")) {
+    if (!$PSBoundParameters.ContainsKey('OpenGLRoot')) {
+        $defaultOpenGLRoot = Join-Path $env:USERPROFILE 'source/libs/OpenGL'
+        if (Test-Path -LiteralPath "$defaultOpenGLRoot/include/GL/glew.h") {
+            $OpenGLRoot = $defaultOpenGLRoot
+        }
+    }
+    if ($OpenGLRoot -and !(Test-Path -LiteralPath "$OpenGLRoot/include/GL/glew.h")) {
         throw "OpenGL libraries not found: $OpenGLRoot. Pass -OpenGLRoot with the installed library folder."
     }
 
     $project = Join-Path $repoRoot 'project_code/Out_of_Scale/Out_of_Scale.vcxproj'
-    # Match the established team Release verification path. Keep /O2; avoid the
-    # toolchain's large-geometry LTCG issue without changing either project file.
     $properties = @('/p:Configuration=Release', '/p:Platform=x64', '/p:PreferredToolArchitecture=x64',
-                    '/p:WholeProgramOptimization=false', "/p:OpenGLRoot=$OpenGLRoot", '/nologo')
+                    "/p:OpenGLRoot=$OpenGLRoot", '/nologo')
     Write-Host 'Building the current branch for play (Release x64)...'
     & $msbuild $project /t:Build @properties /v:minimal
     if ($LASTEXITCODE -ne 0) { throw 'Release build failed; the previous executable will not be started.' }

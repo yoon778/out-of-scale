@@ -10,7 +10,7 @@ inline void OfficeCorridor::draw(const glm::mat4& inputVP,glm::vec3 eye,glm::vec
         officeStairSpace::worldViewProjection(inputVP,eye,direction);
     const auto vp=worldVP*officeStairSpace::model();
     glClearColor(.075f,.095f,.1f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-    glEnable(GL_DEPTH_TEST);renderer.clearNightLighting();
+    glEnable(GL_DEPTH_TEST);
     if(roads_.started) {officeRoadDraw::draw(projection,roads_,renderer,hud,width,height);return;}
     if(busy() && carTime_>=officeCar::cityAt) { officeTrafficDraw::draw(projection,carTime_,traffic_,renderer,hud,width,height);return; }
     if(busy() && carTime_>=officeCar::sceneAt) {
