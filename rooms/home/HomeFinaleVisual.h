@@ -1,6 +1,6 @@
 #pragma once
 
-#include "HomeFinale.h"
+#include "FinalePropCatalog.h"
 #include "../shared/BoxRenderer.h"
 
 #include <GL/glm/gtc/matrix_transform.hpp>
@@ -19,7 +19,6 @@ struct Range {
     GLsizei count;
 };
 
-inline constexpr std::size_t kindCount = static_cast<std::size_t>(Kind::Case) + 1;
 inline constexpr float exitDoorHeight = 2.70f;
 inline constexpr glm::vec3 wall{.33f, .39f, .41f};
 inline constexpr glm::vec3 column{.30f, .35f, .37f};
@@ -320,25 +319,7 @@ inline void architecture(std::vector<MeshVertex>& vertices) {
     box(vertices, {hallCenterX,exitHeight+1.34f,exitZ+.64f}, {2*exitHalfWidth,2.68f,.055f}, {1.0f,.90f,.67f});
 }
 
-inline void locker(std::vector<MeshVertex>& vertices, glm::vec3 body, glm::vec3 face, int doors,
-                   float height = 1.0f) {
-    const auto first = vertices.size();
-    box(vertices, {0,0,.012f}, {1,1,.976f}, body);
-    for (int i = 0; i < doors; ++i) {
-        const float width = .92f / static_cast<float>(doors);
-        const float x = -.46f + (static_cast<float>(i) + .5f) * width;
-        box(vertices, {x,.01f,-.488f}, {width - .022f,.91f,.012f}, face);
-        box(vertices, {x,.23f,-.498f}, {width*.42f,.025f,.004f}, body*.64f);
-        box(vertices, {x,.17f,-.498f}, {width*.42f,.021f,.004f}, body*.64f);
-        box(vertices, {x + width*.28f,-.02f,-.497f}, {.022f,.14f,.006f}, bronze);
-    }
-    if (height < 1.0f) {
-        for (auto i = first; i < vertices.size(); ++i)
-            vertices[i].position.y = -.5f + (vertices[i].position.y + .5f)*height;
-    }
-}
-
-enum class Bookmark { None, Envelope, Badge, Together };
+using catalog::Bookmark;
 
 inline void notebookStroke(std::vector<MeshVertex>& v, glm::vec2 from, glm::vec2 to,
                            float y, float width, glm::vec3 color) {
@@ -417,111 +398,41 @@ inline void memoryNotebook(std::vector<MeshVertex>& v, glm::vec3 center, glm::ve
     }
 }
 
-inline void memoryShelf(std::vector<MeshVertex>& v) {
-    for (const float x : {-.453f,.453f})
-        box(v,{x,0,0},{.094f,1.0f,1.0f},oak);
-    box(v,{0,-.438f,0},{.82f,.124f,1.0f},oak*.90f);
-    box(v,{0,.452f,0},{.82f,.096f,1.0f},oak);
-    box(v,{0,0,.461f},{.82f,.83f,.078f},oak*.51f);
-    box(v,{0,.079f,-.008f},{.82f,.062f,.984f},oak*1.14f);
-    box(v,{0,-.218f,-.386f},{.793f,.317f,.212f},oak*.81f);
-    box(v,{0,-.227f,-.494f},{.22f,.053f,.012f},bronze);
-    for (const float x : {-.275f,.275f})
-        box(v,{x,.226f,-.121f},{.054f,.233f,.069f},oak*.80f);
-    memoryNotebook(v,{0,.246f,-.284f},{.78f,.044f,.43f},Bookmark::Together,-.57f);
-}
+inline void propArt(std::vector<MeshVertex>& vertices, const catalog::Entry& entry,
+                    std::span<const MeshVertex> bedroomGeometry) {
+    const auto first = vertices.size();
+    if (const auto* team = std::get_if<catalog::Team>(&entry.model)) {
+        home_team_props::append(vertices, *team, box);
+    } else if (const auto* military = std::get_if<MilitaryModel>(&entry.model)) {
+        appendMilitaryModel(vertices, *military);
+    } else if (const auto* bedroom = std::get_if<catalog::Bedroom>(&entry.model)) {
+        finale_bedroom::append(vertices, *bedroom, bedroomGeometry);
+    } else {
+        memoryNotebook(vertices, {0,0,0}, {1,1,1}, Bookmark::None);
+    }
 
-inline void propArt(std::vector<MeshVertex>& vertices, Kind kind) {
-    constexpr glm::vec3 linen{.83f,.79f,.61f};
-    constexpr glm::vec3 navy{.29f,.39f,.45f};
-    constexpr glm::vec3 olive{.49f,.55f,.37f};
-    switch (kind) {
-    case Kind::Desk:
-    case Kind::Table:
-    case Kind::Chair: {
-        const glm::vec3 top = kind == Kind::Table ? navy * 1.19f : oak;
-        const glm::vec3 legs = kind == Kind::Chair ? oak*.68f : darkTrim;
-        box(vertices, {0,.38f,.006f}, {1,.24f,.988f}, top);
-        box(vertices, {0,-.035f,.08f}, {.86f,.64f,.53f}, legs);
-        box(vertices, {0,-.42f,0}, {.92f,.16f,.93f}, legs * 1.16f);
-        box(vertices, {0,.38f,-.493f}, {.92f,.065f,.014f}, bronze);
-        break;
-    }
-    case Kind::Book:
-        memoryNotebook(vertices,{0,0,0},{1,1,1},Bookmark::None);
-        break;
-    case Kind::Board:
-        box(vertices, {0,0,.008f}, {1,1,.984f}, oak*.87f);
-        box(vertices, {0,0,-.491f}, {.90f,.87f,.012f}, {.19f,.35f,.31f});
-        box(vertices, {-.15f,-.21f,-.499f}, {.23f,.013f,.002f}, ivory*.82f);
-        box(vertices, {.12f,.11f,-.499f}, {.30f,.018f,.002f}, ivory*.82f);
-        break;
-    case Kind::Locker:
-        locker(vertices, {.53f,.59f,.51f}, {.70f,.74f,.66f}, 2);
-        break;
-    case Kind::Cabinet:
-        locker(vertices, {.33f,.46f,.51f}, {.46f,.62f,.67f}, 2, .925f);
-        memoryNotebook(vertices,{0,.462f,0},{.75f,.075f,.74f},Bookmark::Badge);
-        break;
-    case Kind::Shelf:
-        memoryShelf(vertices);
-        break;
-    case Kind::Drawer:
-        box(vertices, {0,0,.012f}, {1,1,.976f}, oak*.85f);
-        for (float y : {-.31f,0.0f,.31f}) {
-            box(vertices, {0,y,-.49f}, {.93f,.282f,.014f}, oak*1.15f);
-            box(vertices, {0,y,-.499f}, {.21f,.054f,.002f}, bronze);
+    if (entry.bookmark == Bookmark::Together) {
+        memoryNotebook(vertices, {-.244f,.389f,-.17f}, {.32f,.026f,.36f}, Bookmark::Together, -.24f);
+    } else if (const float thickness = entry.bookThickness(); thickness > 0.f) {
+        const auto original = entry.modelSize();
+        const float bookHeight = thickness / (original.y + thickness);
+        for (auto i = first; i < vertices.size(); ++i) {
+            auto& y = vertices[i].position.y;
+            y = (y + .5f) * (1.f - bookHeight) - .5f;
         }
-        break;
-    case Kind::Bed:
-        box(vertices, {0,-.21f,0}, {1,.58f,1}, sage*.85f);
-        box(vertices, {0,.22f,0}, {.98f,.51f,.98f}, olive);
-        box(vertices, {0,.488f,-.23f}, {.92f,.024f,.32f}, linen);
-        box(vertices, {0,.493f,.22f}, {.95f,.014f,.10f}, sage*1.28f);
-        break;
-    case Kind::Cushion:
-        box(vertices, {0,-.012f,.010f}, {1,.976f,.980f}, {.63f,.41f,.35f});
-        box(vertices, {0,.491f,0}, {.86f,.018f,.86f}, {.79f,.57f,.46f});
-        box(vertices, {0,-.024f,-.499f}, {1,.035f,.002f}, bronze);
-        break;
-    case Kind::Console:
-        box(vertices, {0,0,.012f}, {1,1,.976f}, darkTrim);
-        box(vertices, {0,.13f,-.487f}, {.78f,.52f,.020f}, navy);
-        box(vertices, {0,.175f,-.497f}, {.62f,.365f,.006f}, {.37f,.61f,.63f});
-        box(vertices, {.28f,-.25f,-.498f}, {.07f,.048f,.004f}, ivory);
-        break;
-    case Kind::Crate:
-    case Kind::Trunk:
-    case Kind::PaperBox:
-    case Kind::Case: {
-        glm::vec3 body = olive;
-        if (kind == Kind::PaperBox) body = {.70f,.58f,.41f};
-        if (kind == Kind::Case) body = {.43f,.35f,.43f};
-        if (kind == Kind::Crate) body = oak;
-        box(vertices, {0,-.05f,.009f}, {1,.90f,.982f}, body);
-        const float lidTop = kind == Kind::Trunk ? .428f : .495f;
-        box(vertices, {0,(.393f+lidTop)*.5f,0}, {.99f,lidTop-.393f,.99f}, body * 1.15f);
-        for (float x : {-.36f,.36f}) {
-            box(vertices, {x,0,-.498f}, {.08f,.86f,.004f}, body*.69f);
-            box(vertices, {x,lidTop+.002f,0}, {.08f,.002f,1.0f}, body*.69f);
-        }
-        box(vertices, {0,.10f,-.498f}, {.25f,.15f,.004f},
-            kind == Kind::PaperBox ? linen : bronze * .77f);
-        if (kind == Kind::Trunk)
-            memoryNotebook(vertices,{0,.4625f,0},{.73f,.069f,.74f},Bookmark::Envelope);
-        break;
-    }
+        memoryNotebook(vertices, {0,.5f-bookHeight*.5f,0},
+                       {.73f,bookHeight,.72f}, entry.bookmark);
     }
 }
 
 struct VisualMesh {
     std::vector<MeshVertex> vertices;
     Range hall{}, door{};
-    std::array<Range,kindCount> kinds{};
+    std::array<Range,propCount> props{};
 };
 
-inline const VisualMesh& mesh() {
-    static const VisualMesh result = [] {
+inline const VisualMesh& mesh(std::span<const MeshVertex> bedroomGeometry) {
+    static const VisualMesh result = [bedroomGeometry] {
         VisualMesh visual;
         auto append = [&](const auto& assemble) {
             const auto first = visual.vertices.size();
@@ -537,22 +448,23 @@ inline const VisualMesh& mesh() {
             box(vertices, {2*exitHalfWidth-.33f,.99f,-.12f}, {.22f,.10f,.08f}, bronze);
             box(vertices, {exitHalfWidth,.12f,-.087f}, {2*exitHalfWidth-.22f,.135f,.032f}, bronze*.68f);
         });
-        for (std::size_t i = 0; i < visual.kinds.size(); ++i)
-            visual.kinds[i] = append([&](auto& vertices) { propArt(vertices,static_cast<Kind>(i)); });
+        for (std::size_t i = 0; i < catalog::entries.size(); ++i)
+            visual.props[i] = append([&](auto& vertices) { propArt(vertices, catalog::entries[i], bedroomGeometry); });
         return visual;
     }();
     return result;
 }
 } // namespace visual_detail
 
-inline std::span<const MeshVertex> visualVertices() {
-    return visual_detail::mesh().vertices;
+inline std::span<const MeshVertex> visualVertices(std::span<const MeshVertex> bedroomGeometry) {
+    return visual_detail::mesh(bedroomGeometry).vertices;
 }
 
-inline void draw(const BoxRenderer& renderer, GLint visualFirst, const Room& room, const glm::vec3& eye) {
+inline void draw(const BoxRenderer& renderer, GLint visualFirst, const Room& room,
+                 std::span<const MeshVertex> bedroomGeometry) {
     using namespace visual_detail;
     constexpr glm::mat4 identity{1.0f};
-    const auto& visual = mesh();
+    const auto& visual = mesh(bedroomGeometry);
     const auto part = [&](Range range, const glm::mat4& model, glm::vec3 tint = glm::vec3{1.0f}) {
         renderer.drawMovableMesh(visualFirst + range.first,range.count,model,tint);
     };
@@ -564,9 +476,8 @@ inline void draw(const BoxRenderer& renderer, GLint visualFirst, const Room& roo
         const auto& prop = room.props()[i];
         const auto placement = glm::translate(identity,prop.center);
         const auto rotation = glm::rotate(placement,.5f*std::numbers::pi_v<float>*prop.turns,{0,1,0});
-        part(visual.kinds[static_cast<std::size_t>(prop.kind)],glm::scale(rotation,prop.baseSize*prop.scale),
+        part(visual.props[i],glm::scale(rotation,prop.baseSize*prop.scale),
             held == i && !room.placementReady() ? glm::vec3{.73f,.78f,.78f} : glm::vec3{1.0f});
     }
-    (void)eye;
 }
 } // namespace home_finale

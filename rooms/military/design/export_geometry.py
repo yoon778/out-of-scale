@@ -130,12 +130,18 @@ def write_static_batches(output, name, static_objects, is_outpost, depsgraph):
 
     offset = 0
     batches = []
+    memory_parts = {"memoryBed": [], "memoryLocker": []}
     output.write(f"const MeshVertex {name}Geometry[] = {{\n")
     for objects in (buckets[key] for key in sorted(buckets)):
         count = 0
         for object_name, triangles, _, _ in objects:
             output.write(f"    // {object_name}\n")
-            count += write_triangles(output, triangles)
+            part_size = write_triangles(output, triangles)
+            if object_name.startswith("Barracks ref | North bed 1 "):
+                memory_parts["memoryBed"].append((offset + count, part_size))
+            elif object_name == "Barracks steel | North locker 1":
+                memory_parts["memoryLocker"].append((offset + count, part_size))
+            count += part_size
         minimum = tuple(min(obj[2][axis] for obj in objects) for axis in range(3))
         maximum = tuple(max(obj[3][axis] for obj in objects) for axis in range(3))
         batches.append((offset, count, minimum, maximum))
@@ -145,6 +151,19 @@ def write_static_batches(output, name, static_objects, is_outpost, depsgraph):
     for first, count, minimum, maximum in batches:
         output.write(f"    {{{first}, {count}, {cpp_vector(minimum)}, {cpp_vector(maximum)}}},\n")
     output.write("};\n\n")
+    if not is_outpost:
+        for model, parts in memory_parts.items():
+            if not parts:
+                raise ValueError(f"Missing barracks furniture for the memory hall: {model}")
+            ranges = []
+            for first, size in parts:
+                if ranges and sum(ranges[-1]) == first:
+                    ranges[-1][1] += size
+                else:
+                    ranges.append([first, size])
+            values = ", ".join(f"{{{first}, {size}}}" for first, size in ranges)
+            output.write(f"constexpr MemoryMeshRange {model}[] = {{{values}}};\n")
+        output.write("\n")
     print(f"Exported {offset} vertices in {len(batches)} {name} batches")
 
 

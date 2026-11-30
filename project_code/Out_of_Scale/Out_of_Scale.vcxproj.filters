@@ -82,6 +82,27 @@
     <ClInclude Include="..\..\rooms\home\HomeFinale.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\rooms\home\FinalePropCatalog.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\rooms\home\FinalePropBox.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\rooms\home\FinaleBedroomProps.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\rooms\home\FinaleBedroomRanges.inc">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\rooms\home\FinaleMilitaryProps.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\rooms\home\FinaleTeamProps.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\rooms\home\design\team_props.inc">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\rooms\home\HomeFinaleVisual.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>

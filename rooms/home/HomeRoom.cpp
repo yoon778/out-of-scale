@@ -324,7 +324,7 @@ bool HomeRoom::initialize() {
     const auto& recess = home_picture::socketRecess();
     movable.insert(movable.end(), recess.begin(), recess.end());
     finaleVisualFirst_ = static_cast<GLint>(movable.size());
-    const auto finaleVisual = home_finale::visualVertices();
+    const auto finaleVisual = home_finale::visualVertices(homeGeometry);
     movable.insert(movable.end(), finaleVisual.begin(), finaleVisual.end());
     return renderer_.initialize({}, movable) && computer_.initialize();
 }
@@ -1082,7 +1082,7 @@ void HomeRoom::drawBedroom() const {
 void HomeRoom::draw(const glm::mat4& viewProjection, const glm::vec3& eye, const glm::vec3&) const {
     renderer_.begin(viewProjection);
     if (cabinetSwing_ > 0.0f || eye.z > secretEntryZ)
-        home_finale::draw(renderer_, finaleVisualFirst_, finale_, eye);
+        home_finale::draw(renderer_, finaleVisualFirst_, finale_, homeGeometry);
     if (eye.z > home_finale::frontZ + 7.0f) return;
     drawBedroom();
     if (portable_[socketObject].active) {

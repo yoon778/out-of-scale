@@ -139,6 +139,13 @@
     <ClInclude Include="..\..\rooms\test\TestRoom.h" />
     <ClInclude Include="..\..\rooms\home\HomeRoom.h" />
     <ClInclude Include="..\..\rooms\home\HomeFinale.h" />
+    <ClInclude Include="..\..\rooms\home\FinalePropCatalog.h" />
+    <ClInclude Include="..\..\rooms\home\FinalePropBox.h" />
+    <ClInclude Include="..\..\rooms\home\FinaleBedroomProps.h" />
+    <ClInclude Include="..\..\rooms\home\FinaleBedroomRanges.inc" />
+    <ClInclude Include="..\..\rooms\home\FinaleMilitaryProps.h" />
+    <ClInclude Include="..\..\rooms\home\FinaleTeamProps.h" />
+    <ClInclude Include="..\..\rooms\home\design\team_props.inc" />
     <ClInclude Include="..\..\rooms\home\HomeFinaleVisual.h" />
     <ClInclude Include="..\..\rooms\home\ComputerScreen.h" />
     <ClInclude Include="..\..\rooms\home\CourseworkLabs.h" />

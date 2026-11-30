@@ -13,6 +13,9 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from index_bedroom_props import write_indices
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'shared' / 'design'))
 from material_bake import sample_surface
 
@@ -156,6 +159,7 @@ def main():
         for group, (first, count) in zip(GROUP_NAMES, ranges):
             output.write(f"    {{{first}, {count}}}, // {group}\n")
         output.write("};\n")
+    write_indices(args.output)
     print("Total", offset // 3, "triangles in", len(ranges), "fixed ranges")
 
 

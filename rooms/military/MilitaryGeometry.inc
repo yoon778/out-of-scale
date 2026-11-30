@@ -223901,6 +223901,9 @@ const MeshBatch barracksBatches[] = {
     {220866, 1332, {16.352f,1.565f,-2.59f}, {16.481f,3.16f,-2.195f}},
 };
 
+constexpr MemoryMeshRange memoryBed[] = {{18540, 1764}};
+constexpr MemoryMeshRange memoryLocker[] = {{70752, 1692}};
+
 const MeshVertex outpostGeometry[] = {
     // Distant sky stars
     {{305.129f,70.993f,217.877f},{0.805f,0.883f,1}},

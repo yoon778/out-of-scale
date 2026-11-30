@@ -1,9 +1,11 @@
-#include "HomeFinale.h"
+#include "FinalePropCatalog.h"
 
 #include "../shared/PerspectiveCarry.h"
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <span>
 
 namespace home_finale {
 namespace {
@@ -25,6 +27,71 @@ constexpr std::array levelSurfaces{rests[0], rests[1], rests[2], exitLanding, ex
 float top(Box box) { return box.center.y + box.size.y * .5f; }
 float bottom(Box box) { return box.center.y - box.size.y * .5f; }
 Box bounds(const Prop& prop) { return {prop.center, prop.size()}; }
+
+constexpr Box corners(glm::vec3 low, glm::vec3 high) {
+    return {(low + high) * .5f, high - low};
+}
+
+// The visual mesh uses centered unit coordinates. The chair collider uses the
+// same component boxes as the F1/F3 models, including the space above the seat.
+constexpr std::size_t chairPartCount(home_team_props::Model model) {
+    std::size_t result = 0;
+    home_team_props::detail::parts(model, [&](glm::vec3, glm::vec3, glm::vec3) { ++result; });
+    return result;
+}
+
+template<home_team_props::Model model>
+constexpr auto chairBoxes() {
+    const auto extent = home_team_props::detail::bounds(model);
+    const auto origin = (extent.low + extent.high) * .5f;
+    const auto dimensions = extent.high - extent.low;
+    std::array<Box, chairPartCount(model)> boxes{};
+    std::size_t index = 0;
+    home_team_props::detail::parts(model, [&](glm::vec3 center, glm::vec3 size, glm::vec3) {
+        boxes[index++] = {(center-origin)/dimensions, size/dimensions};
+    });
+    return boxes;
+}
+
+constexpr auto schoolChair = chairBoxes<home_team_props::Model::SchoolChair>();
+constexpr auto officeChair = chairBoxes<home_team_props::Model::OfficeChair>();
+// North bed 1 in the F2 export, after the memory model's quarter turn.
+constexpr std::array bedBoxes{
+    corners({-.5f,-.1135f,-.5f}, {.5f,.0314f,.5f}),                // frame
+    corners({-.485f,-.0072f,-.4714f}, {.485f,.1534f,.4714f}),      // mattress
+    corners({-.2875f,.1268f,-.4571f}, {.4675f,.25f,.4571f}),       // blanket
+    corners({-.3015f,.1932f,-.4467f}, {-.2135f,.279f,.4467f}),     // blanket fold
+    corners({-.4585f,.1377f,-.3381f}, {-.2795f,.3019f,.3381f}),    // pillow
+    corners({-.4955f,.3309f,-.4857f}, {-.4655f,.5f,.4857f}),       // headboard
+    corners({-.491f,.3164f,-.3095f}, {-.46f,.3865f,.3095f}),       // inset rail
+    corners({.4605f,-.0809f,-.5f}, {.4975f,.064f,.5f}),            // foot bar
+    corners({.4565f,-.5f,-.4924f}, {.4935f,.3696f,-.4219f}),
+    corners({-.4935f,-.5f,-.4924f}, {-.4565f,.3696f,-.4219f}),
+    corners({.4565f,-.5f,.4219f}, {.4935f,.3696f,.4924f}),
+    corners({-.4935f,-.5f,.4219f}, {-.4565f,.3696f,.4924f}),
+};
+
+template<class Visit>
+void visitParts(const Prop& prop, Visit visit) {
+    std::span<const Box> local;
+    switch (prop.support) {
+    case SupportShape::Block: visit(bounds(prop)); return;
+    case SupportShape::SchoolChair: local = schoolChair; break;
+    case SupportShape::OfficeChair: local = officeChair; break;
+    case SupportShape::Bed: local = bedBoxes; break;
+    }
+    const auto extent = prop.baseSize * prop.scale;
+    for (auto part : local) {
+        auto offset = part.center * extent;
+        auto size = part.size * extent;
+        if (prop.turns % 2) {
+            offset = {offset.z,offset.y,-offset.x};
+            std::swap(size.x,size.z);
+        }
+        if (prop.turns >= 2) { offset.x = -offset.x; offset.z = -offset.z; }
+        visit(Box{prop.center + offset, size});
+    }
+}
 
 bool overlap(Box a, Box b) {
     const auto delta = glm::abs(a.center - b.center);
@@ -56,6 +123,17 @@ Box playerBody(glm::vec3 eye) {
 }
 } // namespace
 
+Room::Room() {
+    for (std::size_t i = 0; i < props_.size(); ++i) {
+        const auto& entry = catalog::entries[i];
+        auto size = entry.modelSize();
+        size.y += entry.bookThickness();
+        props_[i] = {entry.region, entry.support, size,
+                     {entry.floorPosition.x, size.y * .5f, entry.floorPosition.y},
+                     1.0f, entry.bookmark == catalog::Bookmark::Together ? 1 : 0};
+    }
+}
+
 Room::SightHit Room::sight(glm::vec3 eye, glm::vec3 direction, float limit) const {
     SightHit hit{limit, std::nullopt, std::nullopt};
     const auto check = [&](Box box, std::optional<std::size_t> index = std::nullopt) {
@@ -68,7 +146,7 @@ Room::SightHit Room::sight(glm::vec3 eye, glm::vec3 direction, float limit) cons
     for (const auto& surface : levelSurfaces) check(surface);
     if (doorProgress_ < .99f) check(exitDoor);
     for (std::size_t i = 0; i < props_.size(); ++i) {
-        if (held_ != i) check(bounds(props_[i]), i);
+        if (held_ != i) visitParts(props_[i], [&](Box part) { check(part, i); });
     }
 
     // Solid wall and ceiling planes limit the reach of a held object.
@@ -88,14 +166,21 @@ bool Room::placeable(const Prop& prop, glm::vec3 eye) const {
     const auto half = box.size * .5f;
     if (box.center.x - half.x < left + depthInset || box.center.x + half.x > right - depthInset ||
         box.center.z - half.z < frontZ + depthInset || box.center.z + half.z > backZ - depthInset ||
-        bottom(box) < -.001f || top(box) >= ceiling - depthInset || overlap(box, playerBody(eye))) {
+        bottom(box) < -.001f || top(box) >= ceiling - depthInset) {
         return false;
     }
-    if (std::any_of(levelSurfaces.begin(), levelSurfaces.end(), [&](Box surface) { return overlap(box, surface); })) {
-        return false;
-    }
+    const auto intersects = [&](Box obstacle) {
+        if (!overlap(box, obstacle)) return false;
+        bool hit = false;
+        visitParts(prop, [&](Box part) { hit |= overlap(part, obstacle); });
+        return hit;
+    };
+    if (intersects(playerBody(eye)) || std::any_of(levelSurfaces.begin(), levelSurfaces.end(), intersects)) return false;
     for (std::size_t i = 0; i < props_.size(); ++i) {
-        if (held_ != i && overlap(box, bounds(props_[i]))) return false;
+        if (held_ == i || !overlap(box, bounds(props_[i]))) continue;
+        bool hit = false;
+        visitParts(props_[i], [&](Box part) { hit |= intersects(part); });
+        if (hit) return false;
     }
     return true;
 }
@@ -111,8 +196,15 @@ std::optional<Prop> Room::placement(glm::vec3 eye, glm::vec3 direction) const {
     if (hit.box && direction.y < -.005f && eye.y > top(*hit.box) + .015f &&
         std::abs(point.y - top(*hit.box)) < .035f) {
         prop.scale = scaleAt(hit.distance);
-        prop.center = {point.x, top(*hit.box) + prop.size().y * .5f + clearance, point.z};
-        if (stableOn(bounds(prop), *hit.box) && placeable(prop, eye)) return prop;
+        prop.center = {point.x, 0, point.z};
+        float contact = std::numeric_limits<float>::infinity();
+        visitParts(prop, [&](Box part) {
+            if (horizontallyOverlaps(part, *hit.box)) contact = std::min(contact, bottom(part));
+        });
+        if (std::isfinite(contact)) {
+            prop.center.y = top(*hit.box) - contact + clearance;
+            if (stableOn(bounds(prop), *hit.box) && placeable(prop, eye)) return prop;
+        }
     }
 
     // Between surfaces, find the furthest clear center the player can release along the ray.
@@ -186,7 +278,7 @@ void Room::update(float elapsed, glm::vec3 eye, glm::vec3 direction) {
     if (exitOpen_) doorProgress_ = std::min(1.0f, doorProgress_ + dt / .85f);
 
     // Resolve lower props first so a newly placed stack can settle consistently.
-    std::array<std::size_t, 20> order{};
+    std::array<std::size_t, propCount> order{};
     for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
     std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
         return bottom(bounds(props_[a])) < bottom(bounds(props_[b]));
@@ -195,28 +287,33 @@ void Room::update(float elapsed, glm::vec3 eye, glm::vec3 direction) {
         if (held_ == i) continue;
         auto& prop = props_[i];
         const auto box = bounds(prop);
-        const float oldBottom = bottom(box);
-        float support = 0.0f;
+        float dropAvailable = bottom(box);
         const auto consider = [&](Box under) {
-            if (top(under) <= oldBottom + .025f && horizontallyOverlaps(box, under)) {
-                support = std::max(support, top(under));
-            }
+            if (!horizontallyOverlaps(box, under)) return;
+            visitParts(prop, [&](Box moving) {
+                const float gap = bottom(moving) - top(under);
+                if (gap >= -.025f && horizontallyOverlaps(moving, under))
+                    dropAvailable = std::min(dropAvailable, gap);
+            });
         };
         for (const auto& rest : levelSurfaces) consider(rest);
         for (std::size_t j = 0; j < props_.size(); ++j) {
-            if (j != i && held_ != j) consider(bounds(props_[j]));
+            if (j != i && held_ != j && horizontallyOverlaps(box, bounds(props_[j])))
+                visitParts(props_[j], consider);
         }
-        if (oldBottom > eye.y + headClearance - .01f && overFootprint(eye, box)) {
-            support = std::max(support, eye.y + headClearance + .012f);
-        }
+        if (overFootprint(eye, box))
+            visitParts(prop, [&](Box moving) {
+                const float gap = bottom(moving) - (eye.y + headClearance + .012f);
+                if (gap > -.022f && overFootprint(eye, moving)) dropAvailable = std::min(dropAvailable, gap);
+            });
         auto& speed = verticalSpeeds_[i];
         speed = std::max(speed - 9.8f * dt, -19.0f);
-        const float nextBottom = oldBottom + speed * dt;
-        if (nextBottom <= support) {
-            prop.center.y = support + box.size.y * .5f;
+        const float drop = -speed * dt;
+        if (drop >= dropAvailable) {
+            prop.center.y -= dropAvailable;
             speed = 0.0f;
         } else {
-            prop.center.y += speed * dt;
+            prop.center.y -= drop;
         }
     }
 
@@ -239,7 +336,7 @@ glm::vec3 Room::resolveMovement(glm::vec3 previous, glm::vec3 desired, bool* gro
     const auto forEachSolid = [&](const auto& handle) {
         for (const auto& surface : levelSurfaces) handle(surface);
         for (std::size_t i = 0; i < props_.size(); ++i) {
-            if (held_ != i) handle(bounds(props_[i]));
+            if (held_ != i) visitParts(props_[i], handle);
         }
     };
     const auto inside = [&](glm::vec3 position) {

@@ -1,5 +1,7 @@
 #include "MilitaryRoom.h"
 #include "MilitaryVisibility.h"
+#include "../home/FinaleMilitaryProps.h"
+#include "../home/FinalePropBox.h"
 
 #include <GL/glm/gtc/matrix_transform.hpp>
 
@@ -16,6 +18,11 @@ struct MeshBatch {
     GLsizei count;
     glm::vec3 min;
     glm::vec3 max;
+};
+
+struct MemoryMeshRange {
+    std::size_t first;
+    std::size_t count;
 };
 
 #include "MilitaryGeometry.inc"
@@ -58,6 +65,7 @@ constexpr float barracksCeiling = 4.60f;
 constexpr float contactTolerance = 0.001f;
 constexpr float minimumScale = 0.05f;
 constexpr float televisionEntryScale = 1.9f;
+constexpr glm::vec3 televisionSize{0.50f, 1.08f, 1.58f};
 constexpr glm::vec3 screenSize{0.025f, 0.88f, 1.30f};
 constexpr glm::vec3 screenOffset{-0.255f, 0.03f, 0.0f};
 constexpr glm::vec3 outpostEntrance{-8.30f, 1.65f, 9.60f};
@@ -136,9 +144,25 @@ constexpr ObjectSpec objectSpecs[]{
     {{4.80f, 0.725f, -5.95f}, {1.20f, 1.45f, 1.00f}},
     {{7.30f, 0.28f, -4.45f}, {1.54f, 0.56f, 1.05f}},
     {{15.55f, equipmentBase.top + 0.44f * gasMaskScale, -8.94f}, {1.06f, 0.88f, 0.78f}, 0.0f, gasMaskScale},
-    {{14.70f, 0.54f, -5.20f}, {0.50f, 1.08f, 1.58f}, 0.03f},
+    {{14.70f, 0.54f, -5.20f}, televisionSize, 0.03f},
     {{8.90f, 0.04f, -4.05f}, {0.94f, 0.08f, 0.48f}},
 };
+
+// The portal and its memory-hall copy share the casing, glass and power LED.
+template<class DrawBox>
+void televisionParts(bool powered, bool portal, DrawBox draw) {
+    constexpr glm::vec3 size = televisionSize;
+    draw(glm::vec3{}, size, glm::vec3{.27f, .27f, .25f});
+    const glm::vec3 screenColor = portal ? glm::vec3{.006f, .008f, .012f}
+        : powered ? glm::vec3{.23f, .61f, .79f} : glm::vec3{.07f, .08f, .09f};
+    draw(screenOffset, screenSize, screenColor);
+    if (powered && !portal) {
+        draw(glm::vec3{-.55f, .08f, 0} * size, glm::vec3{.02f, .06f, .63f} * size,
+             glm::vec3{.47f, .81f, .90f});
+    }
+    draw(glm::vec3{-.516f, -.443f, .37f} * size, glm::vec3{.05f, .04f, .04f} * size,
+         powered ? glm::vec3{.28f, .91f, .43f} : glm::vec3{.64f, .16f, .12f});
+}
 
 struct ReturnSlot {
     glm::vec3 anchor;
@@ -632,6 +656,38 @@ bool containsPoint(const Polygon& outline, const glm::vec2& point) {
     }
     return true;
 }
+}
+
+void home_finale::appendMilitaryModel(std::vector<MeshVertex>& vertices, MilitaryModel model) {
+    if (model == MilitaryModel::Pack || model == MilitaryModel::Bedding) {
+        const int gear = model == MilitaryModel::Pack ? 0 : 1;
+        vertices.insert(vertices.end(), barracksGear + gearOffsets[gear], barracksGear + gearOffsets[gear + 1]);
+        return;
+    }
+
+    const auto first = vertices.size();
+    if (model == MilitaryModel::Television) {
+        televisionParts(false, false, [&](glm::vec3 center, glm::vec3 size, glm::vec3 color) {
+            appendOutlinedBox(vertices, center, size, color);
+        });
+    } else {
+        const auto parts = model == MilitaryModel::Bed ? std::span<const MemoryMeshRange>{memoryBed}
+                                                       : std::span<const MemoryMeshRange>{memoryLocker};
+        for (auto [start, count] : parts)
+            vertices.insert(vertices.end(), barracksGeometry + start, barracksGeometry + start + count);
+    }
+    auto positionMin = glm::vec3{std::numeric_limits<float>::max()};
+    auto positionMax = -positionMin;
+    auto appended = std::span{vertices}.subspan(first);
+    for (auto& vertex : appended) {
+        auto& p = vertex.position;
+        if (model != MilitaryModel::Locker) p = {-p.z, p.y, p.x};
+        positionMin = glm::min(positionMin, p);
+        positionMax = glm::max(positionMax, p);
+    }
+    const auto middle = (positionMax + positionMin) * .5f;
+    const auto size = positionMax - positionMin;
+    for (auto& vertex : appended) vertex.position = (vertex.position - middle) / size;
 }
 
 MilitaryRoom::MilitaryRoom() {
@@ -1196,17 +1252,11 @@ void MilitaryRoom::drawObject(std::size_t index, const perspective::Pose& pose, 
         }
         return;
     }
-    part({}, {1.0f, 1.0f, 1.0f}, {0.27f, 0.27f, 0.25f});
     const bool powered = exitState_ == ExitState::Open;
     const bool portal = powered && pose.scale >= televisionEntryScale;
-    const glm::vec3 screenColor = portal ? glm::vec3{0.006f, 0.008f, 0.012f}
-        : powered ? glm::vec3{0.23f, 0.61f, 0.79f} : glm::vec3{0.07f, 0.08f, 0.09f};
-    renderer_.drawBox(pose.center + screenOffset * pose.scale, screenSize * pose.scale, screenColor * tint);
-    if (powered && !portal) {
-        part({-0.55f, 0.08f, 0.0f}, {0.02f, 0.06f, 0.63f}, {0.47f, 0.81f, 0.90f});
-    }
-    part({-0.516f, -0.443f, 0.37f}, {0.05f, 0.04f, 0.04f},
-         powered ? glm::vec3{0.28f, 0.91f, 0.43f} : glm::vec3{0.64f, 0.16f, 0.12f});
+    televisionParts(powered, portal, [&](glm::vec3 offset, glm::vec3 dimensions, glm::vec3 color) {
+        renderer_.drawBox(pose.center + offset * pose.scale, dimensions * pose.scale, color * tint);
+    });
 }
 
 void MilitaryRoom::drawEquipmentPuzzle() const {
