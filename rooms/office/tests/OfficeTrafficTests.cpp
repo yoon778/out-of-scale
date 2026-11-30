@@ -9,6 +9,40 @@
 int checks=0,failures=0;
 void check(bool ok,const char* name) { ++checks;if(!ok){++failures;std::cerr<<"FAIL "<<name<<'\n';} }
 int main(int argc,char** argv) {
+    check(glm::dot(officeCar::heading(officeCar::revealAt-.001f),officeCar::heading(officeCar::revealAt+.001f))>.99999f,
+          "reveal tangent junction does not snap the car cabin");
+    float slowest=1000,fastest=0;
+    for(int i=100;i<900;++i) {
+        const float speed=glm::distance(OfficeTrafficPuzzle::departAt((i+1)/1000.f),OfficeTrafficPuzzle::departAt(i/1000.f))*1000.f/18.f;
+        slowest=std::min(slowest,speed);fastest=std::max(fastest,speed);
+    }
+    check(fastest/slowest<1.08f,"automatic bypass cruises evenly through old segment boundaries");
+    check(glm::distance(OfficeTrafficPuzzle::departAt(.001f),OfficeTrafficPuzzle::departAt(0))*1000.f/18.f<.1f &&
+          glm::distance(OfficeTrafficPuzzle::departAt(1),OfficeTrafficPuzzle::departAt(.999f))*1000.f/18.f<.1f,
+          "automatic bypass starts and arrives at near-zero speed");
+    for(int fps:{30,60,144}) {
+        OfficeRoadPuzzles ride;ride.begin();ride.panelSide=ride.panelHeight=0;
+        ride.update(1.f/fps,1,0);
+        auto previous=ride.eye();float first=0,last=0,peak=0;
+        for(int i=0;i<fps*10 && ride.stage==OfficeRoadPuzzles::Stage::BridgeDrive;++i) {
+            ride.update(1.f/fps,0,0);
+            const float speed=glm::distance(ride.eye(),previous)*fps;
+            if(i==0)first=speed;last=speed;peak=std::max(peak,speed);previous=ride.eye();
+        }
+        check(first<.2f && last<.2f && peak>4.9f && peak<5.05f,"bridge eases both ends but retains cruise speed");
+        check(ride.stage==OfficeRoadPuzzles::Stage::Billboard && glm::distance(ride.eye(),glm::vec3(-31,-40,-213.8f))<.001f,
+              "bridge eased arrival keeps the exact next puzzle position");
+        ride=OfficeRoadPuzzles{};ride.begin();ride.onFoot=true;ride.boarding=.65f;
+        check(ride.doorAngle()==0,"exiting starts with a closed door without popping open");
+        check(ride.prompt()[0]==0,"boarding hides unavailable interaction prompts");
+        ride.update(0,0,0);check(ride.boarding==.65f && ride.doorAngle()==0,"paused boarding holds door and timer");
+        float previousAngle=0;bool smooth=true;
+        for(int i=0;i<fps;++i){ride.update(1.f/fps,0,0);const float angle=ride.doorAngle();smooth &= angle>=previousAngle && angle-previousAngle<.11f;previousAngle=angle;}
+        check(smooth && ride.doorAngle()==OfficeRoadPuzzles::openDoorAngle,"door opens continuously and reaches full travel");
+        ride.onFoot=false;ride.boarding=.65f;previousAngle=ride.doorAngle();smooth=true;
+        for(int i=0;i<fps;++i){ride.update(1.f/fps,0,0);const float angle=ride.doorAngle();smooth &= angle<=previousAngle && previousAngle-angle<.11f;previousAngle=angle;}
+        check(smooth && ride.doorAngle()==0,"boarding closes the door continuously after entering");
+    }
     for(int fps:{30,60,144}) {
         OfficeTrafficPuzzle p;
         p.update(0,47,0);check(p.stage==OfficeTrafficPuzzle::Stage::Stopped,"arrival stops");
@@ -87,6 +121,12 @@ int main(int argc,char** argv) {
             check(hud.saveFrame((output/name).string(),1280,800),"capture saved");check(glGetError()==GL_NO_ERROR,"render GL clean");};
         OfficeRoadPuzzles road;road.begin();
         auto roadShot=[&](const char* name){glViewport(0,0,1280,800);officeRoadDraw::draw(projection,road,boxes,hud,1280,800);glFinish();check(hud.saveFrame((output/name).string(),1280,800),"road capture saved");check(glGetError()==GL_NO_ERROR,"road GL clean");};
+        road.onFoot=true;road.lookYaw=1.35f;road.lookPitch=-.1f;
+        road.boardingFrom=road.carEye();road.boardingTo=road.carEye()+glm::vec3(2.5f,0,-.42f);road.foot=road.boardingTo;
+        for(const auto& frame:std::array<std::pair<float,const char*>,4>{{{.65f,"18-door-closed.ppm"},{.45f,"19-door-opening.ppm"},{.2f,"20-door-open.ppm"},{0.f,"21-door-exited.ppm"}}}) {
+            road.boarding=frame.first;roadShot(frame.second);
+        }
+        road=OfficeRoadPuzzles{};road.begin();
         roadShot("10-broken-bridge.ppm");road.onFoot=true;road.foot={-27,-40,-180};road.lookYaw=-.3f;roadShot("11-winches.ppm");
         road.onFoot=false;road.lookYaw=0;road.panelSide=road.panelHeight=0;roadShot("12-bridge-ready.ppm");
         road.stage=OfficeRoadPuzzles::Stage::Billboard;roadShot("13-billboard-flat.ppm");
@@ -94,13 +134,27 @@ int main(int argc,char** argv) {
         road.onFoot=false;road.lookYaw=0;road.boardAngle=road.slide=0;roadShot("15-painting-aligned.ppm");
         road.billboardOpen=true;road.stage=OfficeRoadPuzzles::Stage::BillboardDrive;road.travel=9;roadShot("16-painting-open.ppm");
         road.travel=42;road.lookYaw=.55f;roadShot("17-model-desk.ppm");
+        const auto mirrorCenter=p.mirrorCenter(47),mirrorNormal=p.mirrorNormal(47);
+        const auto mirrorRight=glm::normalize(glm::cross(glm::vec3(0,1,0),mirrorNormal));
+        const auto mirrorUp=glm::normalize(glm::cross(mirrorNormal,mirrorRight));
+        const auto driverProjection=officeCar::driverProjection(projection);
+        const auto forwardView=driverProjection*glm::lookAt(p.eye(47),p.eye(47)+p.direction(47),glm::vec3(0,1,0));
+        bool mirrorInsideView=true;
+        for(float x:{-1.f,1.f}) for(float y:{-1.f,1.f}) {
+            const auto corner=mirrorCenter+mirrorRight*(x*officeTrafficDraw::mirrorHalfSize.x)+mirrorUp*(y*officeTrafficDraw::mirrorHalfSize.y);
+            const auto clip=forwardView*glm::vec4(corner,1);
+            mirrorInsideView=mirrorInsideView && std::abs(clip.x)<clip.w && std::abs(clip.y)<clip.w;
+        }
+        check(mirrorInsideView,"the mirror frame fits in the default driver view");
         shot("01-jam.ppm");p.lookYaw=std::atan2(8.f,-3.f);shot("02-closed-rear.ppm");
-        p.lookYaw=.277f;p.lookPitch=.411f;shot("03-mirror-wrong.ppm");
+        const auto mirrorDirection=glm::normalize(p.mirrorCenter(47)-p.eye(47));
+        p.lookYaw=std::atan2(mirrorDirection.x,-mirrorDirection.z);p.lookPitch=std::asin(mirrorDirection.y);
+        shot("03-mirror-wrong.ppm");
         p.interact(47);p.look(.34f/.0025f,0);shot("04-mirror-open.ppm");
         {
             auto eye=p.eye(47),c=p.mirrorCenter(47),n=p.mirrorNormal(47),d=p.direction(47),u=glm::vec3(0,1,0);
             auto re=school::Renderer::reflectPoint(eye,c,n);
-            auto rv=projection*glm::lookAt(re,re+d-2.f*glm::dot(d,n)*n,u-2.f*glm::dot(u,n)*n);
+            auto rv=driverProjection*glm::lookAt(re,re+d-2.f*glm::dot(d,n)*n,u-2.f*glm::dot(u,n)*n);
             hud.beginReflection();officeCar::drawRoad(rv,re,boxes,hud,47);officeTrafficDraw::scenery(rv,re,p,boxes,hud,true);
             GLint viewport[4];glGetIntegerv(GL_VIEWPORT,viewport);auto clip=rv*glm::vec4(c,1);auto ndc=clip/clip.w;
             int x=int((ndc.x*.5f+.5f)*viewport[2]),y=int((ndc.y*.5f+.5f)*viewport[3]);float depth=1;

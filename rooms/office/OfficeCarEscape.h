@@ -7,12 +7,19 @@
 // Boarding transfers to a separate exterior set; gameplay stairs stay indoors.
 namespace officeCar {
 inline constexpr float boardSeconds=1.2f,sceneAt=.65f,departAt=10.f,revealAt=26.f,cityAt=36.f,duration=58.f;
+inline constexpr float roofHeight=2.76f;
+inline glm::mat4 driverProjection(glm::mat4 projection,float framing=1.f) {
+    // Widen both axes equally so the windshield view keeps its proportions.
+    const float scale=glm::mix(1.f,.92f,framing);
+    projection[0][0]*=scale;
+    projection[1][1]*=scale;
+    return projection;
+}
 inline float fade(float time) {
     if(time<0 || time>1.5f) return 0;
     return time<sceneAt?glm::smoothstep(.15f,.55f,time):1.f-glm::smoothstep(.8f,1.5f,time);
 }
-inline void drawFade(school::Renderer& hud,float time,int width,int height) {
-    const float alpha=fade(time);
+inline void shadeScene(school::Renderer& hud,float alpha,int width,int height) {
     if(alpha<=0 || width<=0 || height<=0) return;
     hud.overlay(width,height);
     // panel uses an opaque shader branch. Constant-alpha blending fades the
@@ -29,7 +36,10 @@ inline void drawFade(school::Renderer& hud,float time,int width,int height) {
     if(!blending) glDisable(GL_BLEND);
     glEnable(GL_DEPTH_TEST);
 }
-inline glm::vec3 handle(float floor) { return {-2.89f,floor+1.37f,-39.28f}; }
+inline void drawFade(school::Renderer& hud,float time,int width,int height) {
+    shadeScene(hud,fade(time),width,height);
+}
+inline glm::vec3 handle(float floor) { return {-2.89f-officeStairSpace::parkingSetback,floor+1.37f,-39.28f}; }
 inline glm::vec3 bezier(glm::vec3 a,glm::vec3 b,glm::vec3 c,glm::vec3 d,float t) {
     return a*(1-t)*(1-t)*(1-t)+b*3.f*t*(1-t)*(1-t)+c*3.f*t*t*(1-t)+d*t*t*t;
 }
@@ -48,7 +58,7 @@ inline glm::vec3 offset(float time) {
     const float t=glm::smoothstep(0.f,1.f,(time-revealAt)/(cityAt-revealAt));
     return bezier({-14,0,0},{-16,0,-2.2f},{-16,0,-8},{-16,0,-14},t);
 }
-inline glm::vec3 heading(float time) {
+inline glm::vec3 routeHeading(float time) {
     if(time<=departAt) return {0,0,1};
     if(time>=cityAt) return {0,0,-1};
     const bool reveal=time<revealAt;
@@ -57,6 +67,15 @@ inline glm::vec3 heading(float time) {
     const glm::vec3 bc=reveal?glm::vec3(-10,0,0):glm::vec3(0,0,-5.8f);
     const glm::vec3 cd=reveal?glm::vec3(-4,0,-1.1f):glm::vec3(0,0,-6);
     return glm::normalize(ab*(1-t)*(1-t)+bc*2.f*t*(1-t)+cd*t*t);
+}
+inline glm::vec3 heading(float time) {
+    // Both curves stop at the reveal point; steer across their tangent change
+    // while the car is moving slowly instead of snapping the whole cabin.
+    if(time>revealAt-1.5f && time<revealAt+1.5f) {
+        const auto before=routeHeading(revealAt-1.5f),after=routeHeading(revealAt+1.5f);
+        return glm::normalize(glm::mix(before,after,glm::smoothstep(revealAt-1.5f,revealAt+1.5f,time)));
+    }
+    return routeHeading(time);
 }
 inline glm::vec3 seat(float time) { return officeStairSpace::observation+offset(time); }
 inline glm::vec3 aim(float time) {
@@ -77,11 +96,11 @@ inline glm::mat4 carModel(float time) {
     return m;
 }
 inline bool blocks(glm::vec3 p) {
-    if(p.z> -37.2f) return false;
-    const auto q=glm::vec3(glm::inverse(carModel(0))*glm::vec4(officeStairSpace::point(p),1));
+    if(p.z>officeStairSpace::exitZ) return false;
+    const auto q=glm::vec3(glm::inverse(carModel(0))*glm::vec4(officeStairSpace::galleryPoint(p),1));
     return std::abs(q.x)<1.2f && std::abs(q.z)<2.45f && q.y<2.6f;
 }
-inline void drawCar(const glm::mat4& vp,glm::vec3 eye,float time,const BoxRenderer& boxes,school::Renderer& hud,const glm::mat4* overrideModel=nullptr,float doorOpen=0) {
+inline void drawCar(const glm::mat4& vp,glm::vec3 eye,float time,const BoxRenderer& boxes,school::Renderer& hud,const glm::mat4* overrideModel=nullptr,float doorOpen=0,float framing=0) {
     const auto m=overrideModel?*overrideModel:carModel(time);
     boxes.begin(vp*m);
     const glm::vec3 paint{.14f,.24f,.3f},trim{.08f,.11f,.13f},seatColor{.22f,.25f,.24f};
@@ -95,8 +114,12 @@ inline void drawCar(const glm::mat4& vp,glm::vec3 eye,float time,const BoxRender
             const auto door=glm::translate(m,{x,0,1.2f})*glm::rotate(glm::mat4(1),-doorOpen,glm::vec3(0,1,0));
             boxes.begin(vp*door);box({0,1.05f,-1.3f},{.08f,.6f,2.6f},paint);box({.07f,1.37f,-.78f},{.07f,.07f,.28f},{.65f,.67f,.64f});boxes.begin(vp*m);
         }
-        box({x,1.83f,1.f},{.065f,1.6f,.065f},trim);
-        box({x,1.83f,-1.25f},{.065f,1.6f,.065f},trim);
+        const auto windshieldPost=glm::translate(m,{x,glm::mix(1.83f,2.01f,framing),glm::mix(1.f,.84f,framing)})*
+            glm::rotate(glm::mat4(1),-.22f*framing,glm::vec3(1,0,0));
+        boxes.begin(vp*windshieldPost);
+        box({0,0,0},glm::mix(glm::vec3(.065f,1.6f,.065f),glm::vec3(.042f,1.55f,.045f),framing),trim);
+        boxes.begin(vp*m);
+        box({x,glm::mix(1.83f,2.01f,framing),-1.25f},glm::mix(glm::vec3(.065f,1.6f,.065f),glm::vec3(.05f,1.5f,.05f),framing),trim);
         for(float z:{-1.45f,1.4f}) {
             box({x,.35f,z},{.22f,.66f,.66f},trim);
             box({x*1.015f,.35f,z},{.23f,.35f,.35f},{.52f,.55f,.54f});
@@ -108,7 +131,8 @@ inline void drawCar(const glm::mat4& vp,glm::vec3 eye,float time,const BoxRender
         box({x,1.13f,-.64f},{.65f,.65f,.17f},seatColor);
         box({x,1.35f,-.64f},{.36f,.22f,.16f},seatColor);
     }
-    box({0,2.6f,-.12f},{1.92f,.1f,2.45f},paint);
+    box({0,glm::mix(2.6f,roofHeight,framing),glm::mix(-.12f,-.31f,framing)},
+        glm::mix(glm::vec3(1.92f,.1f,2.45f),glm::vec3(1.92f,.08f,2.37f),framing),paint);
     box({0,1.13f,.83f},{1.72f,.25f,.34f},trim);
     box({-.35f,1.27f,.65f},{.34f,.12f,.04f},{.2f,.47f,.48f});
     box({0,.75f,2.12f},{1.2f,.13f,.04f},{.95f,.88f,.61f});

@@ -58,7 +58,7 @@ inline void OfficeRoom::drawOffice(bool twin) const {
     for(float x:{-3.65f,3.65f}) box({x,.3f,-1},{4.7f,.6f,.2f},trim);
     box({0,.3f-passage_*.65f,-1},{2.6f,.6f,.2f},trim);
     box({.8f,.9f-passage_*1.3f,-1},{.05f,.6f,.1f},trim);
-    if(passage_<1) box(windowHandle-glm::vec3(0,passage_*.65f,0),{.25f,.08f,.12f},{.9f,.72f,.3f});
+    if(passage_<1) box(windowHandle-glm::vec3(0,passage_*1.3f,0),{.25f,.08f,.12f},{.9f,.72f,.3f});
     box({0,3.74f,3.5f},{3,.06f,.45f},{.9f,.88f,.72f});
     if(!twin) {
         box({0,1.9f,8},{12,3.8f,.2f},{.7f,.72f,.69f});
@@ -172,8 +172,8 @@ inline void OfficeRoom::draw(const glm::mat4& inputVP,const glm::vec3& eye,const
     drawCity();
     drawOffice(false);
     drawOffice(true);
-    if(connected()) {
-        const float depth=twinDistance()-1.f;
+    if(passage_>0) {
+        const float depth=(twinDistance()-1.f)*passage_;
         renderer_.drawBox({0,-.1f,-1.f-depth*.5f},{2.6f,.2f,depth},{.35f,.4f,.4f});
         for(float x:{-1.3f,1.3f})
             renderer_.drawBox({x,.5f,-1.f-depth*.5f},{.08f,1.f,depth},trim);
@@ -185,15 +185,22 @@ inline void OfficeRoom::draw(const glm::mat4& inputVP,const glm::vec3& eye,const
     const auto twinWorld=glm::rotate(glm::translate(glm::mat4(1),glm::vec3(0,0,-twinDistance()-1)),
                                      glm::pi<float>(),glm::vec3(0,1,0));
     drawWorkProps(vp*twinWorld,twinPoint(view.eye));
-    if(exitOpenOrMoving()) {
-        const auto stairVP=glm::translate(vp,stairOrigin_);
-        officePassage::draw(hudRenderer_,stairVP,eye-stairOrigin_);
-        if(corridor_.moonState()==OfficeCorridor::MoonState::Held)
-            corridor_.drawMoonAndLight(officeStairSpace::worldViewProjection(stairVP,eye-stairOrigin_,direction),hudRenderer_,eye-stairOrigin_,officeStairSpace::direction(eye-stairOrigin_,direction));
-    }
+    const auto localEye=eye-stairOrigin_;
+    const auto stairVP=glm::translate(vp,stairOrigin_);
+    const bool passageVisible=exitOpenOrMoving();
+    const bool inPassage=passageVisible && corridor_.inOfficePassage(localEye);
+    if(passageVisible) officePassage::draw(hudRenderer_,stairVP,localEye);
     hudRenderer_.begin(vp,view.eye);
     hudRenderer_.label(L"EXIT",twinPoint({3.8f,3.1f,7.7f}),{.65f,0,0},{0,.16f,0},{.8f,1,.86f});
-    if(width>0 && height>0 && !(phase_==Phase::ExitReady && corridor_.inOfficePassage(eye-stairOrigin_))) {
+    const float passageBlend=inPassage?officePassage::darknessProgress(localEye):0.f;
+    OfficeCorridor::shadeAmbient(hudRenderer_,(OfficeCorridor::stairDarkness-corridor_.stairAmbientBoost())*passageBlend);
+    if(passageVisible && (corridor_.holdingLamp() || corridor_.holdingMoon())) {
+        const auto lightVP=stairVP*glm::inverse(officeStairSpace::model());
+        if(corridor_.holdingLamp()) corridor_.drawCarriedLamp(lightVP,renderer_,localEye,direction);
+        else corridor_.drawMoonAndLight(lightVP,hudRenderer_,localEye,direction);
+    }
+    corridor_.limitSight(stairVP,localEye,passageBlend);
+    if(width>0 && height>0 && !(phase_==Phase::ExitReady && inPassage)) {
         const auto label=interactionLabel(eye,direction);
         const bool actionable=label[0]==L'E';
         drawInteractionPrompt(actionable?label+4:label,width,height,actionable,72);

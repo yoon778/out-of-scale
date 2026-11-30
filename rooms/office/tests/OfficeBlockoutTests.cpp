@@ -46,6 +46,16 @@ const WorkPropCase workProps[]{
     {{-2.7f,1.65f,6.2f},{-2.7f,1.85f,7.82f},L"일력","49-calendar.ppm",.93f},
     {{4.12f,1.65f,.92f},{5.83f,1.72f,.92f},L"업무 카드","50-board.ppm",.96f}
 };
+const glm::vec3 actionEyes[]{
+    {0,1.65f,5.1f},{1.8f,1.65f,3.3f},{.95f,1.65f,.45f},{-3.5f,1.65f,1.6f},
+    {-3.4f,1.65f,3.6f},{3.3f,1.65f,3.5f},workProps[0].eye,workProps[1].eye,
+    workProps[2].eye,workProps[3].eye
+};
+const glm::vec3 actionTargets[]{
+    {0,.7f,3.4f},{0,1.15f,2.09f},{.95f,1.2f,1.9f},{-5.05f,1.4f,1.6f},
+    {-4.8f,1.3f,3.6f},{4.8f,1.1f,3.5f},workProps[0].target,workProps[1].target,
+    workProps[2].target,workProps[3].target
+};
 void check(bool ok,const char* message) {
     ++checks;
     if(!ok) { ++failures; std::cerr<<"FAIL: "<<message<<"\n"; }
@@ -114,7 +124,7 @@ void solve(OfficeRoom& room,bool screenshots) {
     tick(room,3.3f);
     check(room.phase()==Phase::Night && room.actionCount()==1,"work finishes once despite repeated E");
     tick(room,2.3f);
-    check(room.twinDistance()>1170 && room.twinDistance()<1180,"first action gently closes about 24 metres");
+    check(room.twinDistance()>1120 && room.twinDistance()<1130,"first action gently closes about 76 metres");
     if(screenshots) capture(room,"02-twin-distant.ppm",windowEye,{0,1.5f,-80});
     room.interact(windowEye,windowAim);
     check(room.phase()==Phase::Night,"window cannot open before arrival");
@@ -130,16 +140,15 @@ void solve(OfficeRoom& room,bool screenshots) {
     tick(room,1.8f);
     room.interact(monitorEye,monitorAim);
     tick(room,2.3f);
-    check(room.monitorOn() && room.actionCount()==3,"repeating monitor after its animation advances approach");
+    check(!room.monitorOn() && room.actionCount()==2,"repeating monitor after its animation has no effect");
+    check(std::wstring(room.interactionLabel(monitorEye,monitorAim)).find(L"사용 완료")!=std::wstring::npos,
+          "used monitor displays completion instead of an E prompt");
     eye=walk(room,eye,{1.8f,1.65f,5.1f});
     eye=walk(room,eye,chairEye);
     room.interact(chairEye,chairAim);
-    tick(room,2.1f);
-    check(room.phase()==Phase::Working && room.nightAmount()>.3f && room.nightAmount()<.7f,"second work animates sunrise");
-    tick(room,4.5f);
-    check(room.phase()==Phase::Day && room.nightAmount()==0 && room.actionCount()==4,"night becomes day again");
-    check(!room.roomArrived() && room.twinDistance()>250,"four actions no longer finish approach");
-    if(screenshots) capture(room,"08-sunrise.ppm",{2,1.65f,5.8f},{0,1,-20});
+    tick(room,6.6f);
+    check(room.phase()==Phase::Night && room.nightAmount()==1 && room.actionCount()==2,
+          "used chair cannot start work or change the time of day again");
     const glm::vec3 propEyes[]{{.95f,1.65f,.45f},{-3.5f,1.65f,1.6f},{-3.4f,1.65f,3.6f},{3.3f,1.65f,3.5f}};
     const glm::vec3 propTargets[]{{.95f,1.2f,1.9f},{-5.05f,1.4f,1.6f},{-4.8f,1.3f,3.6f},{4.8f,1.1f,3.5f}};
     const wchar_t* propNames[]{L"스탠드",L"문서",L"서류",L"커피"};
@@ -163,7 +172,7 @@ void solve(OfficeRoom& room,bool screenshots) {
         room.interact(propEyes[i]+glm::vec3(0,0,10),aim);
         check(room.actionCount()==count,"new props reject wrong aim and out of reach");
         room.interact(propEyes[i],aim);
-        check(i==3?room.phase()==Phase::Drinking:room.actionCount()==count+1,"new prop works in returned daylight");
+        check(i==3?room.phase()==Phase::Drinking:room.actionCount()==count+1,"unused prop works at night");
         tick(room,.4f);
         if(screenshots) capture(room,("prop-"+std::to_string(i)+".ppm").c_str(),propEyes[i],propTargets[i]);
         tick(room,i==3?5.5f:1.9f);
@@ -175,22 +184,30 @@ void solve(OfficeRoom& room,bool screenshots) {
         capture(room,"14-city-street.ppm",{0,1.65f,-.5f},{0,-22,-48});
         capture(room,"15-city-side.ppm",{0,1.65f,-.5f},{17,0,-20});
     }
-    room.interact(chairEye,chairAim);
-    tick(room,6.6f);
-    check(room.nightAmount()==1 && room.phase()==Phase::Night,"third work changes day back to night");
-    if(screenshots) capture(room,"16-city-night-mid.ppm",windowEye,{0,1.5f,-24});
-    for(int i=0;room.actionCount()<OfficeRoom::approachSteps && i<20;++i) {
-        const int prop=i%4;
+    for(const auto& prop:workProps) {
         const float before=room.twinDistance();
-        room.interact(propEyes[prop],glm::normalize(propTargets[prop]-propEyes[prop]));
-        tick(room,prop==3?6.f:2.3f);
-        check(room.twinDistance()<before && room.twinDistance()>before*.48f,
-              "visible approach grows steadily without skipping the last stage");
-        if(screenshots && room.actionCount()==14) capture(room,"04-twin-near.ppm",windowEye,{0,1.5f,-8});
+        room.interact(prop.eye,glm::normalize(prop.target-prop.eye));
+        check(!room.roomArrived(),"the window waits for the final approach to settle");
+        if(room.actionCount()==OfficeRoom::approachSteps) {
+            tick(room,.95f);
+            check(room.roomArrived() && room.inspectingWindow() && room.passageOpening()==0,
+                  "the bridge waits for the final hand gesture after arrival");
+            tick(room,1.35f);
+        } else {
+            tick(room,2.3f);
+        }
+        check(room.twinDistance()<before,"each unused prop moves the room closer");
+        if(screenshots && room.actionCount()==9) capture(room,"04-twin-near.ppm",windowEye,{0,1.5f,-8});
     }
-    check(room.roomArrived() && std::abs(room.twinDistance()-1.8f)<.01f,"18 small steps reach final distance");
+    check(room.roomArrived() && std::abs(room.twinDistance()-1.8f)<.01f,"all ten distinct actions reach final distance");
+    check(room.phase()==Phase::Opening && room.passageOpening()>0 && room.passageOpening()<1,
+          "the window and bridge start opening automatically");
+    blocked=room.resolveMovement(windowEye,{0,1.65f,-2},&grounded);
+    check(blocked.z>-.7f,"the bridge blocks crossing while it unfolds");
+    if(screenshots) capture(room,"05a-twin-connecting.ppm",windowEye,{0,1.15f,-7});
+    tick(room,1.2f);
+    check(room.phase()==Phase::Connected && room.passageOpening()==1,"the bridge connects without a window interaction");
     room.interact(monitorEye,monitorAim);
-    tick(room,2.3f);
     check(room.actionCount()==OfficeRoom::approachSteps && std::abs(room.twinDistance()-1.8f)<.01f,"extra actions cannot overlap rooms");
     if(screenshots) {
         capture(room,"05-twin-arrived.ppm",windowEye,{0,1.5f,-7});
@@ -199,13 +216,6 @@ void solve(OfficeRoom& room,bool screenshots) {
     eye=walk(room,eye,{2.5f,1.65f,5.1f});
     eye=walk(room,eye,{2.5f,1.65f,.5f});
     eye=walk(room,eye,windowEye);
-    room.interact(windowEye,windowAim);
-    tick(room,.5f);
-    blocked=room.resolveMovement(windowEye,{0,1.65f,-2},&grounded);
-    check(room.phase()==Phase::Opening && blocked.z>-.7f,"opening window blocks early crossing");
-    room.interact(windowEye,windowAim);
-    tick(room,.8f);
-    check(room.phase()==Phase::Connected && room.passageOpening()==1,"window finishes despite repeated E");
     const float d=room.twinDistance();
     eye=walk(room,eye,{0,1.65f,-d-1});
     check(!room.escaped(),"entering twin is not yet exit");
@@ -245,6 +255,17 @@ void solve(OfficeRoom& room,bool screenshots) {
     const auto seam=origin+glm::vec3(officePassage::seamX,1.65f,5.1f);
     if(screenshots) capture(room,"45-office-exit-open.ppm",eye+glm::vec3(.12f,0,1.65f),corner);
     eye=walk(room,eye,corner);
+    constexpr float landingCenterZ=(officePassage::landingMinZ+officePassage::landingMaxZ)*.5f;
+    const float passageStart=officePassage::darknessProgress({officePassage::doorX,1.65f,officePassage::doorZ});
+    const float passageCorner=officePassage::darknessProgress(corner-origin);
+    const float passageSeam=officePassage::darknessProgress(seam-origin);
+    const float passageEnd=officePassage::darknessProgress({officePassage::stairWallX,1.65f,landingCenterZ});
+    check(passageStart==0.f && passageCorner>passageStart && passageSeam>passageCorner && passageEnd==1.f,
+          "darkness and sight restriction increase across both legs of the office passage");
+    if(screenshots) {
+        const auto entry=origin+glm::vec3(officePassage::doorX,1.65f,10.6f);
+        capture(room,"45a-office-passage-entry.ppm",entry,corner);
+    }
     const auto lastOffice=seam-glm::vec3(.04f,0,0);
     const auto firstStairs=seam+glm::vec3(.04f,0,0);
     eye=walk(room,eye,lastOffice);
@@ -293,6 +314,7 @@ void solve(OfficeRoom& room,bool screenshots) {
         eye=walk(room,player.eyePosition(),lastOffice,fps);
     }
     eye=walk(room,eye,origin+glm::vec3(-3.5f,1.65f,5.1f));
+    if(screenshots) capture(room,"45c-office-passage-final-leg.ppm",eye,origin+glm::vec3(-3.5f,1.65f,-1.f));
     eye=walk(room,eye,origin+glm::vec3(-3.5f,1.65f,-1.f));
     eye=walk(room,eye,origin+glm::vec3(0,1.65f,-1.f));
     if(screenshots) capture(room,"46-office-stair-landing.ppm",eye,origin+OfficeCorridor::point(18));
@@ -303,7 +325,7 @@ void corridorChecks() {
     BoxRenderer renderer;school::Renderer hud;
     check(renderer.initialize() && hud.initialize(),"staircase renderers initialize");
     {
-        OfficeMoonLight light;
+        OfficePortableLight light;
         const glm::vec3 camera{0,1.65f,5};
         const auto vp=glm::perspective(glm::radians(68.f),1.6f,.05f,600.f)*glm::lookAt(camera,glm::vec3(0,1.65f,0),glm::vec3(0,1,0));
         auto scene=[&]() {
@@ -312,14 +334,34 @@ void corridorChecks() {
         };
         auto sample=[](int x,int y) { unsigned char pixel[3];glReadPixels(x,y,1,1,GL_RGB,GL_UNSIGNED_BYTE,pixel);return int(pixel[0])+pixel[1]+pixel[2]; };
         scene();const int before=sample(640,400),farBefore=sample(30,400);
-        check(light.draw(vp,camera,{0,1.65f,1},.3f,1.25f),"moon light shader compiles and renders");
-        check(sample(640,400)>before+30,"nearby surface receives warm moon light");
-        check(sample(640,400)-before>sample(30,400)-farBefore+25,"moon illumination decreases with distance");
-        check(glIsEnabled(GL_DEPTH_TEST)==GL_TRUE,"moon pass restores depth testing for signs and HUD");
+        check(light.draw(vp,camera,{0,1.65f,1},.3f,1.25f),"lamp light shader compiles and renders");
+        check(sample(640,400)>before+30,"nearby surface receives warm lamp light");
+        check(sample(640,400)-before>sample(30,400)-farBefore+25,"lamp illumination decreases with distance");
+        check(glIsEnabled(GL_DEPTH_TEST)==GL_TRUE,"lamp pass restores depth testing for signs and HUD");
+        // Sample away from the halo so this measures light on the wall itself.
+        const int oldSpill=sample(800,400);
+        scene();const int unlitSpill=sample(800,400);
+        check(light.draw(vp,camera,{0,1.65f,1},.3f,OfficePortableLight::roomStrength),"softened gameplay lamp light renders");
+        const int newSpill=sample(800,400)-unlitSpill;
+        check(newSpill>5 && newSpill<(oldSpill-unlitSpill)*.5f,"lamp still illuminates the room with less than half the previous spill");
         scene();const int covered=sample(640,400);
-        check(light.draw(vp,camera,{0,1.65f,-2},.3f,1.25f),"occluded moon pass renders");
-        check(std::abs(sample(640,400)-covered)<3,"opaque wall hides moon halo and back-facing spill");
-        check(glGetError()==GL_NO_ERROR,"moon lighting leaves no OpenGL errors");
+        check(light.draw(vp,camera,{0,1.65f,-2},.3f,1.25f),"occluded lamp pass renders");
+        check(std::abs(sample(640,400)-covered)<3,"opaque wall hides lamp halo and back-facing spill");
+        scene();
+        const int centerWithoutBeam=sample(705,400),edgeWithoutBeam=sample(950,400);
+        check(light.draw(vp,camera,{0,1.65f,1},.12f,.78f,{.62f,.48f,.25f},2.4f,{0,0,-1}),
+              "tight work-lamp beam renders");
+        check(sample(705,400)>centerWithoutBeam+15 && std::abs(sample(950,400)-edgeWithoutBeam)<=2,
+              "work lamp lights its aim point while the outer portion of the wall stays dark");
+        glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+        renderer.begin(vp);
+        renderer.drawBox({0,1.65f,-5},{20,20,.2f},{.2f,.2f,.2f});
+        renderer.drawBox({-.45f,1.65f,3},{.52f,.55f,.15f},{.2f,.2f,.2f});
+        const int nearBefore=sample(505,400),distantBefore=sample(760,400);
+        check(light.limitVisibility(vp,camera,1.f),"short-range visibility pass renders");
+        check(sample(505,400)>=nearBefore*.9f && sample(760,400)<distantBefore*.08f,
+              "nearby footing stays visible while the distant wall fades to near black");
+        check(glGetError()==GL_NO_ERROR,"light and visibility passes leave no OpenGL errors");
     }
     OfficeCorridor corridor;auto eye=corridor.enter();bool grounded=false;
     auto drive=[&](OfficeCorridor& c,glm::vec3 start,glm::vec3 target,int fps) {
@@ -405,12 +447,12 @@ void corridorChecks() {
         const float clearance=.05f*600.f/(600.f-depth*(600.f-.05f));
         check(clearance>1.3f && clearance<2.5f,"building ceiling does not cut through the existing ascending stair interior");
     }
-    const auto panelAt=glm::vec3(0,-7.2f+1.25f,-37.2f);
+    const auto panelAt=OfficeCorridor::exitTarget(OfficeCorridor::point(34));
     for(const auto& view:std::vector<std::pair<const char*,glm::vec3>>{
-        {"39-cabinet-front.ppm",{-.65f,-7.2f+1.65f,-30.5f}},
-        {"40-cabinet-near.ppm",{-.65f,-7.2f+1.65f,-34.5f}},
-        {"41-cabinet-side.ppm",{-2.f,-7.2f+1.65f,-36.9f}},
-        {"45-cabinet-right-closed.ppm",{1.1f,-7.2f+1.65f,-36.2f}}})
+        {"39-exit-before-light.ppm",{-.65f,-7.2f+1.65f,-30.5f}},
+        {"40-exit-near.ppm",{-.65f,-7.2f+1.65f,-34.5f}},
+        {"41-exit-side.ppm",{-2.f,-7.2f+1.65f,-36.9f}},
+        {"45-exit-right-closed.ppm",{1.1f,-7.2f+1.65f,-36.2f}}})
         shot(view.first,view.second,glm::normalize(panelAt-view.second),false);
     for(int flight=0;flight<3;++flight) {
         const auto at=OfficeCorridor::point(flight*36.f+4.f,1.1f);
@@ -424,6 +466,18 @@ void corridorChecks() {
     shot("31-stair-corner.ppm",OfficeCorridor::point(33),glm::normalize(OfficeCorridor::point(40)-OfficeCorridor::point(33)));
     shot("32-triangular-shaft.ppm",OfficeCorridor::point(20,1.6f),glm::normalize(glm::vec3(1,-.2f,0)));
     shot("33-stairs-up.ppm",OfficeCorridor::point(24),glm::normalize(glm::vec3(0,.3f,1)));
+    for(float lap:{-108.f,0.f,108.f}) for(int flight=0;flight<3;++flight) {
+        const auto at=OfficeCorridor::point(lap+flight*36.f+20.f,1.6f);
+        const glm::vec3 across{10.3923f-at.x,0,-18.f-at.z};
+        for(float tilt:{-.42f,0.f,.42f}) {
+            const auto view=glm::normalize(glm::normalize(across)+glm::vec3(0,tilt,0));
+            shot(nullptr,at,view,false);
+            std::array<float,96*64> depth;
+            glReadPixels(592,368,96,64,GL_DEPTH_COMPONENT,GL_FLOAT,depth.data());
+            check(std::none_of(depth.begin(),depth.end(),[](float value) { return value>=1.f; }),
+                  "stairwell structure covers the shaft through each repeated flight");
+        }
+    }
     auto difference=[](const auto& a,const auto& b) {
         double total=0;for(size_t i=0;i<a.size();++i) total+=std::abs(int(a[i])-int(b[i]));return total/a.size()/255.;
     };
@@ -431,11 +485,19 @@ void corridorChecks() {
     int signInk=0;
     for(int y=430;y<620;++y) for(int x=450;x<830;++x) {
         const int i=(y*1280+x)*3;
-        if(first[i]>190 && first[i+1]>190 && first[i+2]>190) ++signInk;
+        if(first[i]>15 && first[i+1]>15 && first[i+2]>15) ++signInk;
     }
-    check(signInk>150,"3F lettering remains on its real landing sign after the world-space moon pass");
+    check(signInk>150,"3F lettering is faintly legible on the dark landing");
     const auto returned=shot(nullptr,OfficeCorridor::point(114),{1,0,0},false);
     check(difference(first,returned)<.005,"lower landing repeats the identical 3F view");
+    for(float lap:{0.f,108.f}) for(float join:{2.5f,9.5f}) {
+        const auto wall=shot(nullptr,OfficeCorridor::point(lap+join),{-1,0,0},false);
+        auto greenBand=[&](int x,int channel) { return int(wall[(170*1280+x)*3+channel]); };
+        bool continuous=true;
+        for(int x=625;x<=655;++x) for(int channel=0;channel<3;++channel)
+            continuous=continuous && std::abs(greenBand(x,channel)-greenBand(704,channel))<=3;
+        check(continuous,"facility wall joins preserve the green band on both landings");
+    }
     const auto before=shot(nullptr,OfficeCorridor::point(107.98f),OfficeCorridor::forward(2),false);
     const auto after=shot(nullptr,OfficeCorridor::point(108.02f),OfficeCorridor::forward(2),false);
     check(difference(before,after)<.03,"storey streaming introduces no blackout at landing join");
@@ -453,255 +515,240 @@ void corridorChecks() {
     const auto amount=corridor.doorAmount();corridor.update(0,eye);
     check(corridor.doorAmount()==amount,"pause holds rotating door");corridor.update(1,eye);
     shot("34-stair-facility-room.ppm",OfficeCorridor::point(114),{-1,0,0});
-    corridor.interact(eye,face(eye,OfficeCorridor::skyMoon(eye)));
-    check(corridor.moonState()==OfficeCorridor::MoonState::Sky,"moon cannot be grabbed through facility wall");
-    eye=drive(corridor,eye,OfficeCorridor::point(114,-5.5f),60);
-    shot("35-window-moon.ppm",eye,face(eye,OfficeCorridor::skyMoon(eye)));
-    corridor.interact(eye,{1,0,0});
-    check(corridor.moonState()==OfficeCorridor::MoonState::Sky,"moon requires aiming through window");
-    corridor.interact(eye,face(eye,OfficeCorridor::skyMoon(eye)));
-    check(corridor.moonState()==OfficeCorridor::MoonState::Held && !corridor.finished(),"E grabs distant sky moon");
-    const auto pose=corridor.carriedMoon(eye,{-1,0,0});
-    check(pose.scale>.05f && pose.scale<.6f && glm::distance(pose.center,eye)<3,"perspective shrinks sky moon into carried object");
-    shot("36-held-moon.ppm",eye,{-1,0,0});
-    corridor.interact(eye,{0,-.4f,-.9165f});
-    check(corridor.moonState()==OfficeCorridor::MoonState::Held,"cannot roll moon inside facility room");
+    for(float doorwayOffset:{-.65f,0.f,.65f}) {
+        const auto at=OfficeCorridor::point(114)+glm::vec3(0,0,doorwayOffset);
+        shot(nullptr,at,{-1,0,0},false);
+        float depth=1;glReadPixels(640,400,1,1,GL_DEPTH_COMPONENT,GL_FLOAT,&depth);
+        const float clearance=.05f*600.f/(600.f-depth*(600.f-.05f));
+        check(clearance>5.f,"open facility doorway has no floor-marker board blocking the view");
+    }
+    shot("34b-facility-threshold.ppm",OfficeCorridor::point(114,-1.8f),{-1,0,0},false);
+    eye=drive(corridor,eye,OfficeCorridor::point(114,-4.9f),60);
+    corridor.interact(eye,face(eye,OfficeCorridor::ceilingLamp(eye)));
+    check(!corridor.holdingLamp(),"the facility no longer contains the work lamp");
+    const auto skyAim=face(eye,OfficeCorridor::skyMoon(eye));
+    shot("35-facility-moon.ppm",eye,skyAim);
+    corridor.interact(eye,skyAim);
+    check(corridor.holdingMoon(),"E takes the moon from the intermediate room window");
     eye=drive(corridor,eye,OfficeCorridor::point(114),60);
-    eye=drive(corridor,eye,OfficeCorridor::point(120),60);
-    const auto down=glm::normalize(glm::vec3(0,-.3f,-1));
-    corridor.interact(eye,{0,1,0});
-    check(corridor.moonState()==OfficeCorridor::MoonState::Held,"look down the stairs before rolling");
-    const auto heldMoon=corridor;
-    corridor.interact(eye+glm::vec3(1.4f,0,0),down);
-    check(corridor.moonState()==OfficeCorridor::MoonState::Rolling,"E rolls carried moon down stairs");
-    shot("37-moon-rolling.ppm",eye,face(eye,corridor.moonPosition()));
-    auto rolling=heldMoon;
-    const auto returnLaunch=OfficeCorridor::point(156);
-    rolling.interact(returnLaunch,glm::normalize(OfficeCorridor::forward(1)+glm::vec3(0,-.3f,0)));
-    corridor=rolling;
-    const auto frozen=corridor.moonPosition();corridor.update(0,eye);
-    check(glm::distance(frozen,corridor.moonPosition())<.0001f,"pause freezes moon physics");
+    eye=drive(corridor,eye,OfficeCorridor::point(118.5f),60);
+    const auto downhill=glm::normalize(glm::vec3(0,-.3f,-1));
+    const auto launchEye=eye;
+    corridor.interact(eye,downhill);
+    check(corridor.moonState()==OfficeCorridor::MoonState::Rolling,"E rolls the moon into the dark flight");
+    auto returnTrip=corridor;
+    returnTrip.update(35,OfficeCorridor::point(114));
+    check(returnTrip.moonReturns()>0 && returnTrip.exitReveal()==0 && returnTrip.exitAngle()==0,
+          "the moon returns around the triangle without unlocking the exit");
+    check(std::wstring(returnTrip.label(OfficeCorridor::point(114),{0,0,-1})).find(L"한 바퀴")!=std::wstring::npos,
+          "the returning moon confirms the repeating stair route");
     {
-        auto c=heldMoon;const auto start=OfficeCorridor::point(110,1.4f);
-        c.interact(start,down);c.update(1.3f,start);
-        const auto near=OfficeCorridor::point(114);
-        c.interact(near,face(near,c.moonPosition()));
-        check(c.moonState()==OfficeCorridor::MoonState::Rolling,"cannot catch moon concealed by service casing");
-        c=rolling;c.update(25,eye);
-        const int firstReturns=c.moonReturns();
-        auto catchAt=c.moonPosition()+glm::vec3(0,1.3f,.8f);
-        c.interact(catchAt,face(catchAt,c.moonPosition()));
-        const auto launchAgain=OfficeCorridor::point(156);
-        c.interact(launchAgain,glm::normalize(OfficeCorridor::forward(1)+glm::vec3(0,-.3f,0)));
-        c.update(25,eye);
-        check(firstReturns>0 && c.moonReturns()>firstReturns,"recovered moon can repeat the impossible return after a new free release");
-        c.enter();
-        check(c.moonState()==OfficeCorridor::MoonState::Sky && c.moonReturns()==0 && !c.roomUnlocked(),"reenter resets sky moon and facility lock");
-    }
-    {
-        auto left=heldMoon,right=heldMoon;
-        left.interact(eye,glm::normalize(glm::vec3(-.25f,-.3f,-1)));
-        right.interact(eye,glm::normalize(glm::vec3(.25f,-.3f,-1)));
-        left.update(1,eye);right.update(1,eye);
-        check(glm::distance(left.moonPosition(),right.moonPosition())>.8f,"aim changes the moon path rather than snapping to one rail");
-        bool safe=true,bounced=false;const auto launch=OfficeCorridor::point(128,1.6f);
-        auto wall=heldMoon;wall.interact(launch,glm::normalize(glm::vec3(.8f,-.3f,-.2f)));
-        for(int i=0;i<240;++i) {
-            wall.update(1.f/120,launch);const auto q=wall.moonPosition();
-            safe=safe && q.x<2.17f && q.x>-2.17f;
-            bounced=bounced || wall.moonVelocity().x<-.1f;
-        }
-        check(safe && bounced,"sideways launch sweeps safely and bounces off the real inner railing");
-        auto stopped=heldMoon;const auto flat=OfficeCorridor::point(114);
-        stopped.interact(flat,glm::normalize(glm::vec3(-1,-.4f,0)));stopped.update(90,flat);
-        check(glm::length(stopped.moonVelocity())<.08f,"friction can stop the moon on a flat landing instead of auto steering");
-        auto near=stopped.moonPosition()+glm::vec3(.9f,1.3f,0);
-        stopped.interact(near,face(near,stopped.moonPosition()));
-        check(stopped.moonState()==OfficeCorridor::MoonState::Held,"a stopped moon remains recoverable");
-        // A follower stays near the moon: visible endpoints must never jump a storey.
-        auto followed=rolling;bool continuous=true;
-        for(int i=0;i<120*26;++i) {
-            const auto previousMoon=followed.moonPosition();
-            const auto observer=previousMoon+glm::vec3(0,1.3f,0);
-            followed.update(1.f/120,observer);
-            continuous=continuous && std::abs(followed.moonPosition().y-previousMoon.y)<.5f;
-        }
-        check(continuous && followed.moonReturns()==0,"closely observed moon never visibly teleports between floors");
-    }
-    {
-        bool contained=true;
-        for(float side:{-.8f,-.3f,0.f,.3f,.8f}) {
-            auto c=heldMoon;c.interact(eye,glm::normalize(glm::vec3(side,-.3f,-1)));
-            for(int frame=0;frame<60*120;++frame) {
-                c.update(1.f/120,eye);const auto q=c.moonPosition();
-                bool inner=true;float outer=1e6f;
-                for(int edge=0;edge<3;++edge) {
-                    const float distance=glm::dot(q-OfficeCorridor::vertex(edge),OfficeCorridor::right(edge));
-                    inner=inner && distance>OfficeCorridor::halfWidth+.001f;outer=std::min(outer,distance);
-                }
-                contained=contained && !inner && (outer>=-OfficeCorridor::halfWidth-.01f || OfficeCorridor::inSideRoom(q));
-                contained=contained && std::isfinite(q.y) && q.y>=OfficeCorridor::groundAt(c.moonRoute())-.01f;
+        auto laps=corridor;
+        const float startRoute=laps.moonRoute();
+        const auto observer=OfficeCorridor::point(114,-4.9f);
+        std::array<float,5> boost{},sight{1.f};
+        int nextLap=1;
+        for(int frame=0;frame<60*180 && nextLap<=4;++frame) {
+            laps.update(1.f/60,observer);
+            const float travelled=laps.moonRoute()-startRoute+laps.moonReturns()*OfficeCorridor::routeLength;
+            if(travelled<=nextLap*OfficeCorridor::routeLength+7.f) continue;
+            boost[nextLap]=laps.stairAmbientBoost();
+            sight[nextLap]=laps.stairSightScale();
+            std::swap(corridor,laps);
+            const auto name="36-lap-brightness-"+std::to_string(nextLap)+".ppm";
+            shot(name.c_str(),eye,glm::normalize(glm::vec3(0,-.18f,1)),false);
+            std::swap(corridor,laps);
+            if(nextLap==1) {
+                auto caughtMoon=laps;
+                const auto catcher=caughtMoon.moonPosition()+glm::vec3(0,1,.9f);
+                caughtMoon.interact(catcher,face(catcher,caughtMoon.moonPosition()));
+                caughtMoon.update(3,catcher);
+                check(caughtMoon.holdingMoon() && std::abs(caughtMoon.stairAmbientBoost()-.06f)<.002f,
+                      "the light earned from a completed lap remains after catching the moon");
             }
+            ++nextLap;
         }
-        check(contained,"varied release directions stay on stair floors and cannot tunnel into shaft or through outer walls");
+        check(nextLap==5,"one unassisted moon roll can complete four circuits");
+        check(boost[1]>.06f && boost[2]>boost[1]+.025f && boost[3]>boost[2]+.025f,
+              "each completed lunar circuit raises the stair light");
+        check(std::abs(boost[3]-.18f)<.002f && std::abs(boost[4]-boost[3])<.002f,
+              "the fourth circuit cannot brighten the staircase past the cap");
+        check(sight[1]>sight[0]+.05f && sight[2]>sight[1]+.05f && sight[3]>sight[2]+.05f &&
+              std::abs(sight[4]-sight[3])<.002f,"sight widens by the same small steps and stops at the third lap");
+        laps.enter();
+        check(laps.stairAmbientBoost()==0.f && laps.stairSightScale()==1.f,
+              "restarting the stage resets ambient brightness and sight range");
     }
-    {
-        for(int flight=0;flight<3;++flight) for(float lateral:{-.6f,0.f,.6f}) {
-            auto c=heldMoon;
-            const float start=126.f+flight*OfficeCorridor::edgeLength;
-            const auto launch=OfficeCorridor::point(start,lateral);
-            c.interact(launch,glm::normalize(OfficeCorridor::forward(flight)+glm::vec3(0,-.3f,0)));
-            bool reached=false,safe=true;
-            for(int tick=0;tick<120*12;++tick) {
-                const auto previousPosition=c.moonPosition();c.update(1.f/120,eye);
-                const auto delta=c.moonPosition()-previousPosition,v=c.moonVelocity();
-                safe=safe && glm::length(glm::vec2(delta.x,delta.z))<.12f &&
-                    glm::length(glm::vec2(v.x,v.z))<=6.001f;
-                if(flight==0 && lateral==0.f && (tick==360 || tick==420 || tick==480)) {
-                    const auto activeCorridor=corridor;corridor=c;
-                    const auto watch=OfficeCorridor::point(139.5f,-1.2f);
-                    shot(tick==360?"65-corner-entry.ppm":tick==420?"66-corner-round.ppm":"67-corner-exit.ppm",
-                         watch,face(watch,OfficeCorridor::point(144)-glm::vec3(0,1,0)),false);
-                    corridor=activeCorridor;
-                }
-                const float progress=c.moonRoute()+c.moonReturns()*OfficeCorridor::routeLength-start;
-                if(progress>29.f) {reached=true;break;}
-            }
-            std::cout<<"corner "<<flight<<" lateral "<<lateral<<" reached "<<reached<<"\n";
-            check(reached,"a downhill release clears the corner and reaches the next stair flight without another push");
-            check(safe,"corner assistance preserves the speed cap and never snaps the moon position");
+    const auto unlit=shot("36-stairs-moon-ahead.ppm",eye,downhill,false);
+    OfficeCorridor empty;
+    std::swap(corridor,empty);
+    const auto darkness=shot("36b-stairs-dark.ppm",eye,downhill,false);
+    std::swap(corridor,empty);
+    auto brightness=[](const auto& pixels) {
+        double total=0;
+        for(auto channel:pixels) total+=channel;
+        return total/pixels.size();
+    };
+    check(brightness(darkness)<19 && brightness(unlit)>brightness(darkness)+8,
+          "the stairs are nearly dark and the rolling moon reveals nearby surfaces");
+    auto distantMoon=corridor;
+    for(int frame=0;frame<240 && glm::distance(eye,distantMoon.moonPosition())<9.f;++frame)
+        distantMoon.update(1.f/60,eye);
+    check(glm::distance(eye,distantMoon.moonPosition())>7.4f,
+          "the test moon rolls past the normal stair sight limit");
+    std::swap(corridor,distantMoon);
+    const auto distantAim=face(eye,corridor.moonPosition());
+    const auto distantFrame=shot("36c-stairs-distant-moon.ppm",eye,distantAim,false);
+    unsigned char moonPixel[3]{};
+    glReadPixels(640,400,1,1,GL_RGB,GL_UNSIGNED_BYTE,moonPixel);
+    check(moonPixel[0]>110 && moonPixel[1]>100,"rolling moon remains recognizable beyond the dark stair visibility limit");
+    const auto facingAway=glm::normalize(glm::vec3(0,-.18f,1));
+    const auto slightlyBrighter=shot("36d-stairs-ambient-while-rolling.ppm",eye,facingAway,false);
+    std::swap(corridor,distantMoon);
+    std::swap(corridor,empty);
+    const auto ambientBaseline=shot("36e-stairs-ambient-at-rest.ppm",eye,facingAway,false);
+    const auto darkAtSameAim=shot("36f-stairs-distant-before-moon.ppm",eye,distantAim,false);
+    std::swap(corridor,empty);
+    auto patchBrightness=[](const auto& frame,int left,int bottom,int width,int height) {
+        double total=0;
+        for(int y=bottom;y<bottom+height;++y) for(int x=left;x<left+width;++x) {
+            const auto pixel=(y*1280+x)*3;
+            total+=frame[pixel]+frame[pixel+1]+frame[pixel+2];
         }
-    }
-    {
-        auto c=heldMoon;const auto launch=OfficeCorridor::point(126);
-        c.interact(launch,down);c.update(35,eye);
-        check(c.moonRoute()+c.moonReturns()*OfficeCorridor::routeLength>234.f && c.moonReturns()>0,
-              "one downhill release continues around all three corners and returns without being pushed again");
-    }
-    float routes[3];glm::vec3 positions[3];int n=0;
-    for(int fps:{30,60,144}) {
-        auto c=rolling;
-        for(int frame=0;frame<25*fps;++frame) c.update(1.f/fps,eye);
-        check(c.moonReturns()>0,"rolling moon returns from above at every frame rate");
-        positions[n]=c.moonPosition();routes[n++]=c.moonRoute();
-    }
-    check(std::abs(routes[0]-routes[1])<.002f && std::abs(routes[1]-routes[2])<.002f,"fixed-step moon matches at 30/60/144 fps");
-    check(glm::distance(positions[0],positions[1])<.002f && glm::distance(positions[1],positions[2])<.002f,"free sphere position matches across frame rates");
-    for(int frame=0;frame<5000;++frame) {
-        corridor.update(.01f,eye);
-        if(corridor.moonReturns()>0 && OfficeCorridor::localStation(corridor.moonRoute())>10.5f && OfficeCorridor::localStation(corridor.moonRoute())<13.f) break;
-    }
-    check(corridor.moonReturns()>0,"moon emerges from upper landing after descending a full loop");
-    shot("38-moon-returned.ppm",eye,face(eye,corridor.moonPosition()));
-    corridor.interact(eye,face(eye,corridor.moonPosition()));
-    check(corridor.moonState()==OfficeCorridor::MoonState::Held,"returning moon can be caught again");
-    corridor.interact(eye,down);
-    check(corridor.moonState()==OfficeCorridor::MoonState::Rolling && !corridor.finished(),"caught moon can be rolled again without ending room");
+        return total/(width*height*3);
+    };
+    check(patchBrightness(distantFrame,580,348,120,17)>patchBrightness(darkAtSameAim,580,348,120,17)+12,
+          "moonlight reaches the tread below the distant orb, outside its bright silhouette");
+    check(patchBrightness(distantFrame,605,510,65,30)<patchBrightness(darkAtSameAim,605,510,65,30)+3,
+          "surfaces beyond the light pool remain dark");
+    check(brightness(slightlyBrighter)>brightness(ambientBaseline)+.8,
+          "the stair ambience lifts slightly even while looking away from the rolling moon");
+    const auto catchEye=corridor.moonPosition()+glm::vec3(0,1,.9f);
+    corridor.interact(catchEye,face(catchEye,corridor.moonPosition()));
+    check(corridor.holdingMoon(),"the rolled moon can still be picked up");
+    const auto mountStation=OfficeCorridor::routeLength+OfficeCorridor::lampStation;
+    eye=drive(corridor,eye,OfficeCorridor::point(mountStation-.9f,-.45f),60);
+    const auto lampAim=face(eye,OfficeCorridor::ceilingLamp(eye));
+    corridor.interact(eye,lampAim);
+    check(corridor.holdingMoon() && !corridor.holdingLamp(),"the mid-flight lamp requires free hands");
+    corridor.interact(launchEye,downhill);
+    corridor.update(.8f,eye);
+    shot("37-mid-flight-work-lamp.ppm",eye,lampAim);
+    check(std::wstring(corridor.label(eye,lampAim)).find(L"천장 스탠드 떼기")!=std::wstring::npos,
+          "the work lamp is available midway down the flight");
+    corridor.interact(eye,lampAim);
+    check(corridor.holdingLamp() && corridor.moonState()==OfficeCorridor::MoonState::Rolling,
+          "the lamp can be taken while the moon rolls");
+    corridor.interact(eye,lampAim);
+    check(!corridor.holdingLamp(),"E returns the lamp to its middle-flight mounting plate");
+    corridor.interact(eye,lampAim);
+    check(corridor.holdingLamp(),"the player can collect the remounted work lamp");
+    corridor.interact(eye,downhill);
+    check(corridor.holdingLamp(),"E on the stair floor keeps the lamp in hand");
+    const auto heldLamp=corridor;
+
     {
         const auto saved=corridor;
-        bool planeOnly=true;float realDepth=0;
-        for(const auto& part:officeCabinet::parts()) {
-            const auto h=part.size*.5f;
-            for(float z:{part.center.z-h.z,part.center.z+h.z})
-                planeOnly=planeOnly && std::abs((officeCabinet::centerZ-officeCabinet::plane+z)*officeCabinet::depth(1))<.001f;
-            planeOnly=planeOnly && part.center.y-h.y>=-.0001f && part.center.y+h.y<2.4f;
-            realDepth=std::max(realDepth,part.size.z);
-        }
-        check(planeOnly && realDepth>.6f,"solid cabinet has real depth and compresses into submillimeter upright paint without floor fragments");
-        const auto& wav=officePanelAudio::wave();
-        check(wav.size()==8864 && std::string(reinterpret_cast<const char*>(wav.data()),4)=="RIFF", "original plywood cue has a valid bounded PCM container");
-        corridor=heldMoon;
+        corridor=heldLamp;
         const float base=-OfficeCorridor::loopDrop-OfficeCorridor::flightDrop;
-        const auto launch=OfficeCorridor::point(142);
-        const auto side=glm::vec3(-2,base+1.65f,-36.9f);
-        const auto front=glm::vec3(0,base+1.65f,-35.8f);
-        OfficeCorridor latched;
-        const auto solidStop=latched.resolve({0,base+1.65f,-35.5f},{0,base+1.65f,-36.8f},&grounded);
-        check(solidStop.z> -36.2f && latched.cabinetFlatness()==0,"intact cabinet blocks walking at its visible front without flattening");
-        latched.interact(side,face(side,latched.panelGrip(side)));
-        check(!latched.panelUnlatched() && latched.panelAngle()==0,"empty-hand E cannot open latched panel");
-        auto closedSide=latched.resolve(side,{-2,side.y,-38},&grounded);
-        check(closedSide.z> -37 && !latched.panelGripAimed(side,face(side,latched.panelGrip(side))),
-              "closed side wall hides the exit and does not expose an active grip");
-        const auto cupboard=latched.resolve({1.9f,base+1.65f,-31.8f},{1.9f,base+1.65f,-34.3f},&grounded);
-        check(glm::distance(cupboard,glm::vec3(1.9f,base+1.65f,-34.3f))<.01f,"removed archive cupboard leaves its entire former footprint walkable");
-        auto propMoon=heldMoon;
-        const auto propLaunch=glm::vec3(2.1f,base+1.65f,-35.1f);
-        propMoon.interact(propLaunch,glm::normalize(glm::vec3(0,-.3f,1)));
-        bool cupboardPassed=false;
-        for(int i=0;i<120;++i) {
-            propMoon.update(1.f/120,propLaunch);
-            if(propMoon.moonVelocity().z>.1f && propMoon.moonPosition().z> -32.5f) {cupboardPassed=true;break;}
-        }
-        check(cupboardPassed && !propMoon.panelUnlatched(),
-              "rolling moon crosses the removed cupboard footprint without an invisible collision");
-        // Release a held moon through the real E interaction for the aimed experiment.
-        corridor=heldMoon;corridor.interact(launch,down);
-        for(int i=0;i<360 && !corridor.panelUnlatched();++i) {
-            corridor.update(1.f/120,launch);
-        }
-        check(corridor.panelUnlatched() && corridor.moonPosition().z> -36.2f,"moon hits the solid cabinet front and starts the reveal");
-        check(corridor.moonVelocity().z>0 && corridor.cabinetFlatness()==0 && corridor.panelAngle()==0,
-              "first impact reflects the moon without instantly replacing or opening the cabinet");
-        const auto revealEye=glm::vec3(-1.65f,base+1.65f,-34.5f);
-        shot("46-cabinet-solid.ppm",revealEye,face(revealEye,{0,base+1.2f,-36.8f}),false);
-        corridor.update(officeCabinet::collapseSeconds*.5f,launch);
-        check(std::abs(corridor.cabinetFlatness()-.5f)<.001f && corridor.panelAngle()==0,"depth folds halfway before the panel hinge moves");
-        corridor.interact(side,face(side,corridor.panelGrip(side)));
-        check(!corridor.panelGripAimed(side,face(side,corridor.panelGrip(side))),"E cannot pull the panel while the cabinet is still folding");
-        const auto halfway=corridor.cabinetFlatness();corridor.update(0,launch);
-        check(corridor.cabinetFlatness()==halfway,"pause also freezes the depth reveal");
-        shot("47-cabinet-folding.ppm",revealEye,face(revealEye,{0,base+1.2f,-36.8f}),false);
-        for(int i=0;i<60;++i) corridor.update(1.f/60,launch);
-        check(corridor.cabinetFlatness()==1 && std::abs(corridor.panelAngle()-2.5f)<.01f && !corridor.finished(),"flattening completes before leaving a persistent gap without finishing");
-        shot("48-cabinet-painted.ppm",revealEye,face(revealEye,{0,base+1.2f,-36.8f}),false);
-        auto closeRelease=heldMoon;
-        closeRelease.interact({0,base+1.65f,-35.9f},down);
-        check(closeRelease.panelUnlatched(),"releasing close to the visible cabinet registers the swept launch collision");
-        auto grazing=heldMoon;
-        const auto grazeAt=glm::vec3(-1.2f,base+1.65f,-36.08f);
-        grazing.interact(grazeAt,glm::normalize(glm::vec3(1,-.3f,-.2f)));
-        bool lightContact=false;
-        for(int i=0;i<120;++i) {
-            grazing.update(1.f/120,grazeAt);
-            if(grazing.moonVelocity().z>0 && grazing.moonPosition().z< -36.f && std::abs(grazing.moonPosition().x)<1.1f) { lightContact=true;break; }
-        }
-        check(lightContact && !grazing.panelUnlatched(),"weak glancing contact reflects physically without releasing the latch");
-        const auto angle=corridor.panelAngle();corridor.update(0,launch);
-        check(corridor.panelAngle()==angle,"pause freezes panel motion");
-        check(!corridor.panelGripAimed(front,face(front,corridor.panelGrip(front))),"painted front cannot activate the occluded rear grip");
-        check(corridor.panelGripAimed(side,face(side,corridor.panelGrip(side))),"side approach sees and reaches the actual grip");
-        auto at=drive(corridor,launch,OfficeCorridor::point(142,-1.8f),60);
-        at=drive(corridor,at,side,60);
-        shot("42-panel-ajar-side.ppm",side,face(side,{0,base+1.25f,-37.2f}),false);
-        const auto back=glm::vec3(-2.05f,base+1.65f,-36.9f);
-        shot("44-panel-plywood-back.ppm",back,face(back,{-1.2f,base+1.25f,-36.95f}),false);
-        auto sideways=corridor.resolve(side,{-2,side.y,-37.55f},&grounded);
-        check(sideways.z> -37.f,"solid wall closes the former side gap even beside the unlatched panel");
-        sideways=corridor.resolve(sideways,{0,side.y,-38.3f},&grounded);
-        check(sideways.z> -37.2f && !corridor.finished(),"inset painting cannot be bypassed around its left edge");
-        const auto hidden=glm::vec3(-2,base+1.65f,-38.4f);
-        check(!corridor.panelGripAimed(hidden,face(hidden,corridor.panelGrip(hidden))),"alcove side wall occludes rear grip interaction");
-        const auto obstacle=corridor.resolve(front,{0,front.y,-40.3f},&grounded);
-        check(obstacle.z> -37.2f && !corridor.finished(),"ajar panel still blocks the player and exit");
-        corridor.interact(side,face(side,corridor.panelGrip(side)));
+        const float exitX=officeStairSpace::exitX;
+        const glm::vec3 front{exitX,base+1.65f,-35.5f};
+        const auto aim=face(front,OfficeCorridor::exitTarget(front));
+        const glm::vec3 beyond{exitX,front.y,-38.1f};
+        OfficeCorridor dark;
+        dark.update(2,front,aim);
+        dark.interact(front,aim);
+        check(dark.exitReveal()==0 && dark.exitAngle()==0,"an empty hand cannot reveal or open the exit");
+        const auto closedPosition=dark.resolve(front,beyond,&grounded);
+        check(closedPosition.z>officeStairSpace::exitZ,"hidden exit physically blocks crossing");
+        const glm::vec3 distantEye{exitX,front.y,-33};
+        corridor.update(2,distantEye,face(distantEye,OfficeCorridor::exitTarget(distantEye)));
+        corridor.update(2,front,{1,0,0});
+        check(corridor.exitReveal()==0,"distant or off-target lamp light cannot reveal the exit");
+        corridor.update(.75f,front,aim);
+        check(std::abs(corridor.exitReveal()-.5f)<.01f,"aligned lamp light progressively reveals the exit");
+        shot("47-lamp-lit-exit-revealing.ppm",front,aim,false);
+        corridor.interact(front,aim);
+        corridor.update(0,front,aim);
+        check(corridor.exitAngle()==0 && std::abs(corridor.exitReveal()-.5f)<.01f,
+              "early E and paused time do not finish the reveal");
+        corridor.update(.5f,front,{1,0,0});
+        check(corridor.exitReveal()<.1f,"partial reveal fades when looking away");
+        corridor.update(1.51f,front,aim);
+        corridor.update(3,front,{1,0,0});
+        check(corridor.exitReveal()==1 && corridor.exitAngle()==0,"full reveal persists and still requires E");
+        check(corridor.resolve(front,beyond,&grounded).z>officeStairSpace::exitZ,
+              "revealed door blocks crossing until opened");
+        shot("48-lamp-lit-exit-ready.ppm",front,aim,false);
+        corridor.interact(front,aim);
         const auto opening=corridor;
-        const auto blocker=glm::vec3(0,base+1.65f,-36.25f);
-        corridor.update(2,blocker);
-        check(corridor.panelAngle()<80,"opening panel stops before sweeping into the player");
-        corridor.update(2,side);
-        check(corridor.panelAngle()>85 && !corridor.finished(),"moving clear resumes opening without automatic exit");
-        shot("43-panel-open.ppm",{-.55f,base+1.65f,-35.f},face({-.55f,base+1.65f,-35.f},{0,base+1.3f,-39.5f}),false);
-        at=drive(corridor,at,{- .5f,base+1.65f,-36.f},60);
-        at=drive(corridor,at,{- .5f,base+1.65f,-38.1f},60);
-        check(!corridor.finished(),"walking behind the cupboard reaches the service passage without ending the office");
+        corridor.update(1,front,aim);
+        check(corridor.exitAngle()>85 && !corridor.finished(),"E opens the revealed door");
+        shot("43-lamp-lit-exit-open.ppm",front,aim,false);
+        const auto oldRoute=corridor.resolve({.72f,front.y,-35.6f},{.72f,front.y,-38.1f},&grounded);
+        check(oldRoute.z>officeStairSpace::exitZ,"wall seals the former straight-ahead entrance");
+        auto at=drive(corridor,front,beyond,60);
+        check(glm::distance(at,beyond)<.1f && grounded && !corridor.finished(),
+              "walking crosses the relocated threshold onto the supported floor");
         shot("62-compact-passage.ppm",at,glm::normalize(glm::vec3(-.5f,-.25f,-1)),false);
-        at=drive(corridor,at,{-.5f,base+1.65f,-39.7f},60);
-        shot("64-compact-doorway.ppm",at,glm::normalize(glm::vec3(-1,-.15f,0)),false);
-        const auto firstView=glm::vec3(-3.5f,base+1.65f,-39.7f);
-        at=drive(corridor,at,{-1.9f,base+1.65f,-39.7f},60);
+        const auto viewDistance=[] {
+            float depth=1.f;
+            glReadPixels(640,400,1,1,GL_DEPTH_COMPONENT,GL_FLOAT,&depth);
+            return .05f*600.f/(600.f-depth*(600.f-.05f));
+        };
+        shot(nullptr,beyond,{-1,0,0},false);
+        check(std::abs(viewDistance()-1.3f)<.12f,"the left wall renders at its collision plane");
+        auto pastDoorLeaf=beyond;
+        pastDoorLeaf.z=-39.f;
+        shot(nullptr,pastDoorLeaf,{1,0,0},false);
+        check(std::abs(viewDistance()-(officeStairSpace::passageRight-exitX))<.12f,"the right wall renders consistently beyond the door leaf");
+        check(!corridor.carAimed(beyond,face(beyond,corridor.carHandle(beyond))),
+              "the car cannot be boarded through the closed side of the vestibule");
+        const auto pressedAgainstWall=corridor.resolve(beyond,{-2.8f,beyond.y,beyond.z},&grounded);
+        check(pressedAgainstWall.x>officeStairSpace::passageLeft,
+              "the walkway partition blocks a premature turn through the wall");
+        const auto overlook=officeOverlook::observation(base);
+        const auto showcase=officeOverlook::showcaseModel(base);
+        const auto inGallery=[&](glm::vec3 p){return glm::vec3(showcase*glm::vec4(p,1));};
+        const auto focus=inGallery(officeShowcase::focus);
+        at=drive(corridor,at,overlook,60);
+        at=corridor.resolve(at,overlook,&grounded);
+        check(glm::distance(at,overlook)<.06f && grounded && !corridor.busy(),
+              "the marked Penrose observation point is reachable on foot through the exit");
+        shot("76-penrose-walk-aligned.ppm",at,face(at,focus),false);
+        check(viewDistance()>10,"the opened facade leaves the steps visible beyond the balcony rail");
+        const auto overlookView=[&](glm::vec3 eye) {
+            return glm::perspective(glm::radians(68.f),1.6f,.05f,600.f)*glm::lookAt(eye,focus,glm::vec3(0,1,0));
+        };
+        const auto alignment=[&](glm::vec3 eye,int vertex) {
+            const auto vp=overlookView(eye);
+            const auto a=vp*glm::vec4(inGallery(officeShowcase::corner(vertex,vertex)),1);
+            const auto b=vp*glm::vec4(inGallery(officeShowcase::corner((vertex+2)%3,vertex)),1);
+            return glm::length((glm::vec2(a)/a.w-glm::vec2(b)/b.w)*glm::vec2(640,400));
+        };
+        for(int vertex=0;vertex<3;++vertex)
+            check(alignment(at,vertex)<.03f,"all three stairs align at the painted floor mark");
+        const auto railStop=corridor.resolve(at,{at.x,at.y,officeStairSpace::balconyEdgeZ-2},&grounded);
+        check(std::abs(railStop.z-(officeStairSpace::balconyEdgeZ+.25f))<.09f && grounded,
+              "the front rail stops walking at the visible balcony edge");
+        const float boardingX=corridor.carHandle(at).x+1.35f;
+        const auto side=glm::vec3(boardingX,at.y,at.z);
+        at=drive(corridor,at,side,60);
+        at=corridor.resolve(at,side,&grounded);
+        check(glm::distance(at,side)<.06f && grounded && !corridor.busy(),
+              "the open deck supports a continuous sideways walk toward parking");
+        for(int vertex=0;vertex<3;++vertex)
+            check(alignment(at,vertex)>8.f,"sideways walking exposes depth behind each stair junction");
+        shot("77-penrose-walk-separated.ppm",at,face(at,focus),false);
+        check(viewDistance()>10,"the viewing opening stays clear along the sideways route");
+        check(!corridor.carAimed(at,face(at,corridor.carHandle(at))),"car can be reached after the foot reveal");
+        const auto firstView=glm::vec3(corridor.carHandle(at).x-.7f,base+1.65f,-39.7f);
+        at=drive(corridor,at,{boardingX,base+1.65f,-39.7f},60);
         const auto walkingCorridor=corridor;
         shot("68-car-parked.ppm",at,face(at,corridor.carHandle(at)),false);
+        check(std::abs(viewDistance()-glm::distance(at,corridor.carHandle(at)))<.22f,
+              "the visible car handle aligns with its interaction target after the turn");
+        shot("68b-car-park-return-view.ppm",at,glm::normalize(glm::vec3(.8f,.05f,.65f)),false);
         const auto blockedCar=corridor.resolve(at,firstView,&grounded);
         check(glm::distance(blockedCar,firstView)>.6f,"parked car blocks walking through its body");
         check(!corridor.carAimed(at,{0,0,1}),"boarding requires aiming at the car handle");
@@ -726,7 +773,7 @@ void corridorChecks() {
               "boarding seats the player at the independent exterior alignment point");
         const auto view=glm::normalize(officeShowcase::focus-officeShowcase::observation);
         auto pixel=[&](glm::vec3 target,glm::vec2 size) {
-            const auto vp=glm::perspective(glm::radians(68.f),size.x/size.y,.05f,600.f)*
+            const auto vp=officeCar::driverProjection(glm::perspective(glm::radians(68.f),size.x/size.y,.05f,600.f))*
                 glm::lookAt(corridor.carEye(),corridor.carEye()+corridor.carDirection(),glm::vec3(0,1,0));
             const auto clip=vp*glm::vec4(target,1);
             return (glm::vec2(clip)/clip.w*.5f+.5f)*size;
@@ -754,21 +801,21 @@ void corridorChecks() {
             const auto q=pixel(sample,{1280,800});
             const int x=int(q.x),y=int(q.y);
             if(x<0 || x>=1280 || y<0 || y>=800) return false;
-            const auto vp=glm::perspective(glm::radians(68.f),1.6f,.05f,600.f)*
+            const auto vp=officeCar::driverProjection(glm::perspective(glm::radians(68.f),1.6f,.05f,600.f))*
                 glm::lookAt(corridor.carEye(),corridor.carEye()+corridor.carDirection(),glm::vec3(0,1,0));
-            auto ray=glm::inverse(vp)*glm::vec4((x+.5f)/640.f-1,(y+.5f)/400.f-1,1,1);
-            const auto direction=glm::vec3(ray)/ray.w-corridor.carEye();
-            const auto surface=corridor.carEye()+direction*((sample.y-corridor.carEye().y)/direction.y);
-            const auto expected=vp*glm::vec4(surface,1);
-            float observed=1;glReadPixels(x,y,1,1,GL_DEPTH_COMPONENT,GL_FLOAT,&observed);
-            const bool matches=std::abs(observed-(expected.z/expected.w*.5f+.5f))<.000004f;
-            if(!matches) {
-                auto hit=glm::inverse(vp)*glm::vec4((x+.5f)/640.f-1,(y+.5f)/400.f-1,observed*2-1,1);
-                hit/=hit.w;
-                std::cout<<"solid depth mismatch arm "<<arm<<" vertex "<<vertex<<" at "<<x<<","<<y<<" time "<<corridor.carTime()
-                         <<" hit "<<hit.x<<","<<hit.y<<","<<hit.z<<" expected "<<surface.x<<","<<surface.y<<","<<surface.z<<"\n";
+            const auto inverseVP=glm::inverse(vp);
+            const auto eye=corridor.carEye();
+            // A subpixel seam sample can round to the other side of the edge.
+            for(int py=std::max(0,y-1);py<=std::min(799,y+1);++py) for(int px=std::max(0,x-1);px<=std::min(1279,x+1);++px) {
+                const auto ray=inverseVP*glm::vec4((px+.5f)/640.f-1,(py+.5f)/400.f-1,1,1);
+                const auto direction=glm::vec3(ray)/ray.w-eye;
+                const auto surface=eye+direction*((sample.y-eye.y)/direction.y);
+                const auto expected=vp*glm::vec4(surface,1);
+                float observed=1;glReadPixels(px,py,1,1,GL_DEPTH_COMPONENT,GL_FLOAT,&observed);
+                if(std::abs(observed-(expected.z/expected.w*.5f+.5f))<.000004f) return true;
             }
-            return matches;
+            std::cout<<"solid depth mismatch arm "<<arm<<" vertex "<<vertex<<" at "<<x<<","<<y<<" time "<<corridor.carTime()<<"\n";
+            return false;
         };
         auto solidGap=[&](int vertex) {
             std::vector<glm::vec2> a,b;
@@ -826,13 +873,16 @@ void corridorChecks() {
         corridor.update(7,at);
         check(glm::distance(corridor.carEye(),holdEye)<.001f && glm::dot(corridor.carDirection(),holdLook)>.9999f,
               "the aligned Penrose view remains available for over eight seconds after the fade");
-        const auto lip=glm::vec3(0,base+1.65f,-37.2f);
-        check(glm::distance(officeStairSpace::point(lip+glm::vec3(0,0,.001f)),
-                            officeStairSpace::point(lip-glm::vec3(0,0,.001f)))<.02f,
-              "the playable cupboard passage remains continuous before boarding");
+        for(float z:{-38.1f,-39.f,-39.7f}) {
+            const glm::vec3 edge{officeStairSpace::passageLeft,base+1.65f,z};
+            const glm::vec3 step{.002f,0,0};
+            const float actual=glm::distance(officeStairSpace::galleryPoint(edge-step),
+                                            officeStairSpace::galleryPoint(edge+step));
+            check(std::abs(actual-.004f)<.0001f,"garage and boarding coordinates preserve the passage scale");
+        }
 
         const auto stepsBefore=corridor.descendedSteps();
-        const auto sideView=glm::vec3(-7,base+1.65f,-39.7f);
+        const auto sideView=glm::vec3(-9.3f,base+1.65f,-39.7f);
         corridor.update(13.f,at);
         check(corridor.carEye().x<officeStairSpace::observation.x-3.f,
               "car follows the lateral curve before leaving the building");
@@ -857,19 +907,11 @@ void corridorChecks() {
         const auto lowerView=sideView-glm::vec3(0,OfficeCorridor::loopDrop,0);
         check(std::abs(OfficeCorridor::floorAt(lowerView)-(base-OfficeCorridor::loopDrop))<.001f,
               "each repeated balcony retains its own landing height");
-        auto balconyMoon=heldMoon;
-        balconyMoon.interact(sideView,{0,-.3f,.953939f});
-        bool railBounce=false;
-        for(int i=0;i<240;++i) {
-            balconyMoon.update(1.f/120,sideView);
-            if(balconyMoon.moonVelocity().z<-.1f) railBounce=true;
-        }
-        check(railBounce && balconyMoon.moonPosition().z< -37.21f && balconyMoon.moonPosition().y>base,
-              "rolling moon stays on the balcony and rebounds from its rail");
-        auto walkAt=drive(walkingBay,at,{-1.9f,base+1.65f,-42.8f},60);
+        auto walkAt=drive(walkingBay,at,{boardingX,base+1.65f,-42.8f},60);
         walkAt=drive(walkingBay,walkAt,{-9.3f,base+1.65f,-42.8f},60);
         walkAt=drive(walkingBay,walkAt,{-9.3f,base+1.65f,-39.3f},60);
-        check(!walkingBay.finished(),"the former walking exit no longer skips boarding and the reveal");
+        check(glm::distance(walkAt,glm::vec3(-9.3f,base+1.65f,-39.3f))<.1f && !walkingBay.finished(),
+              "foot traffic reaches the far end without skipping the car and city puzzles");
         corridor.update(officeCar::revealAt-corridor.carTime(),at);
         shot("69-car-separated.ppm",at,view,false);
         corridor.update(5,at);
@@ -903,15 +945,13 @@ void corridorChecks() {
             check(!ride.finished() && glm::distance(ride.carEye(),OfficeTrafficPuzzle::stopEye())<.002f,"same traffic stop at 30/60/144 fps");
         }
         for(int fps:{30,60,144}) {
-            auto c=heldMoon;c.interact(launch,down);
-            for(int i=0;i<fps*3;++i) c.update(1.f/fps,launch);
-            check(c.panelUnlatched() && c.cabinetFlatness()==1 && std::abs(c.panelAngle()-2.5f)<.01f,"moon flattening and resting angle agree across frame rates");
+            auto c=heldLamp;
+            for(int frame=0;frame<fps*2;++frame) c.update(1.f/fps,front,aim);
+            check(c.exitReveal()==1 && c.exitAngle()==0,"lamp light reveal completes across frame rates");
         }
-        const auto other=side+glm::vec3(0,OfficeCorridor::loopDrop,0);
         auto c=opening;
-        check(c.panelGripAimed(other,face(other,c.panelGrip(other))),"repeated floors share the unlatched panel state");
         c.enter();
-        check(!c.panelUnlatched() && c.cabinetFlatness()==0 && c.panelAngle()==0 && !c.finished(),"stair restart restores solid cabinet latch and completion");
+        check(c.exitReveal()==0 && c.exitAngle()==0 && !c.holdingLamp() && !c.finished(),"stair restart restores the mounted lamp and resets the exit");
         corridor=saved;
     }
     GLuint fbo,color,depth;glGenFramebuffers(1,&fbo);glGenTextures(1,&color);glGenRenderbuffers(1,&depth);
@@ -922,12 +962,12 @@ void corridorChecks() {
         glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,color,0);
         glBindRenderbuffer(GL_RENDERBUFFER,depth);glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT24,size.x,size.y);
         glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,depth);
-        check(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"stair moon size target ready");
+        check(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"stair lamp size target ready");
         glViewport(0,0,size.x,size.y);
         const auto vp=glm::perspective(glm::radians(68.f),float(size.x)/size.y,.05f,600.f)*glm::lookAt(eye,eye+glm::vec3(0,0,-1),glm::vec3(0,1,0));
         corridor.draw(vp,eye,{0,0,-1},renderer,hud,1,size.x,size.y);
-        check(hud.saveFrame((output/("stair-moon-"+std::to_string(size.x)+"x"+std::to_string(size.y)+".ppm")).string(),size.x,size.y),"stair moon size capture saved");
-        check(glGetError()==GL_NO_ERROR,"stair moon size has no GL errors");
+        check(hud.saveFrame((output/("stair-lamp-"+std::to_string(size.x)+"x"+std::to_string(size.y)+".ppm")).string(),size.x,size.y),"stair lamp size capture saved");
+        check(glGetError()==GL_NO_ERROR,"stair lamp size has no GL errors");
     }
     glBindFramebuffer(GL_FRAMEBUFFER,0);glDeleteFramebuffers(1,&fbo);glDeleteTextures(1,&color);glDeleteRenderbuffers(1,&depth);
     glViewport(0,0,1280,800);
@@ -960,12 +1000,13 @@ void officePoll() {
     if(!inOffice) return;
     auto& scene=sceneFor<OfficeRoom>(window);
     if(homeTransitionVerified) {
-        stairRestartVerified=scene.room.phase()==OfficeRoom::Phase::Corridor && !scene.room.corridor().panelUnlatched()
-            && scene.room.corridor().panelAngle()==0 && !scene.room.escaped()
+        stairRestartVerified=scene.room.phase()==OfficeRoom::Phase::Corridor && scene.room.corridor().exitReveal()==0
+            && scene.room.corridor().exitAngle()==0 && !scene.room.escaped()
+            && !scene.room.corridor().holdingLamp()
             && scene.room.corridor().moonState()==OfficeCorridor::MoonState::Sky
             && !scene.room.corridor().roadPuzzles().started && !scene.room.corridor().traffic().connected
             && glm::distance(scene.player.eyePosition(),OfficeCorridor::point(6))<.05f;
-        check(stairRestartVerified,"actual F9 after Home resets stair spawn moon latch and escape");
+        check(stairRestartVerified,"actual F9 after Home resets stair spawn, lamp, exit and escape");
         glfwSetWindowShouldClose(window,1);return;
     }
     if(frames==1) {
@@ -992,16 +1033,16 @@ void officePoll() {
     }
     if(frames==480) {
         press(GLFW_KEY_E);
-        check(scene.room.monitorOn() && scene.room.actionCount()==3,"real repeated action advances approach");
+        check(!scene.room.monitorOn() && scene.room.actionCount()==2,"real repeated E leaves the used monitor off");
     }
     if(frames==630) {
         scene.player=Player({0,1.65f,5.1f},0);
         press(GLFW_KEY_E);
     }
-    if(frames>=1020 && frames<=4140 && (frames-1020)%240==0) {
-        if(frames==1020) check(scene.room.nightAmount()==0 && scene.room.phase()==OfficeRoom::Phase::Day,
-                             "real repeat work cycles night to day");
-        const int prop=((frames-1020)/240)%8;
+    if(frames>=1020 && frames<=2700 && (frames-1020)%240==0) {
+        if(frames==1020) check(scene.room.nightAmount()==1 && scene.room.phase()==OfficeRoom::Phase::Night,
+                             "real repeated E leaves the used chair idle");
+        const int prop=(frames-1020)/240;
         const glm::vec3 eyes[]{{.95f,1.65f,.45f},{-3.5f,1.65f,1.6f},{-3.4f,1.65f,3.6f},{3.3f,1.65f,3.5f}};
         const float yaw[]{glm::pi<float>(),-glm::half_pi<float>(),-glm::half_pi<float>(),glm::half_pi<float>()};
         if(prop<4) scene.player=Player(eyes[prop],yaw[prop]);
@@ -1017,16 +1058,14 @@ void officePoll() {
         const int before=scene.room.actionCount();
         press(GLFW_KEY_E);
         check(prop==3?scene.room.phase()==OfficeRoom::Phase::Drinking:scene.room.actionCount()==before+1,
-              "real E operates new props in daylight");
+              "real E operates unused props at night");
     }
     if(frames==4380) {
         check(scene.room.roomArrived(),"real varied interactions complete gradual approach");
         check(scene.room.printCount()>0 && scene.room.coffeeCount()>0,"real callbacks operate printer and coffee");
-        scene.player=Player({0,1.65f,.5f},std::atan2(.8f,1.35f));
-        press(GLFW_KEY_E);
     }
     if(frames==4460) {
-        check(scene.room.phase()==OfficeRoom::Phase::Connected,"real E connects windows");
+        check(scene.room.phase()==OfficeRoom::Phase::Connected,"the main game loop connects rooms automatically");
         scene.player=Player({0,1.65f,.5f},0);
         walking=true;sprintKey=GLFW_KEY_LEFT_SHIFT;
     }
@@ -1064,15 +1103,21 @@ void officePoll() {
     if(reachedLanding && scene.room.phase()==OfficeRoom::Phase::Corridor) {
         static int index=0,doorWait=0;static bool aiming=false;
         const glm::vec3 targets[]{OfficeCorridor::point(36),OfficeCorridor::point(72),OfficeCorridor::point(108),
-            OfficeCorridor::point(114.2f),OfficeCorridor::point(114,-5.5f),OfficeCorridor::point(114),OfficeCorridor::point(132),
-            OfficeCorridor::point(142),{-2,-27.15f,-36.9f},{-.5f,-27.15f,-36.f},{-.5f,-27.15f,-38.1f},
-            {-.5f,-27.15f,-39.7f},{-1.9f,-27.15f,-39.7f}};
+            OfficeCorridor::point(114.2f),OfficeCorridor::point(114,-4.9f),OfficeCorridor::point(114),OfficeCorridor::point(118.5f),
+            OfficeCorridor::point(OfficeCorridor::routeLength+OfficeCorridor::lampStation-.9f,-.45f),
+            {officeStairSpace::exitX,-27.15f,-35.25f},
+            {officeStairSpace::exitX,-27.15f,-38.1f},
+            officeOverlook::observation(-28.8f),
+            {officeCar::handle(-28.8f).x+1.35f,-27.15f,officeStairSpace::observationZ},
+            {officeCar::handle(-28.8f).x+1.35f,-27.15f,-39.7f}};
         const auto worldEye=scene.player.eyePosition();
         const auto eye=worldEye-stairOrigin(scene.room);
-        if(index<13 && glm::distance(eye,targets[index])<.15f) {
-            // Reach the flat cabinet landing before throwing. The removed
-            // cupboard must not act as an accidental bank shot for this route.
-            if(index!=7 || scene.room.corridor().panelUnlatched()) { ++index;aiming=false; }
+        constexpr int targetCount=int(std::size(targets));
+        if(index<targetCount && glm::distance(eye,targets[index])<.15f &&
+           (index!=6 || scene.room.corridor().moonState()==OfficeCorridor::MoonState::Rolling) &&
+           (index!=7 || scene.room.corridor().holdingLamp()) &&
+           (index!=8 || scene.room.corridor().exitAngle()>85)) {
+            ++index;aiming=false;
         }
         if(index==4 && !corridorLoopVerified) {
             corridorLoopVerified=scene.room.corridor().loops()==1;
@@ -1087,32 +1132,43 @@ void officePoll() {
             }
             return;
         }
-        if(index==5 && scene.room.corridor().moonState()==OfficeCorridor::MoonState::Sky) {
+        if(index==5 && !scene.room.corridor().holdingMoon()) {
             const auto heading=glm::normalize(OfficeCorridor::skyMoon(eye)-eye);
             scene.player=Player(worldEye,std::atan2(heading.x,-heading.z));scene.player.look(0,0);
             scene.player.look(0,(-glm::radians(12.f)-std::asin(heading.y))/.0025f);press(GLFW_KEY_E);
-            check(scene.room.corridor().moonState()==OfficeCorridor::MoonState::Held,"real E grabs moon from facility window");aiming=false;
+            check(scene.room.corridor().holdingMoon(),"real E takes the moon from the facility");aiming=false;
         }
-        if(index==7 && !scene.room.corridor().panelUnlatched() && glm::distance(eye,targets[7])<.15f) {
-            static bool released=false;
+        if(index==6 && glm::distance(eye,targets[6])<.15f) {
             walking=false;
-            if(!released) {
-                scene.player=Player(worldEye,0);press(GLFW_KEY_E);released=true;
-                check(scene.room.corridor().moonState()==OfficeCorridor::MoonState::Rolling,"real E rolls moon toward landing cabinet");
-            }
+            scene.player=Player(worldEye,0);press(GLFW_KEY_E);
+            check(scene.room.corridor().moonState()==OfficeCorridor::MoonState::Rolling,"real E rolls the moon into the dark flight");
             return;
         }
-        if(index==9 && scene.room.corridor().panelAngle()<85) {
-            walking=false;aiming=false;
-            if(!scene.room.corridor().panelGripAimed(eye,officeStairSpace::direction(eye,scene.player.viewDirection()))) {
-                const auto heading=glm::normalize(scene.room.corridor().panelGrip(eye)-eye);
+        if(index==7 && glm::distance(eye,targets[7])<.15f) {
+            walking=false;
+            const auto heading=glm::normalize(OfficeCorridor::ceilingLamp(eye)-eye);
+            scene.player=Player(worldEye,std::atan2(heading.x,-heading.z));scene.player.look(0,0);
+            scene.player.look(0,(-glm::radians(12.f)-std::asin(heading.y))/.0025f);press(GLFW_KEY_E);
+            check(scene.room.corridor().holdingLamp(),"real E detaches the lamp midway down the first flight");
+            return;
+        }
+        if(index==8 && glm::distance(eye,targets[8])<.15f) {
+            static bool exitPressed=false;
+            walking=false;
+            const auto heading=glm::normalize(OfficeCorridor::exitTarget(eye)-eye);
+            if(!aiming) {
                 scene.player=Player(worldEye,std::atan2(heading.x,-heading.z));scene.player.look(0,0);
                 scene.player.look(0,(-glm::radians(12.f)-std::asin(heading.y))/.0025f);
+                aiming=true;
             }
-            if(scene.room.corridor().panelGripAimed(eye,officeStairSpace::direction(eye,scene.player.viewDirection()))) press(GLFW_KEY_E);
+            if(!exitPressed && scene.room.corridor().exitReveal()==1) {
+                check(scene.room.corridor().holdingLamp(),
+                      "real player reveals the exit while still holding the lamp");
+                press(GLFW_KEY_E);exitPressed=true;
+            }
             return;
         }
-        if(index>=13) {
+        if(index>=targetCount) {
             walking=false;
             if(!scene.room.corridor().busy()) {
                 const auto heading=glm::normalize(scene.room.corridor().carHandle(eye)-eye);
@@ -1211,7 +1267,7 @@ int main(int argc,char** argv) {
             props.update(1.6f,item.eye,aim);
             check(!props.inspectingWindow() && props.windowView(item.eye,aim).eye==item.eye,"gesture returns normal view and control");
             props.interact(item.eye,aim);
-            check(props.actionCount()==before+2,"new prop can be reused");
+            check(props.actionCount()==before+1 && !props.inspectingWindow(),"used hand prop cannot restart its gesture");
             props.update(2.3f,item.eye,aim);
         }
     }
@@ -1227,67 +1283,68 @@ int main(int argc,char** argv) {
             return pixels;
         };
         const auto empty=windowPixels(0);
-        for(int n=1;n<=18;++n) {
-            paced.interact(monitorEye,monitorAim);
+        for(int n=1;n<=OfficeRoom::approachSteps;++n) {
+            // Let each delayed action finish before measuring another step.
+            const int action=n%OfficeRoom::approachSteps;
+            paced.interact(actionEyes[action],glm::normalize(actionTargets[action]-actionEyes[action]));
+            if(action==0) paced.update(OfficeRoom::workDuration,eye,aim);
+            if(action==5) paced.update(OfficeRoom::coffeeDuration,eye,aim);
             paced.update(.86f,eye,aim);
             const float early= paced.twinDistance();
             paced.update(1.4f,eye,aim);
-            check(n<=6?early>paced.twinDistance():early==paced.twinDistance(),
-                  "distant motion is still moving at 0.86 seconds, visible motion has settled");
-            if(n==5) check(windowPixels(n)==empty,"opposite office is still outside the window view after five actions");
-            if(n==6) check(windowPixels(n)!=empty,"opposite office enters the rendered window after six actions");
-            if(n==12 || n==17 || n==18) windowPixels(n);
+            if(action!=0 && action!=5)
+                check(n<=4?early>paced.twinDistance():early==paced.twinDistance(),
+                      "distant motion is still moving at 0.86 seconds, visible motion has settled");
+            if(n==3) check(paced.twinDistance()>600 && windowPixels(n)==empty,
+                           "opposite office is outside the window view after three actions");
+            if(n==4) check(paced.twinDistance()<600 && windowPixels(n)!=empty,
+                           "opposite office enters the rendered window after four actions");
+            if(n==7 || n==9 || n==10) windowPixels(n);
         }
         check(paced.roomArrived() && std::abs(paced.twinDistance()-1.8f)<.001f,"accelerated approach stops at the walkable window");
-    }
-    {
-        OfficeRoom board;
-        const auto& item=workProps[3];
-        const auto aim=glm::normalize(item.target-item.eye);
-        for(int i=0;i<3;++i) {
-            board.interact(item.eye,aim);
-            board.update(2.1f,item.eye,aim);
-        }
-        check(std::wstring(board.interactionLabel(item.eye,aim)).find(L"새 업무")!=std::wstring::npos,"three completed cards offer a new batch");
-        board.interact(item.eye,aim);
-        board.update(2.1f,item.eye,aim);
-        board.interact(item.eye,aim);
-        check(board.inspectingWindow() && board.actionCount()==4,"three-card hand return is one uninterrupted action");
-        board.update(1.2f,item.eye,aim);
-        check(!board.inspectingWindow() && std::wstring(board.interactionLabel(item.eye,aim)).find(L"완료 칸")!=std::wstring::npos,"control returns after replacing the three cards");
-    }
-    {
-        OfficeRoom alternate;
-        for(int i=0;i<OfficeRoom::approachSteps;++i) {
-            alternate.interact({0,1.65f,5.1f},glm::normalize(glm::vec3(0,-.95f,-1.7f)));
-            tick(alternate,6.6f);
-            check(alternate.nightAmount()==(i%2?0.f:1.f),"work repeatedly alternates day and night");
-        }
-        check(alternate.roomArrived() && alternate.actionCount()==OfficeRoom::approachSteps,"work alone can bring twin closer each time");
-    }
-    {
-        const glm::vec3 eyes[]{{0,1.65f,5.1f},{1.8f,1.65f,3.3f},{.95f,1.65f,.45f},
-                               {-3.5f,1.65f,1.6f},{-3.4f,1.65f,3.6f},{3.3f,1.65f,3.5f}};
-        const glm::vec3 targets[]{{0,.7f,3.4f},{0,1.15f,2.09f},{.95f,1.2f,1.9f},
-                                  {-5.05f,1.4f,1.6f},{-4.8f,1.3f,3.6f},{4.8f,1.1f,3.5f}};
-        for(int first=0;first<6;++first) {
-            OfficeRoom unordered;
-            for(int n=0;n<6;++n) {
-                const int action=(first+6-n)%6;
-                unordered.interact(eyes[action],glm::normalize(targets[action]-eyes[action]));
-                tick(unordered,6.6f);
-                check(unordered.actionCount()==n+1,"every action can start a fresh room and follow any other action");
+        for(int fps:{30,60,144}) {
+            OfficeRoom motion;motion.interact(monitorEye,monitorAim);
+            float previous=motion.twinDistance(),first=0,last=0,peak=0;
+            for(int i=0;i<int(std::ceil(2.2f*fps));++i) {
+                motion.update(1.f/fps,eye,aim);
+                const float speed=(previous-motion.twinDistance())*fps;
+                if(i==0)first=speed;last=speed;peak=std::max(peak,speed);
+                check(speed>=-.001f,"eased room approach never moves away");previous=motion.twinDistance();
             }
+            check(first<peak*.02f && last<peak*.02f,"opposite room starts and settles without full-speed snapping");
+            const float resting=motion.twinDistance();motion.update(0,eye,aim);
+            check(motion.twinDistance()==resting,"paused approach does not drift");
         }
-        OfficeRoom noWork;
-        for(int i=0;i<OfficeRoom::approachSteps;++i) {
-            const int action=1+i%5;
-            noWork.interact(eyes[action],glm::normalize(targets[action]-eyes[action]));
-            tick(noWork,6.6f);
+
+    }
+    {
+        const auto& eyes=actionEyes;
+        const auto& targets=actionTargets;
+        const int total=OfficeRoom::approachSteps;
+        const glm::vec3 windowEye{0,1.65f,.5f};
+        const auto windowAim=glm::normalize(glm::vec3(.8f,-.55f,-1.35f));
+        for(int first=0;first<total;++first) {
+            OfficeRoom unordered;
+            for(int n=0;n<total;++n) {
+                const int action=(first+n)%total;
+                const auto aim=glm::normalize(targets[action]-eyes[action]);
+                if(n==total-1) {
+                    unordered.interact(windowEye,windowAim);
+                    check(unordered.phase()!=OfficeRoom::Phase::Opening,"nine distinct actions cannot unlock the window");
+                }
+                unordered.interact(eyes[action],aim);
+                tick(unordered,6.6f);
+                check(unordered.actionCount()==n+1 && unordered.roomArrived()==(n==total-1),
+                      "any prop can start or finish the ten-action approach");
+                const float distance=unordered.twinDistance();
+                unordered.interact(eyes[action],aim);
+                check(!unordered.inspectingWindow(),"used prop cannot restart an animation");
+                tick(unordered,6.6f);
+                check(unordered.actionCount()==n+1 && unordered.twinDistance()==distance,
+                      "used prop cannot change action count or distance");
+            }
+            check(unordered.phase()==OfficeRoom::Phase::Connected,"every action order connects the rooms automatically");
         }
-        check(noWork.roomArrived() && noWork.nightAmount()==0,"all progress can be made without working first or at all");
-        noWork.interact({0,1.65f,.5f},glm::normalize(glm::vec3(.8f,-.55f,-1.35f)));
-        check(noWork.phase()==OfficeRoom::Phase::Opening,"free action order still unlocks the crossing");
         OfficeRoom motion;
         check(motion.initialize(),"motion capture room initializes");
         const auto aim=glm::normalize(targets[0]-eyes[0]);

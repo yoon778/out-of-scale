@@ -4,19 +4,30 @@
 #include <GL/glm/gtc/type_ptr.hpp>
 #include <iostream>
 
-// Office-only additive light pass. Reconstruct visible surfaces from scene depth;
-// leave shared military/school materials and their public interfaces untouched.
-class OfficeMoonLight {
+// Office light and visibility passes reconstruct visible positions from the scene depth.
+class OfficePortableLight {
 public:
-    OfficeMoonLight()=default;
-    OfficeMoonLight(const OfficeMoonLight&)=delete;
-    OfficeMoonLight& operator=(const OfficeMoonLight&)=delete;
-    ~OfficeMoonLight() {
+    static constexpr float roomStrength=.45f;
+    OfficePortableLight()=default;
+    OfficePortableLight(const OfficePortableLight&)=delete;
+    OfficePortableLight& operator=(const OfficePortableLight&)=delete;
+    ~OfficePortableLight() {
         if(program_) glDeleteProgram(program_);
         if(depth_) glDeleteTextures(1,&depth_);
         if(vao_) glDeleteVertexArrays(1,&vao_);
     }
-    bool draw(const glm::mat4& vp,glm::vec3 eye,glm::vec3 moon,float radius,float strength) {
+    bool draw(const glm::mat4& vp,glm::vec3 eye,glm::vec3 emitter,float radius,float strength,
+              glm::vec3 tint={.62f,.48f,.25f},float reach=6.5f,glm::vec3 beamDirection={},
+              bool hideOccludedEmitter=false) {
+        return render(vp,eye,emitter,radius,strength,tint,reach,beamDirection,0.f,1.f,hideOccludedEmitter);
+    }
+    bool limitVisibility(const glm::mat4& vp,glm::vec3 eye,float amount,float sightScale=1.f) {
+        return render(vp,eye,{},0.f,0.f,{},0.f,{},amount,sightScale,false);
+    }
+
+private:
+    bool render(const glm::mat4& vp,glm::vec3 eye,glm::vec3 emitter,float radius,float strength,
+                glm::vec3 tint,float reach,glm::vec3 beamDirection,float visibility,float sightScale,bool hideOccludedEmitter) {
         if(!program_ && !initialize()) return false;
         GLint viewport[4];glGetIntegerv(GL_VIEWPORT,viewport);
         if(viewport[2]<=0 || viewport[3]<=0) return true;
@@ -41,12 +52,20 @@ public:
         glUniformMatrix4fv(glGetUniformLocation(program_,"inverseVP"),1,GL_FALSE,glm::value_ptr(inverse));
         glUniformMatrix4fv(glGetUniformLocation(program_,"vp"),1,GL_FALSE,glm::value_ptr(vp));
         glUniform3fv(glGetUniformLocation(program_,"eye"),1,glm::value_ptr(eye));
-        glUniform4f(glGetUniformLocation(program_,"moon"),moon.x,moon.y,moon.z,radius);
+        glUniform4f(glGetUniformLocation(program_,"emitter"),emitter.x,emitter.y,emitter.z,radius);
         glUniform1f(glGetUniformLocation(program_,"strength"),strength);
+        glUniform3fv(glGetUniformLocation(program_,"lightTint"),1,glm::value_ptr(tint));
+        glUniform1f(glGetUniformLocation(program_,"lightReach"),reach);
+        glUniform1f(glGetUniformLocation(program_,"visibility"),visibility);
+        glUniform1f(glGetUniformLocation(program_,"sightScale"),sightScale);
+        glUniform1i(glGetUniformLocation(program_,"hideOccludedEmitter"),hideOccludedEmitter);
+        glUniform3fv(glGetUniformLocation(program_,"beamDirection"),1,glm::value_ptr(beamDirection));
         glUniform2f(glGetUniformLocation(program_,"size"),float(width_),float(height_));
         glUniform1i(glGetUniformLocation(program_,"depthImage"),0);
         glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glEnable(GL_BLEND);
-        glBlendEquation(GL_FUNC_ADD);glBlendFunc(GL_ONE,GL_ONE);
+        glBlendEquation(GL_FUNC_ADD);
+        if(visibility>0.f) glBlendFuncSeparate(GL_ZERO,GL_SRC_COLOR,GL_ZERO,GL_ONE);
+        else glBlendFunc(GL_ONE,GL_ONE);
         glBindVertexArray(vao_);glDrawArrays(GL_TRIANGLES,0,3);
         glBindVertexArray(previousVao);glUseProgram(previousProgram);
         glBlendEquationSeparate(eqRGB,eqAlpha);glBlendFuncSeparate(srcRGB,dstRGB,srcAlpha,dstAlpha);
@@ -56,7 +75,6 @@ public:
         glBindTexture(GL_TEXTURE_2D,previousTexture);glActiveTexture(previousActive);
         return true;
     }
-private:
     GLuint program_=0,depth_=0,vao_=0;
     int width_=0,height_=0;
     bool initialize() {
@@ -72,36 +90,52 @@ out vec4 pixel;
 uniform sampler2D depthImage;
 uniform mat4 inverseVP,vp;
 uniform vec3 eye;
-uniform vec4 moon;
+uniform vec4 emitter;
 uniform vec2 size;
 uniform float strength;
+uniform float lightReach,visibility,sightScale;
+uniform bool hideOccludedEmitter;
+uniform vec3 lightTint,beamDirection;
 vec3 world(vec2 at) {
     vec4 p=inverseVP*vec4(at*2.0-1.0,texture(depthImage,at).r*2.0-1.0,1);
     return p.xyz/p.w;
 }
 void main() {
-    vec3 p=world(uv),toLight=moon.xyz-p;
+    vec3 p=world(uv);
+    if(visibility>0.0) {
+        float distanceFactor=mix(.48,1.0,visibility);
+        float nearField=1.0-smoothstep(2.6,7.4,length(p-eye)*distanceFactor/sightScale);
+        vec2 screen=(uv*2.0-1.0)*vec2(1.0,.82);
+        float peripheral=1.0-.53*smoothstep(.35,1.17,length(screen));
+        float transmission=mix(1.0,max(.045,nearField*peripheral),visibility);
+        pixel=vec4(vec3(transmission),1.0);
+        return;
+    }
+    vec3 toLight=emitter.xyz-p;
     float distanceToLight=length(toLight);
     vec3 normal=normalize(cross(dFdx(p),dFdy(p)));
     if(dot(normal,eye-p)<0) normal=-normal;
-    float facing=max(0.0,dot(normal,toLight/max(distanceToLight,.001)));
-    float falloff=pow(1.0-smoothstep(0.0,6.5,distanceToLight),2.0)/(1.0+.35*distanceToLight*distanceToLight);
+    vec3 towardLight=toLight/max(distanceToLight,.001);
+    float facing=max(0.0,dot(normal,towardLight));
+    float falloff=pow(1.0-smoothstep(0.0,lightReach,distanceToLight),2.0)/(1.0+.35*distanceToLight*distanceToLight);
+    float beam=dot(beamDirection,beamDirection)>.5?smoothstep(.74,.93,dot(-towardLight,beamDirection)):1.0;
     // Diffuse spill only; avoid unstable screen-space shadow silhouettes at step edges.
-    float outsideEmitter=step(moon.w*1.05,distanceToLight);
-    vec3 light=vec3(.62,.48,.25)*strength*falloff*facing*outsideEmitter;
+    float outsideEmitter=step(emitter.w*1.05,distanceToLight);
+    vec3 light=lightTint*strength*falloff*facing*outsideEmitter*beam;
     // Soft halo is depth-tested against both the centre and each covered pixel.
-    vec4 center=vp*vec4(moon.xyz,1);
+    vec4 center=vp*vec4(emitter.xyz,1);
     if(center.w>0) {
         vec2 centerUV=center.xy/center.w*.5+.5;
         if(all(greaterThanEqual(centerUV,vec2(0))) && all(lessThanEqual(centerUV,vec2(1)))) {
-            vec3 right=normalize(cross(moon.xyz-eye,vec3(0,1,0)));
-            vec4 edge=vp*vec4(moon.xyz+right*moon.w,1);
+            vec3 right=normalize(cross(emitter.xyz-eye,vec3(0,1,0)));
+            vec4 edge=vp*vec4(emitter.xyz+right*emitter.w,1);
             float screenRadius=max(1.0,length((edge.xy/edge.w*.5+.5-centerUV)*size));
             float r=length((uv-centerUV)*size)/screenRadius;
-            float front=length(moon.xyz-eye)-moon.w;
+            float front=length(emitter.xyz-eye)-emitter.w;
             float clearCenter=step(front-.08,length(world(centerUV)-eye));
+            if(hideOccludedEmitter) light*=clearCenter;
             float clearPixel=step(front-.10,length(p-eye));
-            light+=vec3(1.0,.80,.40)*exp(-r*r*1.5)*.32*clearCenter*clearPixel;
+            light+=vec3(1.0,.80,.40)*exp(-r*r*1.5)*.09*clearCenter*clearPixel;
         }
     }
     pixel=vec4(light,0);

@@ -11,8 +11,8 @@ inline float OfficeCorridor::moonSupport(float s) const {
             support=std::max(support,height+std::sqrt(std::max(0.f,moonRadius_*moonRadius_-distance*distance)));
     };
     patch(-10,10,base);patch(30,46,base-flightDrop);
-    const int near=int(std::floor((t-10)/tread));
-    for(int step=std::max(0,near-2);step<=std::min(39,near+2);++step)
+    const int nearbyTread=int(std::floor((t-10)/tread));
+    for(int step=std::max(0,nearbyTread-2);step<=std::min(39,nearbyTread+2);++step)
         patch(10+step*tread,10+(step+1)*tread,base-(step+1)*riser);
     return support;
 }
@@ -23,7 +23,7 @@ inline void OfficeCorridor::collideMoon(glm::vec3& position,glm::vec3& velocity)
         const auto nearest=a+ab*glm::clamp(glm::dot(p-a,ab)/glm::dot(ab,ab),0.f,1.f);
         auto delta=p-nearest;float distance=glm::length(delta);
         const float radius=moonRadius_+thickness;
-        if(distance>=radius) return 0.f;
+        if(distance>=radius) return;
         glm::vec2 normal=distance>.00001f?delta/distance:glm::normalize(glm::vec2(-ab.y,ab.x));
         if(distance<.00001f && glm::dot(v,normal)>0) normal=-normal;
         p=nearest+normal*(radius+.0001f);
@@ -32,7 +32,6 @@ inline void OfficeCorridor::collideMoon(glm::vec3& position,glm::vec3& velocity)
             const auto tangent=v-normal*impact;
             v=tangent*.97f-normal*impact*.82f;
         }
-        return std::max(0.f,-impact);
     };
     const float miter=halfWidth*1.7320508f;
     // Repeated sweeps settle simultaneous contacts at the triangular corners.
@@ -45,28 +44,16 @@ inline void OfficeCorridor::collideMoon(glm::vec3& position,glm::vec3& velocity)
             segment(vertex(i)+forward(i)*miter+right(i)*halfWidth,
                     vertex(i)+forward(i)*(edgeLength-miter)+right(i)*halfWidth);
         }
-        segment({-1.38f,0,-37.2f},{-1.38f,0,-39.2f},.08f);
+        using namespace officeStairSpace;
+        segment({passageLeft-.05f,0,exitZ},{passageLeft-.05f,0,galleryJoinZ},.05f);
         for(size_t i=1;i+1<officeOverlook::outline.size();++i) {
             const auto a=officeOverlook::outline[i],b=officeOverlook::outline[i+1];
             segment({a.x,0,a.y},{b.x,0,b.y},.04f);
         }
-        segment({-2.4f,0,officeCabinet::plane},{-panelWidth*.5f,0,officeCabinet::plane},.02f);
-        segment({panelWidth*.5f,0,officeCabinet::plane},{2.76f,0,officeCabinet::plane},.02f);
-        if(cabinetFlatness_<1) {
-            const auto c=officeCabinet::center(cabinetFlatness_),h=officeCabinet::halfSize(cabinetFlatness_);
-            const float floor=floorAt(position+glm::vec3(0,eyeHeight-moonRadius_,0));
-            if(position.y+moonRadius_>=floor && position.y-moonRadius_<=floor+2.22f) {
-                float impact=0;
-                for(float z:{c.z-h.z,c.z+h.z}) impact=std::max(impact,segment({-h.x,0,z},{h.x,0,z}));
-                for(float x:{-h.x,h.x}) impact=std::max(impact,segment({x,0,c.z-h.z},{x,0,c.z+h.z}));
-                if(impact>=.6f && moonState_==MoonState::Rolling && !panelUnlatched_) {
-                    panelUnlatched_=true;panelWobble_=.55f;officePanelAudio::impact();
-                }
-            }
-        }
-        const auto panel=panelModel(0,panelAngle_);
-        const auto panelEnd=glm::vec3(panel*glm::vec4(-panelWidth,0,0,1));
-        segment({panelWidth*.5f,0,panelZ},panelEnd,.02f);
+        segment({-2.4f,0,panelZ},{exitHinge-panelWidth,0,panelZ},.02f);
+        segment({exitHinge,0,panelZ},{2.76f,0,panelZ},.02f);
+        const auto leafEnd=glm::vec3(exitModel(0,exitAngle_)*glm::vec4(-panelWidth,0,0,1));
+        segment({exitHinge,0,panelZ},leafEnd,.024f);
         segment({-8.4f,0,-2.5f},{-8.4f,0,-9.5f},.08f);
         segment({-8.4f,0,-2.5f},{-2.4f,0,-2.5f},.08f);
         segment({-8.4f,0,-9.5f},{-2.4f,0,-9.5f},.08f);
@@ -92,7 +79,7 @@ inline void OfficeCorridor::collideMoon(glm::vec3& position,glm::vec3& velocity)
 }
 inline bool OfficeCorridor::moonVisible(glm::vec3 eye) const {
     if(inMoonCover()) return false;
-    const auto model=panelModel(levelBase(eye)-flightDrop,panelAngle_);
+    const auto model=exitModel(levelBase(eye)-flightDrop,exitAngle_);
     const auto inv=glm::inverse(model);
     const auto localEye=glm::vec3(inv*glm::vec4(eye,1));
     const auto ray=moonPosition_-eye;
@@ -108,15 +95,10 @@ inline bool OfficeCorridor::moonVisible(glm::vec3 eye) const {
         const float base=groundAt(phase(q));
         const float floor=officeOverlook::contains(q.x,q.z)?floorAt(q+glm::vec3(0,eyeHeight,0)):
             base-std::round((base-q.y)/loopDrop)*loopDrop;
-        if(q.z< -37.2f && ((q.z> -40.2f && std::abs(q.x-1.38f)<.14f) ||
-                           (q.z> -39.2f && std::abs(q.x+1.38f)<.14f))) return false;
-        if(q.y<floor-.15f || q.y>floor+3.5f) return false;
-        if(std::abs(q.z-officeCabinet::plane)<.08f && std::abs(q.x)>panelWidth*.5f) return false;
-        if(cabinetFlatness_<1) {
-            const auto d=glm::abs(q-glm::vec3(0,floor,0)-officeCabinet::center(cabinetFlatness_));
-            const auto h=officeCabinet::halfSize(cabinetFlatness_);
-            if(d.x<h.x && d.y<h.y && d.z<h.z) return false;
-        }
+        using namespace officeStairSpace;
+        if(q.z<exitZ && q.z>galleryJoinZ && (std::abs(q.x-passageRight-.05f)<.1f ||
+                                           std::abs(q.x-passageLeft+.05f)<.1f)) return false;
+        if(std::abs(q.z-panelZ)<.08f && std::abs(q.x-exitX)>panelWidth*.5f) return false;
         for(const auto& b:officeStorage::props) {
             const auto d=glm::abs(q-glm::vec3(0,floor,0)-b.center),h=b.size*.5f;
             if(d.x<h.x && d.y<h.y && d.z<h.z) return false;
@@ -132,7 +114,7 @@ inline void OfficeCorridor::steerMoonCorner(glm::vec3& horizontal,float dt,bool 
     const float s=localStation(moonS_),t=std::fmod(s,edgeLength);
     const int flight=int(s/edgeLength);
     // Only a downhill stair approach arms the next corner. A deliberate
-    // release on a landing (including the cabinet puzzle) remains freely aimed.
+    // release on a landing (including the exit landing) remains freely aimed.
     if(nearGround && t>12 && t<28 && speed>.5f && glm::dot(horizontal,forward(flight))>speed*.7f) {
         moonTurnCorner_=(flight+1)%3;moonTurning_=false;moonCornerExit_=false;
         moonTurnOffset_=glm::clamp(glm::dot(moonPosition_-vertex(flight),right(flight)),-.6f,.6f);
@@ -179,7 +161,16 @@ inline void OfficeCorridor::stepMoon(float dt,glm::vec3 eye) {
     moonVelocity_.y-=9.8f*dt;
     moonPosition_+=moonVelocity_*dt;
     collideMoon(moonPosition_,moonVelocity_);
-    moonS_+=std::remainder(phase(moonPosition_)-localStation(moonS_),routeLength);
+    const float routeAdvance=std::remainder(phase(moonPosition_)-localStation(moonS_),routeLength);
+    moonS_+=routeAdvance;
+    if(moonLitLaps_<moonLapLimit) {
+        // Count full laps from this release, before the hidden vertical return.
+        moonTripDistance_+=routeAdvance;
+        if(moonTripDistance_>=nextMoonLap_) {
+            ++moonLitLaps_;
+            nextMoonLap_+=routeLength;
+        }
+    }
     const float ground=officeOverlook::contains(moonPosition_.x,moonPosition_.z)?
         floorAt(moonPosition_+glm::vec3(0,eyeHeight-moonRadius_,0))+moonRadius_:moonSupport(moonS_);
     if(moonPosition_.y<ground) {

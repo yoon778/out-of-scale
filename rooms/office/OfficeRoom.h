@@ -4,14 +4,15 @@
 #include "OfficeCorridor.h"
 #include <GL/glm/gtc/matrix_transform.hpp>
 #include <algorithm>
+#include <bitset>
 #include <cmath>
 #include <vector>
 
 class OfficeRoom {
 public:
     enum class Phase { Day, Working, Drinking, Night, Opening, Connected, ExitOpening, ExitReady, Corridor };
-    enum class Action { None, Work, Monitor, Lamp, Printer, Files, Coffee, Stamp, Shredder, Calendar, Board };
-    static constexpr int approachSteps=18;
+    enum class Action { Work, Monitor, Lamp, Printer, Files, Coffee, Stamp, Shredder, Calendar, Board, None };
+    static constexpr int approachSteps=static_cast<int>(Action::None);
     static constexpr float workDuration=4.2f,coffeeDuration=3.6f;
     struct WindowView { glm::vec3 eye, direction; };
     static constexpr float halfSize=80.f,eyeHeight=1.65f;
@@ -27,7 +28,7 @@ public:
         phase_=Phase::Corridor;escaped_=false;timer_=0;stairOrigin_={};
         return corridor_.enter();
     }
-    bool isCarrying() const { return phase_==Phase::Corridor && corridor_.moonState()==OfficeCorridor::MoonState::Held; }
+    bool isCarrying() const { return phase_==Phase::Corridor && (corridor_.holdingLamp() || corridor_.holdingMoon()); }
     bool carControls() const { return phase_==Phase::Corridor && corridor_.trafficActive(); }
     void carLook(float dx,float dy) { corridor_.trafficLook(dx,dy); }
     void carDrive(float input,float side=0) { corridor_.trafficDrive(input,side); }
@@ -35,7 +36,7 @@ public:
     int heldItem() const { return -1; }
     Phase phase() const { return phase_; }
     float nightAmount() const { return night_; }
-    int actionCount() const { return actions_; }
+    int actionCount() const { return static_cast<int>(completedActions_.count()); }
     bool monitorOn() const { return monitorOn_; }
     float passageOpening() const { return passage_; }
     bool lampOn() const { return lampOn_; }
@@ -43,8 +44,14 @@ public:
     int printCount() const { return printCount_; }
     int coffeeCount() const { return coffeeCount_; }
     float twinDistance() const {
-        const float progress=glm::clamp(approach_/float(approachSteps),0.f,1.f);
-        return std::exp(glm::mix(std::log(1200.f),std::log(1.8f),progress*progress));
+        // Keep the original step duration and destination; settle each approach
+        // instead of starting/stopping the facade at full speed.
+        const double whole=std::floor(double(approach_)),part=double(approach_)-whole;
+        const double eased=part*part*part*(part*(part*6.0-15.0)+10.0);
+        const double progress=std::clamp((whole+eased)/approachSteps,0.0,1.0);
+        // Stable interpolation avoids cancellation at the almost-stationary
+        // endpoints of a long-distance approach.
+        return float(std::exp(std::log(1200.0)+(std::log(1.8)-std::log(1200.0))*progress*progress));
     }
     glm::vec3 twinPoint(glm::vec3 point) const {
         return {-point.x,point.y,-twinDistance()-point.z-1.f};
@@ -95,74 +102,68 @@ public:
         return {rest,0,1-glm::smoothstep(3.25f,coffeeDuration,timer_)};
     }
     const wchar_t* interactionLabel(glm::vec3 eye,glm::vec3 direction) const {
-        if(phase_==Phase::Corridor) return corridor_.label(eye-stairOrigin_,officeStairSpace::direction(eye-stairOrigin_,direction));
+        if(phase_==Phase::Corridor) return corridor_.label(eye-stairOrigin_,direction);
         if(phase_==Phase::Working) return timer_<.9f?L"의자에 앉는 중":
             (timer_<3.3f?L"앉아서 업무 중":L"업무를 마치고 일어나는 중");
         if(phase_==Phase::Drinking) return timer_<1.15f?L"커피잔을 집는 중":
             (timer_<2.35f?L"커피를 마시는 중":L"커피잔을 내려놓는 중");
         if(phase_==Phase::Day || phase_==Phase::Night) {
-            if(!usingWorkProp() && roomArrived() && lookingAt(eye,direction,windowHandle,2.4f)) return L"E · 맞은편 회사방으로 창문 열기";
             if(cooldown_>0) {
                 switch(activeProp_) {
                     case Action::Stamp: return L"결재 도장을 찍습니다";
                     case Action::Shredder: return L"문서를 세단합니다";
                     case Action::Calendar: return L"일력을 한 장 넘깁니다";
-                    case Action::Board: return finishedCards_==0?L"새 업무를 배치합니다":L"완료한 업무를 옮깁니다";
+                    case Action::Board: return L"업무 카드를 옮깁니다";
                     default: return L"소품 조작 중 · 맞은편 방이 조금 다가옵니다";
                 }
             }
-            switch(actionAt(eye,direction).action) {
+            if(actionCount()==approachSteps) return L"맞은편 회사방이 창가로 다가옵니다";
+            const auto action=actionAt(eye,direction).action;
+            if(actionComplete(action)) return L"사용 완료 · 다른 소품을 찾아보세요";
+            switch(action) {
                 case Action::Work: return night_>.5f?L"E · 아침까지 업무 계속하기":L"E · 밤까지 업무 계속하기";
                 case Action::Monitor: return monitorOn_?L"E · 모니터 끄기":L"E · 모니터 켜기";
                 case Action::Lamp: return lampOn_?L"E · 스탠드 끄기":L"E · 스탠드 켜기";
                 case Action::Printer: return L"E · 문서 출력하기";
-                case Action::Files: return filesSorted_?L"E · 다음 서류 묶음 정리하기":L"E · 서류 정리하기";
+                case Action::Files: return L"E · 서류 정리하기";
                 case Action::Coffee: return L"E · 커피 마시기";
                 case Action::Stamp: return L"E · 결재 서류에 도장 찍기";
                 case Action::Shredder: return L"E · 폐문서 세단하기";
                 case Action::Calendar: return L"E · 일력 한 장 넘기기";
-                case Action::Board: return finishedCards_==3?L"E · 새 업무 카드 배치하기":L"E · 업무 카드를 완료 칸으로 옮기기";
+                case Action::Board: return L"E · 업무 카드를 완료 칸으로 옮기기";
                 default: break;
             }
-            if(roomArrived()) return L"같은 회사방이 창문 앞까지 왔습니다 · 가운데 손잡이를 여세요";
-            return L"책상이나 벽의 소품을 가까이에서 살펴보세요";
+            return L"아직 사용하지 않은 소품을 찾아보세요";
 
         }
-        if(phase_==Phase::Opening) return L"두 회사방의 창문이 연결됩니다";
+        if(phase_==Phase::Opening) return L"맞은편 회사방으로 통로가 열립니다";
         if(phase_==Phase::Connected && eye.z<-twinDistance() && lookingAt(eye,direction,twinPoint(exitHandle),2.5f))
             return L"E · 맞은편 방의 출구 열기";
-        if(phase_==Phase::Connected) return L"창문을 건너 맞은편 회사방의 EXIT를 찾으세요";
+        if(phase_==Phase::Connected) return L"열린 통로를 건너 맞은편 회사방으로 가세요";
         if(phase_==Phase::ExitOpening) return L"출구가 열립니다";
         return L"열린 EXIT로 걸어가세요";
     }
     void interact(glm::vec3 eye,glm::vec3 direction) {
         if(usingWorkProp()) return;
-        if(phase_==Phase::Corridor) { corridor_.interact(eye-stairOrigin_,officeStairSpace::direction(eye-stairOrigin_,direction)); return; }
-        if(phase_==Phase::Day || phase_==Phase::Night) {
-            if(roomArrived() && lookingAt(eye,direction,windowHandle,2.4f)) {
-                phase_=Phase::Opening; timer_=0;
-            } else if(cooldown_<=0) {
-                const auto target=actionAt(eye,direction);
-                const auto action=target.action;
-                if(action==Action::Work) {
-                    phase_=Phase::Working; timer_=0; workStartNight_=night_;
-                    actionStartEye_=eye; actionStartDirection_=direction;
-                } else if(action==Action::Coffee) {
-                    phase_=Phase::Drinking; timer_=0;
-                    actionStartEye_=eye; actionStartDirection_=direction;
-                } else if(action!=Action::None) {
-                    if(action==Action::Monitor) monitorOn_=!monitorOn_;
-                    if(action==Action::Lamp) lampOn_=!lampOn_;
-                    if(action==Action::Printer) ++printCount_;
-                    if(action==Action::Files) filesSorted_=!filesSorted_;
-                    if(action==Action::Stamp) stamped_=true;
-                    if(action==Action::Shredder) shredded_=true;
-                    if(action==Action::Calendar) calendarDay_=calendarDay_%31+1;
-                    if(action==Action::Board) finishedCards_=(finishedCards_+1)%4;
-                    activeProp_=action; cooldown_=1.2f;
-                    if(isHandAction(action)) beginWorkGesture(target,eye,direction);
-                    actions_=std::min(approachSteps,actions_+1);
-                }
+        if(phase_==Phase::Corridor) { corridor_.interact(eye-stairOrigin_,direction); return; }
+        if((phase_==Phase::Day || phase_==Phase::Night) && cooldown_<=0) {
+            const auto target=actionAt(eye,direction);
+            const auto action=target.action;
+            if(action==Action::None || actionComplete(action)) return;
+            if(action==Action::Work) {
+                phase_=Phase::Working; timer_=0; workStartNight_=night_;
+                actionStartEye_=eye; actionStartDirection_=direction;
+            } else if(action==Action::Coffee) {
+                phase_=Phase::Drinking; timer_=0;
+                actionStartEye_=eye; actionStartDirection_=direction;
+            } else {
+                if(action==Action::Monitor) monitorOn_=!monitorOn_;
+                if(action==Action::Lamp) lampOn_=!lampOn_;
+                if(action==Action::Printer) ++printCount_;
+                if(action==Action::Files) filesSorted_=!filesSorted_;
+                activeProp_=action; cooldown_=1.2f;
+                if(isHandAction(action)) beginWorkGesture(target,eye,direction);
+                completeAction(action);
             }
         } else if(phase_==Phase::Connected && eye.z<-twinDistance() &&
                   lookingAt(eye,direction,twinPoint(exitHandle),2.5f)) {
@@ -171,8 +172,8 @@ public:
             corridor_.openOfficeEntrance();
         }
     }
-    void update(float dt,const glm::vec3& eye,const glm::vec3&) {
-        if(phase_==Phase::Corridor || phase_==Phase::ExitReady) corridor_.update(dt,eye-stairOrigin_);
+    void update(float dt,const glm::vec3& eye,const glm::vec3& direction) {
+        if(phase_==Phase::Corridor || phase_==Phase::ExitReady) corridor_.update(dt,eye-stairOrigin_,direction);
         if(phase_==Phase::Corridor) return;
         dt=std::max(0.f,dt);
         timer_+=dt;
@@ -182,7 +183,7 @@ public:
             night_=glm::mix(workStartNight_,1.f-workStartNight_,glm::smoothstep(.9f,3.3f,timer_));
             if(timer_>=workDuration) {
                 phase_=night_>.5f?Phase::Night:Phase::Day;
-                actions_=std::min(approachSteps,actions_+1);
+                completeAction(Action::Work);
                 restorePending_=true;
                 timer_=0;
             }
@@ -190,14 +191,16 @@ public:
         if(phase_==Phase::Drinking && timer_>=coffeeDuration) {
             phase_=night_>.5f?Phase::Night:Phase::Day;
             ++coffeeCount_;
-            actions_=std::min(approachSteps,actions_+1);
+            completeAction(Action::Coffee);
             restorePending_=true;
             timer_=0;
         }
-        // The 12 m facade first reaches the 600 m view range around action six.
-        const float farTime=glm::clamp((6.f-approach_)*2.2f,0.f,dt);
-        approach_=std::min(float(actions_),approach_+farTime/2.2f+(dt-farTime)/.85f);
-        if(phase_==Phase::Opening) {
+        // The facade first reaches the 600 m view range on the fourth action.
+        const float farTime=glm::clamp((4.f-approach_)*2.2f,0.f,dt);
+        approach_=std::min(float(actionCount()),approach_+farTime/2.2f+(dt-farTime)/.85f);
+        if((phase_==Phase::Day || phase_==Phase::Night) && roomArrived() && !usingWorkProp()) {
+            phase_=Phase::Opening; timer_=0;
+        } else if(phase_==Phase::Opening) {
             passage_=glm::smoothstep(0.f,1.2f,timer_);
             if(timer_>=1.2f) { passage_=1; phase_=Phase::Connected; }
         }
@@ -222,12 +225,15 @@ private:
     Phase phase_=Phase::Day;
     OfficeCorridor corridor_;
     float timer_=0,night_=0,approach_=0,passage_=0,workStartNight_=0,cooldown_=0,cityTime_=0;
-    int actions_=0,printCount_=0,coffeeCount_=0;
+    std::bitset<approachSteps> completedActions_;
+    int printCount_=0,coffeeCount_=0;
     bool monitorOn_=true,lampOn_=false,filesSorted_=false,escaped_=false;
-    bool stamped_=false,shredded_=false;
-    int calendarDay_=1,finishedCards_=0;
     Action activeProp_=Action::None;
-    float gestureDuration_=2.f;
+    static constexpr float gestureDuration_=2.f;
+    bool actionComplete(Action action) const {
+        return action!=Action::None && completedActions_.test(static_cast<size_t>(action));
+    }
+    void completeAction(Action action) { completedActions_.set(static_cast<size_t>(action)); }
     glm::vec3 workCloseEye_{},workAim_{0,0,-1};
     static bool isHandAction(Action a) {
         return a==Action::Stamp || a==Action::Shredder || a==Action::Calendar || a==Action::Board;

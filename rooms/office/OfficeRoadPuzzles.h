@@ -9,7 +9,7 @@ public:
     bool started=false,onFoot=false,bridgeBuilt=false,billboardOpen=false;
     int heldControl=0;
     float panelSide=1.15f,panelHeight=.85f,boardAngle=-.28f,slide=-1.2f;
-    float travel=0,lookYaw=0,lookPitch=0,boarding=0;
+    float travel=0,lookYaw=0,lookPitch=0,boarding=0,driveTime=0;
     glm::vec3 boardingFrom{0},boardingTo{0};
     glm::vec3 foot{-28.5f,-40,-174};
     bool finished() const { return started && stage==Stage::Complete; }
@@ -26,6 +26,11 @@ public:
     glm::vec3 eye() const {
         if(boarding>0) {const float u=glm::smoothstep(0.f,1.f,1.f-boarding/.65f);return glm::mix(boardingFrom,boardingTo,u);}
         return onFoot?foot:carEye();
+    }
+    float doorAngle() const {
+        if(boarding<=0) return onFoot?openDoorAngle:0.f;
+        const float t=1.f-boarding/.65f;
+        return openDoorAngle*(onFoot?glm::smoothstep(0.f,.55f,t):1.f-glm::smoothstep(.45f,1.f,t));
     }
     glm::vec3 direction() const { return {std::sin(lookYaw)*std::cos(lookPitch),std::sin(lookPitch),-std::cos(lookYaw)*std::cos(lookPitch)}; }
     glm::mat4 model() const {auto m=glm::mat4(1);m[2]=glm::vec4(0,0,-1,0);m[3]=glm::vec4(carEye()+glm::vec3(.35f,-1.65f,0),1);return m;}
@@ -78,19 +83,26 @@ public:
             return;
         }
         if(stage==Stage::Bridge) {
-            if(bridgeFits() && forward>.5f && glm::dot(direction(),glm::vec3(0,0,-1))>.9f){bridgeBuilt=true;stage=Stage::BridgeDrive;travel=0;}
+            if(bridgeFits() && forward>.5f && glm::dot(direction(),glm::vec3(0,0,-1))>.9f){bridgeBuilt=true;stage=Stage::BridgeDrive;travel=0;driveTime=0;}
         } else if(stage==Stage::BridgeDrive) {
-            travel=std::min(39.8f,travel+5.f*dt);
+            constexpr float ramp=.8f,total=39.8f/5.f+ramp;
+            driveTime=std::min(total,driveTime+dt);
+            travel=driveTime<ramp?2.5f*driveTime*driveTime/ramp:
+                (driveTime>total-ramp?39.8f-2.5f*(total-driveTime)*(total-driveTime)/ramp:5.f*(driveTime-ramp*.5f));
+            if(driveTime>=total)travel=39.8f;
             if(travel>=39.8f){stage=Stage::Billboard;travel=0;}
         } else if(stage==Stage::Billboard) {
             slide=glm::clamp(slide+forward*1.4f*dt,-2.f,2.f);
-            if(pictureFits() && forward>.5f && glm::dot(direction(),glm::vec3(0,0,-1))>.94f){billboardOpen=true;stage=Stage::BillboardDrive;travel=slide;}
+            if(pictureFits() && forward>.5f && glm::dot(direction(),glm::vec3(0,0,-1))>.94f){billboardOpen=true;stage=Stage::BillboardDrive;travel=slide;driveTime=0;}
         } else if(stage==Stage::BillboardDrive) {
-            travel=std::min(48.f,travel+4.f*dt);
+            const auto distance=[](float t){return t<.8f?2.5f*t*t:4.f*(t-.4f);};
+            travel=std::min(48.f,travel+distance(driveTime+dt)-distance(driveTime));
+            driveTime+=dt;
             if(travel>=48)stage=Stage::Complete;
         }
     }
     const wchar_t* prompt() const {
+        if(boarding>0) return L"";
         if(heldControl) return L"마우스 좌우 · 조절     E · 놓기";
         if(parked() && aims(door(),onFoot?3.f:2.f)) return onFoot?L"E · 탑승":L"E · 하차";
         if(onFoot)for(int i=1;i<=3;++i)if(((stage==Stage::Bridge && i<3)||(stage==Stage::Billboard && i==3)) && aims(control(i))) return i==1?L"E · 좌우 권양기":i==2?L"E · 높이 권양기":L"E · 광고판 회전";

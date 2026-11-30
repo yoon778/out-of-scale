@@ -4,7 +4,7 @@
 namespace officeRoadDraw {
 inline constexpr float ground=officeCity::ground;
 inline void quad(school::Renderer& hud,glm::vec3 a,glm::vec3 b,glm::vec3 c,glm::vec3 d,glm::vec3 color) {
-    hud.triangle(a,b,c,color);hud.triangle(a,c,d,color);
+    quadmesh::face(hud,a,b,c,d,color);
 }
 inline void wheel(school::Renderer& hud,glm::vec3 p,float angle) {
     const glm::vec3 metal(.26f,.31f,.31f),yellow(.85f,.61f,.27f);
@@ -66,11 +66,11 @@ inline glm::vec3 painted(glm::vec3 world,float angle) {
 }
 inline void beyond(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles& p,const BoxRenderer& boxes,school::Renderer& hud,bool paint) {
     hud.begin(vp,eye);
-    int layer=0;
+    GLboolean depthWrites;glGetBooleanv(GL_DEPTH_WRITEMASK,&depthWrites);
+    if(paint)glDepthMask(GL_FALSE);
     auto face=[&](glm::vec3 a,glm::vec3 b,glm::vec3 c,glm::vec3 d,glm::vec3 color){
         if(paint){
-            const auto bias=glm::vec3(glm::rotate(glm::mat4(1),p.boardAngle,glm::vec3(0,1,0))*glm::vec4(0,0,.001f*++layer,0));
-            a=painted(a,p.boardAngle)+bias;b=painted(b,p.boardAngle)+bias;c=painted(c,p.boardAngle)+bias;d=painted(d,p.boardAngle)+bias;
+            a=painted(a,p.boardAngle);b=painted(b,p.boardAngle);c=painted(c,p.boardAngle);d=painted(d,p.boardAngle);
         }
         quad(hud,a,b,c,d,color);
     };
@@ -82,7 +82,7 @@ inline void beyond(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles& p,
         face({x-.1f,ground,z},{x+.1f,ground,z},{x+.1f,ground+2.6f,z},{x-.1f,ground+2.6f,z},{.34f,.3f,.23f});
         face({x-1,ground+1.9f,z},{x+1,ground+1.9f,z},{x+.65f,ground+4.6f,z},{x-.65f,ground+4.6f,z},{.22f,.4f,.33f});
     }
-    hud.flush();
+    hud.flush();glDepthMask(depthWrites);
     if(!paint) {
         boxes.begin(vp);
         for(float z:{-233.f,-241.f,-250.f,-262.f,-278.f})for(float side:{-1.f,1.f}) {
@@ -121,7 +121,8 @@ inline void billboard(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles&
 }
 inline void draw(const glm::mat4& projection,const OfficeRoadPuzzles& p,const BoxRenderer& boxes,school::Renderer& hud,int width,int height) {
     const auto eye=p.eye();
-    const auto vp=projection*glm::lookAt(eye,eye+p.direction(),glm::vec3(0,1,0));
+    const float framing=1.f-glm::smoothstep(.35f,1.4f,glm::distance(eye,p.carEye()));
+    const auto vp=officeCar::driverProjection(projection,framing)*glm::lookAt(eye,eye+p.direction(),glm::vec3(0,1,0));
     glClearColor(.43f,.5f,.53f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);glEnable(GL_DEPTH_TEST);
     officeCity::draw(vp,eye,boxes,47,true);
     bridge(vp,eye,p,boxes,hud);
@@ -138,7 +139,7 @@ inline void draw(const glm::mat4& projection,const OfficeRoadPuzzles& p,const Bo
     // The edge rail leaves the eventual vehicle corridor clear.
     for(float x:{-36.f,-26.f})hud.line({x,ground+1,-187.5f},{x+(x< -31?2.5f:0.f),ground+1,-187.5f},.1f,{.8f,.62f,.29f});
     hud.flush();
-    const auto model=p.model();officeCar::drawCar(vp,eye,47,boxes,hud,&model,OfficeRoadPuzzles::openDoorAngle*(p.onFoot?1.f:p.boarding/.65f));
+    const auto model=p.model();officeCar::drawCar(vp,eye,47,boxes,hud,&model,p.doorAngle(),framing);
     if(p.heldControl) {
         const auto target=p.control(p.heldControl)-glm::vec3(.2f,0,0);
         hud.begin(vp,eye);hud.line(eye+glm::vec3(.2f,-.55f,0),target,.07f,{.32f,.38f,.4f});hud.box(target,{.12f,.09f,.08f},{.7f,.53f,.4f});hud.flush();

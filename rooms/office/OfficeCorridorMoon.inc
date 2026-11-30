@@ -33,30 +33,8 @@ inline bool OfficeCorridor::catchAimed(glm::vec3 eye,glm::vec3 direction) const 
     if(std::abs(target.y-eye.y)>2.4f || glm::distance(target,eye)>3.2f) return false;
     return aimed(eye,direction,target,3.2f);
 }
-inline const wchar_t* OfficeCorridor::label(glm::vec3 eye,glm::vec3 direction) const {
-    if(busy()) return L"";
-    if(carAimed(eye,direction)) return L"E · 차에 타고 퇴근하기";
-    if(moonState_==MoonState::Held)
-        return canRoll(eye,direction)?L"E · 바라보는 방향으로 달 굴리기":L"달을 들고 계단 바닥을 바라보세요";
-    if(panelGripAimed(eye,direction)) return panelRequested_?L"가장자리가 열리는 중":L"E · 가장자리 당기기";
-    if(moonState_==MoonState::Sky && skyAimed(eye,direction)) return L"E · 하늘의 달 잡기";
-    if(catchAimed(eye,direction)) return L"E · 달 잡기";
-    if(door_<.999f && aimed(eye,direction,doorHandle(eye),2.6f)) {
-        if(!roomUnlocked()) return L"시설관리실 · 문이 잠겨 있다";
-        return doorRequested_?L"시설관리실 문이 열리는 중":L"E · 시설관리실 문 열기";
-    }
-    if(moonState_==MoonState::Rolling && glm::length(moonVelocity_)<.08f) return L"달이 멈췄다. 다시 집어 굴릴 수 있다.";
-    if(moonReturns_>0) return L"아래로 굴린 달이 위쪽 계단에서 돌아왔다.";
-    if(moonState_==MoonState::Rolling) return L"달이 계단을 굴러간다.";
-    if(inSideRoom(eye)) return L"창밖의 달이 유난히 가까워 보인다.";
-    if(loops_>0) return L"또 3층이다. 시설관리실의 잠금 표시가 바뀌었다.";
-    return L"계단을 따라 아래층으로 내려가세요";
-}
-inline void OfficeCorridor::interact(glm::vec3 eye,glm::vec3 direction) {
-    if(busy()) { if(roads_.started)roads_.interact();else if(trafficActive()) traffic_.interact(carTime_);return; }
-    if(carAimed(eye,direction)) {
-        carTime_=0;carClock_=0;carBoardEye_=eye;carBoardDirection_=direction;return;
-    }
+inline bool OfficeCorridor::interactMoon(glm::vec3 eye,glm::vec3 direction) {
+    if(holdingLamp_) return false;
     if(moonState_==MoonState::Held) {
         if(canRoll(eye,direction)) {
             moonRadius_=glm::clamp(moonRatio_*2.2f,.24f,.38f);
@@ -72,57 +50,54 @@ inline void OfficeCorridor::interact(glm::vec3 eye,glm::vec3 direction) {
             moonS_=station(eye)+std::remainder(phase(moonPosition_)-phase(eye),routeLength);
             moonPosition_.y=moonSupport(moonS_)+.12f;
             moonAccumulator_=0;
+            moonTripDistance_=0.f;
+            nextMoonLap_=routeLength;
             returnAt_=std::floor(moonS_/routeLength)*routeLength+102.5f;
             if(returnAt_<=moonS_) returnAt_+=routeLength;
         }
-        return;
+        return true;
     }
     if(moonState_==MoonState::Sky && skyAimed(eye,direction)) {
         moonRatio_=perspective::grabRatio(eye,direction,skyMoon(eye),10.5f,2.f);
-        moonState_=MoonState::Held;return;
+        moonState_=MoonState::Held;return true;
     }
     if(catchAimed(eye,direction)) {
-        moonRatio_=moonRadius_/2.2f;moonState_=MoonState::Held;moonAccumulator_=0;return;
+        moonRatio_=moonRadius_/2.2f;moonState_=MoonState::Held;moonAccumulator_=0;return true;
     }
-    if(panelGripAimed(eye,direction)) { panelRequested_=true;return; }
-    if(roomUnlocked() && !doorRequested_ && aimed(eye,direction,doorHandle(eye),2.6f)) doorRequested_=true;
+    return false;
 }
-inline void OfficeCorridor::update(float dt,glm::vec3 eye) {
-    dt=std::max(0.f,dt);
-    if(busy()) {
-        carClock_=std::min(double(OfficeTrafficPuzzle::stopAt),carClock_+dt);
-        carTime_=float(carClock_);
-        if(traffic_.finished()) {
-            if(!roads_.started) {
-                const auto direction=traffic_.direction(carTime_);roads_.begin();
-                roads_.lookYaw=std::atan2(direction.x,-direction.z);roads_.lookPitch=std::asin(direction.y);
-            }
-            roads_.update(dt,drive_,strafe_);
+inline void OfficeCorridor::updateMoon(float dt,glm::vec3 eye) {
+    float moving=0.f;
+    if(moonState_==MoonState::Rolling) {
+        moonAccumulator_+=dt;
+        constexpr double tick=1.0/120.0;
+        while(moonAccumulator_+1e-9>=tick) {
+            moonAccumulator_-=tick;
+            stepMoon(float(tick),eye);
         }
-        else traffic_.update(dt,carTime_,drive_);
-        escaped_=roads_.finished();return;
+        moving=glm::smoothstep(.12f,1.35f,glm::length(glm::vec2(moonVelocity_.x,moonVelocity_.z)));
     }
-    if(doorRequested_) door_=std::min(1.f,door_+dt/1.1f);
-    updatePanel(dt,eye);
-    if(moonState_!=MoonState::Rolling) return;
-    moonAccumulator_+=dt;
-    constexpr double tick=1.0/120.0;
-    while(moonAccumulator_+1e-9>=tick) {
-        moonAccumulator_-=tick;stepMoon(float(tick),eye);
+    moonMotionLight_=glm::mix(moonMotionLight_,moving,1.f-std::exp(-4.5f*dt));
+    const float target=moonLitLaps_*moonLapLightStep;
+    moonLapLight_=glm::mix(moonLapLight_,target,1.f-std::exp(-3.4f*dt));
+}
+inline void OfficeCorridor::drawMoonAndLight(const glm::mat4& vp,school::Renderer& hud,glm::vec3 eye,
+                                            glm::vec3 direction,bool drawSurface) const {
+    if(drawSurface) {
+        hud.begin(vp,officeStairSpace::stair(eye));
+        drawMoon(hud,eye,direction);
     }
+    if(moonState_==MoonState::Sky || (moonState_==MoonState::Rolling && inMoonCover())) return;
+    if(!portableLight_) portableLight_=std::make_shared<OfficePortableLight>();
+    const auto moonPose=moonState_==MoonState::Held?carriedMoon(eye,direction):perspective::Pose{moonPosition(),moonRadius_};
+    const auto center=officeStairSpace::stair(moonPose.center);
+    const float radius=glm::distance(center,officeStairSpace::stair(moonPose.center+glm::vec3(moonPose.scale,0,0)));
+    const bool rolling=moonState_==MoonState::Rolling;
+    const float reach=(rolling?5.5f:6.5f)*(radius/moonPose.scale);
+    portableLight_->draw(vp,officeStairSpace::stair(eye),center,radius,rolling?.94f:.68f,
+                         {.38f,.54f,.73f},reach,{},rolling);
 }
-inline void OfficeCorridor::drawMoonAndLight(const glm::mat4& vp,school::Renderer& hud,glm::vec3 eye,glm::vec3 direction) const {
-    hud.begin(vp,officeStairSpace::point(eye));
-    drawMoon(hud,eye,direction);
-    if(!moonLight_) moonLight_=std::make_shared<OfficeMoonLight>();
-    const auto moonPose=moonState_==MoonState::Sky?perspective::Pose{skyMoon(eye),10.5f}:
-        (moonState_==MoonState::Held?carriedMoon(eye,direction):perspective::Pose{moonPosition(),moonRadius_});
-    const auto center=officeStairSpace::point(moonPose.center);
-    const float radius=glm::distance(center,officeStairSpace::point(moonPose.center+glm::vec3(moonPose.scale,0,0)));
-    moonLight_->draw(vp,officeStairSpace::point(eye),center,radius,
-        moonState_==MoonState::Sky || (moonState_==MoonState::Rolling && inMoonCover())?0.f:1.25f);
-}
-inline void OfficeCorridor::drawMoon(school::Renderer& hud,glm::vec3 eye,glm::vec3 direction) const {
+inline void OfficeCorridor::drawMoon(school::Renderer& hud,glm::vec3 eye,glm::vec3 direction,float brightness) const {
     glm::vec3 center;float radius;glm::mat4 rotation(1);
     if(moonState_==MoonState::Sky) { center=skyMoon(eye);radius=10.5f; }
     else if(moonState_==MoonState::Held) { const auto pose=carriedMoon(eye,direction);center=pose.center;radius=pose.scale;rotation=moonRotation_; }
@@ -137,8 +112,8 @@ inline void OfficeCorridor::drawMoon(school::Renderer& hud,glm::vec3 eye,glm::ve
         float shade=.96f+.04f*glm::dot(normal,glm::normalize(glm::vec3(-1,1,1)));
         for(auto crater:{glm::vec3(-.8f,.3f,.5f),glm::vec3(-.7f,-.6f,-.2f),glm::vec3(.4f,.7f,-.6f),glm::vec3(.8f,-.4f,.4f)})
             if(glm::dot(normal,glm::normalize(crater))>.93f) shade*=.86f;
-        const glm::vec3 color=glm::vec3(1.f,.97f,.80f)*shade;
-        auto world=[&](glm::vec3 p) { return officeStairSpace::point(center+glm::vec3(rotation*glm::vec4(p*radius,0))); };
+        const glm::vec3 color=glm::vec3(1.f,.97f,.80f)*(shade*brightness);
+        auto world=[&](glm::vec3 p) { return officeStairSpace::stair(center+glm::vec3(rotation*glm::vec4(p*radius,0))); };
         hud.triangle(world(a),world(b),world(c),color);
     };
     for(int row=0;row<16;++row) for(int col=0;col<28;++col) {

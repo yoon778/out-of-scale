@@ -1,8 +1,7 @@
 #pragma once
 #include "../shared/BoxRenderer.h"
-#include "OfficeMoonLight.h"
+#include "OfficePortableLight.h"
 #include "OfficeStairPassage.h"
-#include "OfficePanelAudio.h"
 #include <memory>
 #include "../shared/PerspectiveCarry.h"
 #include "../school/SchoolRenderer.h"
@@ -77,13 +76,14 @@ public:
     float carTime() const { return carTime_; }
     glm::vec3 carHandle(glm::vec3 eye) const { return officeCar::handle(floorAt(eye)); }
     bool carAimed(glm::vec3 eye,glm::vec3 direction) const {
-        return !busy() && panelAngle_>75 && officeOverlook::contains(eye.x,eye.z) &&
+        return !busy() && exitAngle_>75 && officeOverlook::contains(eye.x,eye.z) &&
+            (eye.x<officeStairSpace::passageLeft || eye.z<=officeStairSpace::galleryJoinZ) &&
             aimed(eye,direction,carHandle(eye),2.1f);
     }
     glm::vec3 carEye() const {
         if(roads_.started)return roads_.eye();
         if(trafficActive()) return traffic_.eye(carTime_);
-        return glm::mix(officeStairSpace::point(carBoardEye_),officeCar::seat(carTime_),
+        return glm::mix(officeStairSpace::galleryPoint(carBoardEye_),officeCar::seat(carTime_),
                         glm::smoothstep(0.f,officeCar::boardSeconds,carTime_));
     }
     glm::vec3 carDirection() const {
@@ -97,14 +97,16 @@ public:
         return {std::sin(yaw)*std::cos(pitch),std::sin(pitch),std::cos(yaw)*std::cos(pitch)};
     }
     bool finished() const { return escaped_; }
-    bool panelUnlatched() const { return panelUnlatched_; }
-    float panelAngle() const { return panelAngle_; }
-    float cabinetFlatness() const { return cabinetFlatness_; }
-    glm::vec3 panelGrip(glm::vec3 eye) const;
-    bool panelGripAimed(glm::vec3 eye,glm::vec3 direction) const;
+    float exitReveal() const { return exitReveal_; }
+    float exitAngle() const { return exitAngle_; }
+    static glm::vec3 exitTarget(glm::vec3 eye) {
+        return {officeStairSpace::exitX,levelBase(eye)-flightDrop+1.35f,officeStairSpace::exitZ};
+    }
     int loops() const { return loops_; }
     int descendedSteps() const { return downSteps_; }
     int ascendedSteps() const { return upSteps_; }
+    bool holdingLamp() const { return holdingLamp_; }
+    bool holdingMoon() const { return moonState_==MoonState::Held; }
     enum class MoonState { Sky, Held, Rolling };
     MoonState moonState() const { return moonState_; }
     int moonReturns() const { return moonReturns_; }
@@ -112,7 +114,10 @@ public:
     glm::vec3 moonPosition() const { return moonPosition_; }
     glm::vec3 moonVelocity() const { return moonVelocity_; }
     static glm::vec3 skyMoon(glm::vec3 eye) { return {-75,levelBase(eye)+20,-6}; }
-    perspective::Pose carriedMoon(glm::vec3 eye,glm::vec3 direction) const;
+    static constexpr float lampStation=24.f;
+    static glm::vec3 ceilingLamp(glm::vec3 eye) {
+        return {-.45f,levelBase(eye)+groundAt(lampStation)+3.24f,-lampStation};
+    }
     bool roomUnlocked() const { return loops_>0; }
     float doorAmount() const { return door_; }
     static glm::vec3 doorHandle(glm::vec3 eye) { return {-2.17f,levelBase(eye)+1.1f,-6.7f}; }
@@ -121,7 +126,7 @@ public:
     }
     const wchar_t* label(glm::vec3 eye,glm::vec3 direction) const;
     void interact(glm::vec3 eye,glm::vec3 direction);
-    void update(float dt,glm::vec3 eye);
+    void update(float dt,glm::vec3 eye,glm::vec3 direction={});
     glm::vec3 resolve(glm::vec3 previous,glm::vec3 desired,bool* grounded) {
         if(busy()) { *grounded=true;return carBoardEye_; }
         const auto movement=desired-previous;
@@ -144,7 +149,7 @@ public:
         p.y=(standing && movement.y<=0)?floor+eyeHeight:std::max(desired.y,floor+eyeHeight);
         p.y=std::min(p.y,floor+3.12f);
         if(inOfficePassage(p)) p.y=std::min(p.y,officePassage::height-.13f);
-        if(std::abs(p.x)<panelWidth*.5f+.25f && std::abs(p.z-panelZ)<.34f) p.y=std::min(p.y,floor+panelHeight-.13f);
+        if(std::abs(p.x-officeStairSpace::exitX)<panelWidth*.5f+.25f && std::abs(p.z-panelZ)<.34f) p.y=std::min(p.y,floor+panelHeight-.13f);
         *grounded=std::abs(p.y-eyeHeight-floor)<.002f;
         const float current=station(p);
         const int before=stepIndex(travel_),after=stepIndex(current);
@@ -156,7 +161,18 @@ public:
         return p;
     }
     void draw(const glm::mat4&,glm::vec3,glm::vec3,const BoxRenderer&,school::Renderer&,float,int,int) const;
-    void drawMoonAndLight(const glm::mat4&,school::Renderer&,glm::vec3,glm::vec3) const;
+    static constexpr float stairDarkness=.86f;
+    float stairAmbientBoost() const {
+        constexpr float cap=moonLapLimit*moonLapLightStep;
+        const float headroom=1.f-moonLapLight_/cap;
+        return moonLapLight_+.035f*moonMotionLight_*headroom;
+    }
+    float stairSightScale() const { return 1.f+.065f*(moonLapLight_/moonLapLightStep); }
+    static void shadeAmbient(school::Renderer& hud,float darkness);
+    void limitSight(const glm::mat4& vp,glm::vec3 eye,float amount) const;
+    void drawMoonAndLight(const glm::mat4& vp,school::Renderer& hud,glm::vec3 eye,glm::vec3 direction,
+                          bool drawSurface=true) const;
+    void drawCarriedLamp(const glm::mat4&,const BoxRenderer&,glm::vec3,glm::vec3) const;
 private:
     bool officeEntrance_=false;
     OfficeTrafficPuzzle traffic_;
@@ -165,29 +181,28 @@ private:
     float carTime_=-1;
     double carClock_=0;
     glm::vec3 carBoardEye_{0},carBoardDirection_{0,0,1};
-    void drawMoon(school::Renderer&,glm::vec3,glm::vec3) const;
-    mutable std::shared_ptr<OfficeMoonLight> moonLight_;
-    bool skyAimed(glm::vec3,glm::vec3) const;
-    bool canRoll(glm::vec3,glm::vec3) const;
-    bool catchAimed(glm::vec3,glm::vec3) const;
-    float moonSupport(float) const;
-    void collideMoon(glm::vec3&,glm::vec3&);
-    static constexpr float panelZ=-37.2f,panelWidth=1.72f,panelHeight=2.2f;
-    bool panelUnlatched_=false,panelRequested_=false,escaped_=false;
-    float panelAngle_=0,panelWobble_=0,cabinetFlatness_=0;
-    bool cabinetContact(glm::vec3 p,float radius) const;
-    glm::mat4 panelModel(float base,float angle) const;
-    bool panelContact(glm::vec3 p,float radius,float angle) const;
-    void updatePanel(float dt,glm::vec3 eye);
-    void drawPanel(const glm::mat4&,glm::vec3,const BoxRenderer&,school::Renderer&,int) const;
-    bool moonVisible(glm::vec3) const;
-    void stepMoon(float,glm::vec3);
-    void steerMoonCorner(glm::vec3&,float,bool);
-    bool inMoonCover() const { const auto p=moonPosition_;return p.x>.6f && p.x<2.2f && p.z< -3.7f && p.z> -9.3f; }
+    bool holdingLamp_=false;
+    mutable std::shared_ptr<OfficePortableLight> portableLight_;
+    bool lampAimed(glm::vec3 eye,glm::vec3 direction) const;
+    static void drawWorkLamp(const BoxRenderer& renderer,const glm::mat4& vp,const glm::mat4& model);
+    static constexpr float panelZ=officeStairSpace::exitZ,panelWidth=1.72f,panelHeight=2.2f;
+    static constexpr float exitHinge=officeStairSpace::exitX+panelWidth*.5f;
+    bool exitRequested_=false,escaped_=false;
+    float exitAngle_=0,exitReveal_=0;
+    bool exitAimed(glm::vec3 eye,glm::vec3 direction) const;
+    glm::mat4 exitModel(float base,float angle) const;
+    bool exitContact(glm::vec3 p,float radius,float angle) const;
+    void updateExit(float dt,glm::vec3 eye,glm::vec3 direction);
+    void drawExit(const glm::mat4&,glm::vec3,const BoxRenderer&,school::Renderer&,int) const;
     int loops_=0,downSteps_=0,upSteps_=0;
-    float door_=0,travel_=6;
+    float door_=0,doorTime_=0,travel_=6;
     bool doorRequested_=false;
     MoonState moonState_=MoonState::Sky;
+    static constexpr int moonLapLimit=3;
+    static constexpr float moonLapLightStep=.06f;
+    int moonLitLaps_=0;
+    float moonMotionLight_=0.f,moonLapLight_=0.f;
+    float moonTripDistance_=0.f,nextMoonLap_=routeLength;
     float moonRatio_=.14f,moonRadius_=.31f,moonS_=0,returnAt_=0;
     glm::vec3 moonPosition_{0},moonVelocity_{0};
     double moonAccumulator_=0;
@@ -196,6 +211,21 @@ private:
     bool moonTurning_=false,moonCornerExit_=false;
     float moonTurnOffset_=0;
     glm::mat4 moonRotation_{1};
+    bool skyAimed(glm::vec3 eye,glm::vec3 direction) const;
+    bool canRoll(glm::vec3 eye,glm::vec3 direction) const;
+    bool catchAimed(glm::vec3 eye,glm::vec3 direction) const;
+    bool interactMoon(glm::vec3 eye,glm::vec3 direction);
+    void updateMoon(float dt,glm::vec3 eye);
+    perspective::Pose carriedMoon(glm::vec3 eye,glm::vec3 direction) const;
+    void drawMoon(school::Renderer& hud,glm::vec3 eye,glm::vec3 direction,float brightness=1.f) const;
+    float moonSupport(float station) const;
+    void collideMoon(glm::vec3& position,glm::vec3& velocity);
+    bool moonVisible(glm::vec3 eye) const;
+    void stepMoon(float dt,glm::vec3 eye);
+    void steerMoonCorner(glm::vec3& horizontal,float dt,bool nearGround);
+    bool inMoonCover() const {
+        return moonPosition_.x>.6f && moonPosition_.x<2.2f && moonPosition_.z< -3.7f && moonPosition_.z> -9.3f;
+    }
     static int stepIndex(float s) {
         const float f=std::floor(s/edgeLength);
         return int(f)*40+int(std::floor(glm::clamp(s-f*edgeLength-10.f,0.f,20.f)/tread+.0001f));
@@ -220,15 +250,15 @@ private:
         if(officeOverlook::contains(p.x,p.z) && officeCar::blocks(p)) return false;
         for(float x:{-.25f,.25f}) for(float z:{-.25f,.25f})
             if(!inside(p.x+x,p.z+z) && !inOfficePassage(p+glm::vec3(x,0,z))) return false;
-        if(panelContact(p,.27f,panelAngle_)) return false;
-        if(cabinetContact(p,.27f)) return false;
-        // The cabinet panel is inset in a solid wall: closed side gaps do not exist.
-        if(p.x> -2.4f && p.x<2.76f && p.z< -36.91f && p.z> -37.45f && std::abs(p.x)>panelWidth*.5f-.25f) return false;
+        if(exitContact(p,.27f,exitAngle_)) return false;
+        if(p.x> -2.65f && p.x<3.01f && std::abs(p.z-panelZ)<.27f &&
+           std::abs(p.x-officeStairSpace::exitX)>panelWidth*.5f-.25f) return false;
         if(officeStorage::blocksPlayer(p,floorAt(p))) return false;
-        if(p.z< -36.95f && ((p.z> -40.2f && std::abs(p.x-1.38f)<.33f) ||
-                           (p.z> -39.45f && std::abs(p.x+1.38f)<.33f))) return false;
+        if(p.z>officeStairSpace::galleryJoinZ-.25f && p.z<panelZ+.25f &&
+           (std::abs(p.x-officeStairSpace::passageRight-.05f)<.3f ||
+            std::abs(p.x-officeStairSpace::passageLeft+.05f)<.3f)) return false;
         const float t=-p.z;
-        // Solid service casing conceals the moon's impossible vertical return.
+        // Fixed service casing on the main landing.
         if(p.x>.32f && p.x<2.48f && t>3.45f && t<9.55f) return false;
         if(t>2.2f && t<9.8f && std::abs(p.x+2.4f)<.34f && (t<5.15f || t>6.85f || door_<.99f)) return false;
         if(p.x< -2.05f && p.x> -4.95f && t>4.4f && t<7.5f) {
@@ -246,7 +276,8 @@ private:
         glm::mat4 m(1);m[0]=glm::vec4(right(i),0);m[2]=glm::vec4(-forward(i),0);m[3]=glm::vec4(vertex(i),1);return m;
     }
 };
-#include "OfficePaintedPanel.inc"
+#include "OfficeLitExit.inc"
 #include "OfficeMoonPhysics.inc"
 #include "OfficeCorridorMoon.inc"
+#include "OfficeCorridorInteraction.inc"
 #include "OfficeCorridorDraw.inc"

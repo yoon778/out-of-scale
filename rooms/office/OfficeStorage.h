@@ -2,7 +2,7 @@
 #include <array>
 #include "../shared/BoxRenderer.h"
 #include "../school/SchoolRenderer.h"
-// Solid everyday storage props around the painted cabinet. Bounds are shared by
+// Solid everyday storage props on the landing. Bounds are shared by
 // walking, rolling and occlusion; no extra puzzle interactions live here.
 namespace officeStorage {
 struct Bounds { glm::vec3 center,size; };
@@ -17,10 +17,10 @@ inline bool blocksPlayer(glm::vec3 eye,float floor) {
     }
     return false;
 }
-inline void draw(const glm::mat4& vp,glm::vec3 eye,float base,const BoxRenderer& renderer,school::Renderer& hud) {
+inline void draw(const glm::mat4& vp,float base,const BoxRenderer& renderer) {
     renderer.begin(vp);
     auto box=[&](glm::vec3 c,glm::vec3 size,glm::vec3 color) {renderer.drawBox(c+glm::vec3(0,base,0),size,color);};
-    // A genuine narrow steel locker, staggered slightly forward of the painted one.
+    // A genuine narrow steel locker, beside the exit.
     box({2.15f,1.08f,-36.68f},{.85f,2.16f,.65f},{.53f,.60f,.61f});
     box({2.15f,1.12f,-36.344f},{.77f,1.98f,.025f},{.77f,.84f,.82f});
     box({2.15f,.12f,-36.68f},{.78f,.24f,.59f},{.23f,.29f,.29f});
@@ -28,10 +28,5 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,float base,const BoxRenderer&
     for(float y:{.45f,.51f,.57f,1.82f,1.88f,1.94f})
         box({2.15f,y,-36.325f},{.4f,.017f,.012f},{.18f,.25f,.26f});
     box({2.18f,2.24f,-36.7f},{.55f,.16f,.43f},{.61f,.49f,.32f});
-    hud.begin(vp,eye);
-    hud.quad({-1.85f,base+1.99f,-37.167f},{.28f,0,0},{0,.22f,0},{.72f,.73f,.67f});
-    hud.flush();
-    hud.label(L"비품 보관",{-1.85f,base+2.06f,-37.155f},{.23f,0,0},{0,.055f,0},{.24f,.3f,.28f});
-    hud.label(L"관리팀",{-1.85f,base+1.91f,-37.155f},{.16f,0,0},{0,.042f,0},{.37f,.4f,.35f});
 }
 }

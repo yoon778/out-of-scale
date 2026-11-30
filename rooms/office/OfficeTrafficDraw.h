@@ -1,6 +1,7 @@
 #pragma once
 #include "OfficeTrafficPuzzle.h"
 namespace officeTrafficDraw {
+inline constexpr glm::vec2 mirrorHalfSize{.36f,.16f};
 inline void scenery(const glm::mat4& vp,glm::vec3 eye,const OfficeTrafficPuzzle& state,
                     const BoxRenderer& boxes,school::Renderer& hud,bool reflection=false) {
     boxes.begin(vp);
@@ -62,13 +63,14 @@ inline void draw(const glm::mat4& projection,float time,const OfficeTrafficPuzzl
     if(width<=0) width=viewport[2];
     if(height<=0) height=viewport[3];
     const auto eye=state.eye(time),direction=state.direction(time);
-    const auto vp=projection*glm::lookAt(eye,eye+direction,glm::vec3(0,1,0));
+    const auto driverProjection=officeCar::driverProjection(projection);
+    const auto vp=driverProjection*glm::lookAt(eye,eye+direction,glm::vec3(0,1,0));
     const auto center=state.mirrorCenter(time),normal=state.mirrorNormal(time);
     const auto right=glm::normalize(glm::cross(glm::vec3(0,1,0),normal)),up=glm::normalize(glm::cross(normal,right));
     const auto reflectedEye=school::Renderer::reflectPoint(eye,center,normal);
     const auto reflectedDirection=direction-2.f*glm::dot(direction,normal)*normal;
     const auto reflectedUp=glm::vec3(0,1,0)-2.f*glm::dot(glm::vec3(0,1,0),normal)*normal;
-    const auto reflectionVP=projection*glm::lookAt(reflectedEye,reflectedEye+reflectedDirection,reflectedUp);
+    const auto reflectionVP=driverProjection*glm::lookAt(reflectedEye,reflectedEye+reflectedDirection,reflectedUp);
     hud.beginReflection();
     officeCar::drawRoad(reflectionVP,reflectedEye,boxes,hud,time,true);
     scenery(reflectionVP,reflectedEye,state,boxes,hud,true);
@@ -77,16 +79,19 @@ inline void draw(const glm::mat4& projection,float time,const OfficeTrafficPuzzl
     glClearColor(.43f,.5f,.53f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     officeCar::drawRoad(vp,eye,boxes,hud,time,true);
     scenery(vp,eye,state,boxes,hud);
-    const auto model=state.model(time);officeCar::drawCar(vp,eye,time,boxes,hud,&model);
+    const auto model=state.model(time);officeCar::drawCar(vp,eye,time,boxes,hud,&model,0,1);
     hud.begin(vp,eye);
-    hud.line(center,center+glm::vec3(0,.37f,0),.035f,{.12f,.16f,.17f});
-    hud.quad(center,right*.39f,up*.18f,{.09f,.13f,.14f});hud.flush();
-    hud.mirror(center+normal*.008f,right*.355f,up*.145f,reflectionVP);
+    auto mount=center-state.heading(time)*.23f;
+    mount.y=model[3].y+officeCar::roofHeight-.04f;
+    hud.line(center,mount,.035f,{.12f,.16f,.17f});
+    hud.quad(center,right*mirrorHalfSize.x,up*mirrorHalfSize.y,{.09f,.13f,.14f});hud.flush();
+    hud.mirror(center+normal*.008f,right*.33f,up*.128f,reflectionVP);
     // A hand touches the mirror while adjusting rather than a floating cursor UI.
     if(state.adjusting) {
         hud.begin(vp,eye);
-        const auto finger=center-right*.38f-up*.06f+normal*.025f;
-        hud.line(eye+glm::vec3(.18f,-.35f,0),finger,.065f,{.34f,.39f,.41f});
+        const auto finger=center-right*.35f-up*.06f+normal*.025f;
+        const auto wrist=glm::vec3(model*glm::vec4(.03f,1.13f,.34f,1));
+        hud.line(wrist,finger,.065f,{.34f,.39f,.41f});
         hud.box(finger,{.09f,.07f,.045f},{.7f,.53f,.4f});hud.flush();
     }
     const auto prompt=state.prompt(time);

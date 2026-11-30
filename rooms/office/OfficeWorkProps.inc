@@ -1,5 +1,4 @@
 inline void OfficeRoom::beginWorkGesture(Target target,glm::vec3 eye,glm::vec3 direction) {
-    gestureDuration_=(target.action==Action::Board && finishedCards_==0)?3.2f:2.f;
     cooldown_=gestureDuration_;
     actionStartEye_=eye; actionStartDirection_=direction;
     const auto focus=target.position+glm::vec3(0,target.action==Action::Calendar?.16f:0.f,0);
@@ -42,7 +41,7 @@ inline void OfficeRoom::drawWorkProps(const glm::mat4& vp,glm::vec3 eye) const {
         r.box(form+glm::vec3(-.02f,.009f,-.14f+i*.035f),{.22f,.003f,.009f},ink);
     r.box(pad,{.16f,.025f,.17f},ink);
     const auto seal=form+glm::vec3(.04f,.012f,.09f);
-    if(stamped_ && stamp>=.48f) r.label(L"승인",seal,{.064f,0,0},{0,0,-.031f},red);
+    if(actionComplete(Action::Stamp) && stamp>=.48f) r.label(L"승인",seal,{.064f,0,0},{0,0,-.031f},red);
     const float across=glm::smoothstep(.10f,.34f,stamp)-glm::smoothstep(.66f,.90f,stamp);
     const float lift=glm::smoothstep(0.f,.14f,stamp)-glm::smoothstep(.34f,.48f,stamp)
                     +glm::smoothstep(.54f,.68f,stamp)-glm::smoothstep(.88f,1.f,stamp);
@@ -57,7 +56,7 @@ inline void OfficeRoom::drawWorkProps(const glm::mat4& vp,glm::vec3 eye) const {
     r.box(slot,{.70f,.05f,.54f},glm::vec3(.61f,.66f,.63f)*light);
     r.box(slot+glm::vec3(0,.028f,0),{.050f,.012f,.43f},ink);
     r.box(slot+glm::vec3(.23f,.03f,.17f),{.061f,.012f,.061f},glm::vec3(.27f,.70f,.46f)*light);
-    const float feed=shredded_?glm::smoothstep(.04f,.87f,progress(Action::Shredder)):0.f;
+    const float feed=actionComplete(Action::Shredder)?glm::smoothstep(.04f,.87f,progress(Action::Shredder)):0.f;
     if(activeProp_==Action::Shredder) {
         // Let the rollers take the last few centimetres. Fingers stay above the slot.
         contact=slot+glm::vec3(.015f,.034f+std::max(.075f,.36f*(1.f-feed)),.115f);
@@ -88,18 +87,17 @@ inline void OfficeRoom::drawWorkProps(const glm::mat4& vp,glm::vec3 eye) const {
         r.label(std::to_wstring(day),center+glm::normalize(glm::cross(right,up))*.004f,
                 right*(day<10?.29f:.51f),up*halfHeight*.68f,ink);
     };
-    page(calendarDay_,hinge,{0,1,0},.30f);
+    const bool turnedPage=actionComplete(Action::Calendar);
+    page(turnedPage?2:1,hinge,{0,1,0},.30f);
     const float turn=glm::smoothstep(0.f,.82f,progress(Action::Calendar));
     const float angle=turn*glm::pi<float>();
     const glm::vec3 pageUp{0,std::cos(angle),std::sin(angle)};
     const float halfPage=.30f*(1.f-glm::smoothstep(.5f,1.f,turn));
     const auto sheetTop=hinge-glm::vec3(0,0,.012f);
-    if(turn<.995f) {
-        page(calendarDay_==1?31:calendarDay_-1,sheetTop,pageUp,halfPage);
-    }
+    if(turnedPage && turn<.995f) page(1,sheetTop,pageUp,halfPage);
     if(activeProp_==Action::Calendar) contact=sheetTop-pageUp*(halfPage*1.86f)+glm::vec3(-.29f,0,-.012f);
 
-    // Move one magnetic task card at a time. A fresh batch refills the left column.
+    // The board interaction moves the first magnetic task card to the done column.
     const auto board=boardPosition;
     r.box(board,{.045f,1.12f,1.85f},ink);
     r.box(board-glm::vec3(.026f,0,0),{.016f,1.04f,1.77f},paper);
@@ -109,20 +107,14 @@ inline void OfficeRoom::drawWorkProps(const glm::mat4& vp,glm::vec3 eye) const {
     r.label(L"완료",board+glm::vec3(-.05f,.36f,.43f),right,up,ink);
     const wchar_t* tasks[]{L"견적",L"발주",L"검수"};
     const glm::vec3 colors[]{{.95f,.77f,.39f},{.52f,.78f,.72f},{.88f,.65f,.58f}};
-    const float boardTime=progress(Action::Board);
-    const int previous=(finishedCards_+3)%4;
+    const float slide=actionComplete(Action::Board)?glm::smoothstep(.03f,.65f,progress(Action::Board)):0.f;
     for(int i=0;i<3;++i) {
-        const float cardTime=finishedCards_==0?glm::clamp(boardTime*3.f-i,0.f,1.f):boardTime;
-        const float slide=glm::smoothstep(.03f,.65f,cardTime);
-        const float column=glm::mix(float(i<previous),float(i<finishedCards_),slide);
+        const float column=i==0?slide:0.f;
         const auto card=board+glm::vec3(-.055f,.14f-i*.23f,glm::mix(-.43f,.43f,column));
         r.box(card,{.015f,.18f,.56f},colors[i]*light);
         r.label(tasks[i],card-glm::vec3(.012f,0,0),right*.67f,up*.72f,ink);
-        const int movingCard=finishedCards_==0?std::min(2,int(boardTime*3.f)):finishedCards_-1;
-        if(activeProp_==Action::Board && i==movingCard) {
+        if(activeProp_==Action::Board && i==0) {
             contact=card+glm::vec3(-.018f,-.045f,.18f);
-            if(finishedCards_==0 && i<2)
-                contact+=glm::vec3(0,-.23f,.86f)*glm::smoothstep(.65f,1.f,cardTime);
         }
     }
     if(usingWorkProp()) drawWorkHand(contact,light);

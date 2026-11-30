@@ -18,10 +18,30 @@ public:
     static glm::vec3 reverseAt(float t) {
         return officeCar::bezier(stopEye(),stopEye()+glm::vec3(0,0,7),{-25,-40,-112},{-16,-40,-112},t);
     }
-    static glm::vec3 departAt(float t) {
+    static glm::vec3 departurePath(float t) {
         if(t<.3f) return officeCar::bezier({-16,-40,-112},{-20,-40,-112},{-17,-40,-118},{-17,-40,-122},t/.3f);
         if(t<.7f) return glm::mix(glm::vec3(-17,-40,-122),glm::vec3(-17,-40,-145),(t-.3f)/.4f);
         return officeCar::bezier({-17,-40,-145},{-17,-40,-158},{-31,-40,-158},{-31,-40,-174},(t-.7f)/.3f);
+    }
+    static glm::vec3 departAt(float t) {
+        // Parameterize the same collision-tested path by distance. Segment
+        // boundaries no longer multiply speed, and arrival settles to a stop.
+        static const auto distances=[] {
+            std::array<float,601> values{};
+            for(size_t i=1;i<values.size();++i)
+                values[i]=values[i-1]+glm::distance(departurePath(float(i)/600.f),departurePath(float(i-1)/600.f));
+            return values;
+        }();
+        t=glm::clamp(t,0.f,1.f);
+        if(t<=0 || t>=1) return departurePath(t);
+        constexpr float ramp=.08f;
+        const float progress=t<ramp?t*t/(2*ramp*(1-ramp)):
+            (t>1-ramp?1-(1-t)*(1-t)/(2*ramp*(1-ramp)):(t-ramp*.5f)/(1-ramp));
+        const float distance=progress*distances.back();
+        const auto next=std::lower_bound(distances.begin()+1,distances.end(),distance);
+        const size_t index=size_t(next-distances.begin());
+        const float local=(distance-distances[index-1])/(distances[index]-distances[index-1]);
+        return departurePath((float(index-1)+local)/600.f);
     }
     glm::vec3 eye(float time) const {
         if(time<brakeAt) return officeCar::seat(time);
@@ -50,7 +70,7 @@ public:
     }
     glm::vec3 mirrorCenter(float time) const {
         const auto f=heading(time),r=glm::cross(f,glm::vec3(0,1,0));
-        return eye(time)+f*.95f+r*.27f+glm::vec3(0,.43f,0);
+        return eye(time)+f*1.04f+r*.27f+glm::vec3(0,.455f,0);
     }
     glm::vec3 direction(float time) const {
         if(adjusting) return glm::normalize(mirrorCenter(time)-eye(time));
