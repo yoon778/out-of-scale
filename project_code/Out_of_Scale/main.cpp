@@ -17,6 +17,7 @@
 #include <optional>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 
 namespace {
 constexpr char lockedTitle[] = "Out of Scale | Return the cube | E Grab/Place | WASD Move | Esc Pause";
@@ -214,7 +215,7 @@ void drawFrame(const Player& player, const Room& room, int width, int height, bo
 }
 
 template<class Room>
-int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause) {
+int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause, bool revealOnArrival = false) {
     if (!scene.initialized) {
         if (!scene.room.initialize()) {
             return 1;
@@ -317,6 +318,8 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
             }
         });
     }
+    constexpr float revealDuration = 0.9f;
+    float revealRemaining = revealOnArrival ? revealDuration : 0.0f;
     double previous = glfwGetTime();
     while (!glfwWindowShouldClose(window)) {
         const bool wasPaused = pause.isPaused();
@@ -408,6 +411,10 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
         if (width > 0 && height > 0) {
             drawFrame(scene.player, scene.room, width, height,
                       !pause.isPaused() && glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE);
+            if (revealRemaining > 0.0f) {
+                pause.drawDoorLight(glm::smoothstep(0.0f, revealDuration, revealRemaining));
+                if (updating) revealRemaining = std::max(0.0f, revealRemaining - elapsed);
+            }
             if (pause.isPaused()) {
                 pause.draw(window, width, height);
             }
@@ -467,7 +474,9 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
     glEnable(GL_DEPTH_TEST);
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
     auto& audio = Audio::instance();
+    bool throughDoor = false;
     while (!glfwWindowShouldClose(window)) {
+        const bool revealOnArrival = std::exchange(throughDoor, false);
         audio.selectMusic(activeMap == Map::Home && home.room.repriseActive()
             ? RoomMusic::Finale : musicForMap(activeMap));
         audio.setSceneMusicGain(activeMap == Map::Home ? 1.0f - home.room.endingFade() : 1.0f);
@@ -496,6 +505,7 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
                     military.room.returnToBarracks();
                     military.player = Player{*arrival, MilitaryRoom::spawnYaw};
                     activeMap = Map::Military;
+                    throughDoor = true;
                 }
             }
             break;
@@ -505,22 +515,36 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
                 arrival && military.room.returnToBarracks()) {
                 military.player = Player{*arrival, MilitaryRoom::spawnYaw};
             }
-            result = run(window, military, activeMap, pause);
+            result = run(window, military, activeMap, pause, revealOnArrival);
+            throughDoor = activeMap == Map::Office && !military.destination;
             break;
         case Map::OfficeStairs:
             office.player = Player{office.room.startStairTest(), OfficeRoom::spawnYaw};
             activeMap = Map::Office;
             [[fallthrough]];
         case Map::Office:
-            result = run(window, office, activeMap, pause);
-            if (activeMap == Map::Home && !office.destination && office.room.escaped())
+            result = run(window, office, activeMap, pause, revealOnArrival);
+            if (activeMap == Map::Home && !office.destination && office.room.escaped()) {
                 home.player = Player{HomeRoom::spawnEye, HomeRoom::spawnYaw};
+                throughDoor = true;
+            }
             break;
-        case Map::Home: result = run(window, home, activeMap, pause); break;
+        case Map::Home: result = run(window, home, activeMap, pause, revealOnArrival); break;
         case Map::Test: result = run(window, test, activeMap, pause); break;
         }
         if (result != 0) {
             return result;
+        }
+        // Keep the doorway white while the next room prepares its first frame.
+        if (throughDoor) {
+            int width, height;
+            glfwGetFramebufferSize(window, &width, &height);
+            if (width > 0 && height > 0) {
+                constexpr GLfloat white[]{1.0f, 1.0f, 1.0f, 1.0f};
+                glDisable(GL_SCISSOR_TEST);
+                glClearBufferfv(GL_COLOR, 0, white);
+                glfwSwapBuffers(window);
+            }
         }
         if (pause.isPaused() && !glfwWindowShouldClose(window)) {
             pause.setPaused(false);

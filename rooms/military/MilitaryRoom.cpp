@@ -203,7 +203,30 @@ constexpr Footprint ledge{{7.20f, 0.0f}, {8.25f, 5.15f}};
 constexpr Footprint gap{{8.4f, gapNear}, {12.6f, gapFar}};
 constexpr Footprint farBank{{8.4f, gapFar}, {12.6f, 15.4f}};
 constexpr Footprint exitWalkway{{9.80f, 15.4f}, {11.20f, 16.18f}};
+// Inner edges of the Blender discharge gate uprights and underside of its lintel.
+constexpr glm::vec3 dischargeGate{10.5f, 2.32f, 15.34f};
+constexpr float dischargeWidth = 1.41f;
+constexpr float dischargeDoorSeconds = 0.85f;
 constexpr Footprint banks[]{approach, ledge, farBank, exitWalkway};
+
+float doorClearance(float progress) {
+    return dischargeGate.y * glm::smoothstep(0.0f, 1.0f, progress);
+}
+
+void drawDischargeDoor(const BoxRenderer& renderer, float progress) {
+    constexpr float x = dischargeGate.x, height = dischargeGate.y, z = dischargeGate.z;
+    const float opening = doorClearance(progress);
+    // Overbright tint keeps the surface white even on the unlit cube's shaded face.
+    renderer.drawBox({x, height * 0.5f, z + 0.09f}, {dischargeWidth, height, 0.04f},
+                     {2.0f, 1.98f, 1.95f});
+    if (progress >= 1.0f) return;
+    renderer.drawBox({x, (height + opening) * 0.5f, z}, {dischargeWidth, height - opening, 0.07f},
+                     {0.30f, 0.34f, 0.35f});
+    for (float seam = opening + 0.10f; seam < height - 0.015f; seam += 0.28f) {
+        renderer.drawBox({x, seam, z - 0.04f}, {dischargeWidth - 0.02f, 0.022f, 0.018f},
+                         {0.42f, 0.46f, 0.45f});
+    }
+}
 constexpr auto furniture = [] {
     constexpr std::array bedCenters{2.0f, 4.2f, 6.4f, 8.6f, 10.8f};
     constexpr float halfWidth = 0.54f;
@@ -721,6 +744,7 @@ bool MilitaryRoom::returnToBarracks() {
     }
     exitState_ = ExitState::Open;
     climbing_ = false;
+    dischargeDoorProgress_ = 0.0f;
     return true;
 }
 
@@ -769,7 +793,14 @@ std::optional<MilitaryRoom::Placement> MilitaryRoom::placement(
 }
 
 void MilitaryRoom::update(float elapsed, const glm::vec3& playerEye) {
-    if (!inBarracks() || elapsed <= 0.0f) {
+    if (elapsed <= 0.0f) return;
+    if (!inBarracks()) {
+        const auto feet = footprint(playerEye, glm::vec2{playerRadius});
+        if (dischargeDoorProgress_ < 1.0f && (dischargeDoorProgress_ > 0.0f ||
+            (exitState_ == ExitState::BridgeReady && playerEye.y == playerEyeHeight &&
+             farBank.contains(feet.min) && farBank.contains(feet.max)))) {
+            dischargeDoorProgress_ = std::min(1.0f, dischargeDoorProgress_ + elapsed / dischargeDoorSeconds);
+        }
         return;
     }
     std::array<Solid, std::size(objectSpecs)> previous;
@@ -1101,6 +1132,11 @@ glm::vec3 MilitaryRoom::resolveOutpostMovement(const glm::vec3& previous, const 
         if (belowLip) {
             return gap.contains(bounds.min) && gap.contains(bounds.max);
         }
+        if (bounds.max.y >= dischargeGate.z - 0.035f &&
+            (std::abs(position.x - dischargeGate.x) + playerRadius > dischargeWidth * 0.5f ||
+             position.y + headClearance > doorClearance(dischargeDoorProgress_))) {
+            return false;
+        }
         const auto withinOutpost = [](const glm::vec2& point) {
             return onOutpostRoute(point) || gap.contains(point);
         };
@@ -1126,8 +1162,7 @@ glm::vec3 MilitaryRoom::resolveOutpostMovement(const glm::vec3& previous, const 
                            supports({bounds.min.x, bounds.max.y}) && supports({bounds.max.x, bounds.min.y});
     const float floor = inTrench && (belowLip || !supported) ? trenchY : 0.0f;
     position = groundAt(position, floor, grounded);
-    if (exitState_ == ExitState::BridgeReady && position.y == playerEyeHeight &&
-        farBank.contains(bounds.min) && farBank.contains(bounds.max)) {
+    if (dischargeDoorProgress_ > 0.0f && previous.z < dischargeGate.z && position.z >= dischargeGate.z) {
         exitState_ = ExitState::Escaped;
     }
     return position;
@@ -1266,6 +1301,10 @@ void MilitaryRoom::draw(const glm::mat4& viewProjection, const glm::vec3& eye, c
     renderer_.setNightLighting(eye, moonLight, strength, distantMoon);
     drawVisibleBatches(renderer_, view, outpostMeshFirst, outpostBatches);
     renderer_.clearNightLighting();
+    if (view.intersects({9.79f, 0.0f, dischargeGate.z - 0.06f},
+                        {11.21f, dischargeGate.y, dischargeGate.z + 0.12f})) {
+        drawDischargeDoor(renderer_, dischargeDoorProgress_);
+    }
     drawCaveScene(renderer_, view, caveMeshFirst, eye,
                   distantMoon ? std::nullopt : std::optional{moonCenter}, strength);
 

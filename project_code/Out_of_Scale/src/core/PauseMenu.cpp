@@ -40,6 +40,7 @@ uniform float frameHeight;
 uniform vec4 hover;
 uniform vec2 titleMarker;
 uniform float entrance;
+uniform float doorLight;
 out vec4 pixel;
 // Hall dimensions are measured on the far wall of the 1672 x 941 title painting.
 // Z=0 is the threshold. A unit of depth equals one source pixel on that wall.
@@ -132,6 +133,10 @@ vec4 schoolDoorway(vec2 uv, float t) {
 }
 
 void main() {
+    if (doorLight > 0.0) {
+        pixel = vec4(1.0, 1.0, 1.0, doorLight);
+        return;
+    }
     vec2 uv = (vec2(gl_FragCoord.x, frameHeight - gl_FragCoord.y) - panel.xy) / panel.zw;
     if (entrance >= 0.0) {
         pixel = schoolDoorway(uv, entrance);
@@ -438,6 +443,7 @@ bool PauseMenu::initialize() {
     hoverLocation_ = glGetUniformLocation(program_, "hover");
     markerLocation_ = glGetUniformLocation(program_, "titleMarker");
     entranceLocation_ = glGetUniformLocation(program_, "entrance");
+    doorLightLocation_ = glGetUniformLocation(program_, "doorLight");
     return vertexArray_ != 0;
 }
 
@@ -565,6 +571,15 @@ void PauseMenu::draw(GLFWwindow* window, int width, int height) const {
         return;
     }
     drawMenu(window, width, height, texture_, false);
+}
+
+void PauseMenu::drawDoorLight(float opacity) const {
+    const OverlayState state;
+    glUseProgram(program_);
+    glBindVertexArray(vertexArray_);
+    glUniform1f(doorLightLocation_, opacity);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glUniform1f(doorLightLocation_, 0.0f);
 }
 
 void PauseMenu::drawMenu(GLFWwindow* window, int width, int height, unsigned int texture, bool title,

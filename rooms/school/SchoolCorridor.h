@@ -120,5 +120,6 @@ class SchoolCorridor {
     bool forming_ = false;
     float bridgeHeld_ = 0, bridgeFormation_ = 0;
     bool bridgeForming_ = false;
+    float lobbyDoorOpening_ = 0;
 };
 } // namespace school

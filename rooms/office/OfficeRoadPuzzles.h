@@ -5,6 +5,8 @@ class OfficeRoadPuzzles {
 public:
     enum class Stage { Bridge, BridgeDrive, Billboard, BillboardDrive, Complete };
     static constexpr float openDoorAngle=.7f;
+    static constexpr float billboardStartZ = -215.f;
+    static constexpr float exitTravel = 48.f;
     Stage stage=Stage::Bridge;
     bool started=false,onFoot=false,bridgeBuilt=false,billboardOpen=false;
     int heldControl=0;
@@ -20,8 +22,8 @@ public:
     glm::vec3 carEye() const {
         if(stage==Stage::Bridge) return {-31,-40,-174};
         if(stage==Stage::BridgeDrive) return {-31,-40,-174-travel};
-        if(stage==Stage::Billboard) return {-31,-40,-215-slide};
-        return {-31,-40,-215-travel};
+        if(stage==Stage::Billboard) return {-31,-40,billboardStartZ-slide};
+        return {-31,-40,billboardStartZ-travel};
     }
     glm::vec3 eye() const {
         if(boarding>0) {const float u=glm::smoothstep(0.f,1.f,1.f-boarding/.65f);return glm::mix(boardingFrom,boardingTo,u);}
@@ -86,8 +88,8 @@ public:
             slide=glm::clamp(slide+forward*1.4f*dt,-2.f,2.f);
             if(pictureFits() && forward>.5f && glm::dot(direction(),glm::vec3(0,0,-1))>.94f){billboardOpen=true;stage=Stage::BillboardDrive;travel=slide;}
         } else if(stage==Stage::BillboardDrive) {
-            travel=std::min(48.f,travel+4.f*dt);
-            if(travel>=48)stage=Stage::Complete;
+            travel=std::min(exitTravel,travel+4.f*dt);
+            if(travel>=exitTravel)stage=Stage::Complete;
         }
     }
     const wchar_t* prompt() const {

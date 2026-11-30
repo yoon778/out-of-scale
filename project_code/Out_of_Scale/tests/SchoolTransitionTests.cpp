@@ -13,6 +13,7 @@ int testKey(GLFWwindow*, int);
 int testAttrib(GLFWwindow*, int);
 GLFWmonitor* testPrimaryMonitor();
 void testTitle(GLFWwindow*, const char*);
+void testSwap(GLFWwindow*);
 
 #define glfwPollEvents testPoll
 #define glfwGetTime testTime
@@ -20,6 +21,7 @@ void testTitle(GLFWwindow*, const char*);
 #define glfwGetWindowAttrib testAttrib
 #define glfwGetPrimaryMonitor testPrimaryMonitor
 #define glfwSetWindowTitle testTitle
+#define glfwSwapBuffers testSwap
 #define main teamMain
 #include "../main.cpp"
 #undef main
@@ -31,6 +33,7 @@ void testTitle(GLFWwindow*, const char*);
 #undef glfwGetWindowAttrib
 #undef glfwGetPrimaryMonitor
 #undef glfwSetWindowTitle
+#undef glfwSwapBuffers
 
 namespace {
 GLFWwindow* testWindow = nullptr;
@@ -40,6 +43,7 @@ bool walking = false, standalone = false, stairShortcut = false;
 bool militaryTransfer = false;
 enum class Phase { none, school, military, office } phase = Phase::none;
 glm::vec3 stoppedSchool{}, stoppedMilitary{}, lastMilitary{};
+int officeFirst = -1, officeHalfway = -1, officeRevealed = -1;
 std::filesystem::path output;
 
 void check(bool condition, const char* message) {
@@ -93,11 +97,16 @@ void prepareShadowBridge(MilitaryRoom& room) {
     const auto falling = room.resolveMovement(besideShadow, besideShadow - glm::vec3{0,.05f,0});
     check(falling.y < besideShadow.y && room.exitState() == MilitaryRoom::ExitState::BridgeReady,
           "falling beside the shadow leaves the military exit pending");
+    const glm::vec3 atClosedDoor{10.5f,1.65f,15.0f};
+    const auto blocked = room.resolveMovement(atClosedDoor, {10.5f,1.65f,15.52f});
+    check(blocked.z == atClosedDoor.z && room.exitState() == MilitaryRoom::ExitState::BridgeReady,
+          "the closed discharge door blocks entry before a grounded landing on the far bank");
 }
 
 void walkToOffice() {
     static int officeFrame = 0;
     static bool crossedMidpoint = false;
+    static bool walkedAcrossBank = false;
     static glm::vec3 savedOffice{};
     if (frames == 1 && phase == Phase::military) {
         auto& state = sceneFor<MilitaryRoom>(testWindow);
@@ -116,8 +125,10 @@ void walkToOffice() {
         }
         if (state.player.eyePosition().z > 10.f && state.player.eyePosition().z < 11.f)
             crossedMidpoint = state.player.isGrounded();
+        if (state.player.eyePosition().z > 14.4f && state.player.isGrounded())
+            walkedAcrossBank = true;
         if (state.room.exitState() == MilitaryRoom::ExitState::Escaped) {
-            check(false, "walking onto the far bank must switch to Office before another military frame");
+            check(false, "walking through the open discharge door must switch to Office");
             glfwSetWindowShouldClose(testWindow, GLFW_TRUE);
         }
         return;
@@ -128,6 +139,7 @@ void walkToOffice() {
         if (officeFrame == 1) {
             walking = false;
             check(crossedMidpoint, "the player walks on the projected shadow across the trench");
+            check(walkedAcrossBank, "the player reaches the far bank and walks up to the door before transfer");
             check(state.room.phase() == OfficeRoom::Phase::Day &&
                   glm::distance(state.player.eyePosition(), OfficeRoom::spawnEye) < .001f,
                   "military completion enters the daytime office at its spawn");
@@ -135,12 +147,16 @@ void walkToOffice() {
             walking = true;
         }
         if (officeFrame == 6) {
-            savedOffice = state.player.eyePosition();
-            check(glm::distance(savedOffice, OfficeRoom::spawnEye) > .05f, "the office player can move");
+            check(glm::distance(state.player.eyePosition(), OfficeRoom::spawnEye) > .05f, "the office player can move");
             walking = false;
+        }
+        if (officeFrame == 61) {
+            savedOffice = state.player.eyePosition();
+            check(officeFirst == 255 && officeFirst > officeHalfway && officeHalfway > officeRevealed &&
+                  officeRevealed >= 0, "the white doorway progressively reveals the office");
             press(GLFW_KEY_F2);
         }
-        if (officeFrame == 7) {
+        if (officeFrame == 62) {
             check(glm::distance(state.player.eyePosition(), savedOffice) < .001f,
                   "manual F3 retains the existing office position");
             glfwSetWindowShouldClose(testWindow, GLFW_TRUE);
@@ -156,6 +172,27 @@ void walkToOffice() {
 }
 
 double testTime() { return frames / 60.0; }
+void testSwap(GLFWwindow* window) {
+    const auto brightness = [] {
+        GLubyte pixel[4]{};
+        glReadPixels(80, 60, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+        return (int(pixel[0]) + pixel[1] + pixel[2]) / 3;
+    };
+    if (militaryTransfer && phase == Phase::office) {
+        if (phaseFrames == 1) officeFirst = brightness();
+        if (phaseFrames == 28) officeHalfway = brightness();
+        if (phaseFrames == 58) officeRevealed = brightness();
+    } else if (stairShortcut && phase == Phase::office && phaseFrames == 1) {
+        check(brightness() < 250, "F9 enters the office stairs without an arrival fade");
+    } else if (!standalone && !stairShortcut && !militaryTransfer &&
+               phase == Phase::military && phaseFrames == 1) {
+        if (militaryVisits == 1)
+            check(brightness() == 255, "school exit reveals the barracks from white");
+        else
+            check(brightness() < 250, "shortcut to the barracks bypasses the white arrival");
+    }
+    glfwSwapBuffers(window);
+}
 int testKey(GLFWwindow*, int key) { return walking && key == GLFW_KEY_W ? GLFW_PRESS : GLFW_RELEASE; }
 int testAttrib(GLFWwindow* window, int attribute) {
     return attribute == GLFW_FOCUSED ? GLFW_TRUE : glfwGetWindowAttrib(window, attribute);
@@ -181,7 +218,7 @@ void testTitle(GLFWwindow*, const char* title) {
 void testPoll() {
     ++frames;
     ++phaseFrames;
-    if (frames > 220) {
+    if (frames > 320) {
         check(false, "game loop reaches the expected room without timing out");
         glfwSetWindowShouldClose(testWindow, GLFW_TRUE);
         return;

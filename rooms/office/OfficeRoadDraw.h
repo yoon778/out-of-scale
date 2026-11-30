@@ -82,6 +82,26 @@ inline void beyond(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles& p,
         face({x-.1f,ground,z},{x+.1f,ground,z},{x+.1f,ground+2.6f,z},{x-.1f,ground+2.6f,z},{.34f,.3f,.23f});
         face({x-1,ground+1.9f,z},{x+1,ground+1.9f,z},{x+.65f,ground+4.6f,z},{x-.65f,ground+4.6f,z},{.22f,.4f,.33f});
     }
+    // The same closed doorway is part of the painting. Its panels slide apart
+    // on the real road, before the vehicle reaches the original handoff point.
+    constexpr float exitZ = OfficeRoadPuzzles::billboardStartZ - OfficeRoadPuzzles::exitTravel;
+    constexpr float doorZ = exitZ + 1.0f;
+    const float opening = paint ? 0.f : glm::smoothstep(OfficeRoadPuzzles::exitTravel - 11.f,
+                                                        OfficeRoadPuzzles::exitTravel - 5.f, p.travel);
+    auto panel = [&](float left, float right, float bottom, float top, float z, glm::vec3 color) {
+        face({-31.f + left,ground + bottom,z}, {-31.f + right,ground + bottom,z},
+             {-31.f + right,ground + top,z}, {-31.f + left,ground + top,z}, color);
+    };
+    panel(-2.8f,2.8f,0,4.1f,exitZ-.3f,{1.9f,1.87f,1.82f});
+    for (float side : {-1.f, 1.f}) {
+        const float center = side * (1.4f + 2.8f * opening);
+        panel(center-1.4f, center+1.4f, 0, 4.1f, doorZ, {.29f,.34f,.35f});
+        const float handle = center - side * .93f;
+        panel(handle-.04f, handle+.04f, 1.1f, 2.0f, doorZ+.025f, {.85f,.79f,.63f});
+        const float pocket = side * 4.3f;
+        panel(pocket-1.5f, pocket+1.5f, 0, 4.15f, doorZ+.08f, {.22f,.26f,.27f});
+    }
+    panel(-5.8f,5.8f,4.1f,4.45f,doorZ+.1f,{.27f,.32f,.33f});
     hud.flush();
     if(!paint) {
         boxes.begin(vp);

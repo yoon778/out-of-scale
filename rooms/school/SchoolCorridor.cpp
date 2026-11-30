@@ -20,6 +20,8 @@ constexpr float minKeyScale = .20f, maxKeyScale = 5.5f, keyRestClearance = .006f
 constexpr float looseKeyReach = 8.f;
 constexpr float keyInsertDuration = .18f, keyTurnEnd = .46f, lockReleaseEnd = .64f, doorUnlockDelay = .68f;
 constexpr float gapNear = -12.0f, gapFar = -15.65f, stairShift = -3.65f;
+constexpr float lobbyX = 23.55f, lobbyDoorZ = -16.97f + stairShift;
+constexpr float lobbyThresholdZ = -17.6f + stairShift;
 constexpr float bridgeWidth = 1.00f;
 constexpr float stairStart = -12.72f + stairShift, stairRun = .6f, stairRise = .2f;
 const glm::vec3 plaster{0.86f, 0.84f, 0.75f}, paint{0.45f, 0.57f, 0.49f};
@@ -110,6 +112,7 @@ void SchoolCorridor::reset() {
     recognition_ = formation_ = opening_ = 0;
     forming_ = bridgeForming_ = false;
     bridgeHeld_ = bridgeFormation_ = 0;
+    lobbyDoorOpening_ = 0;
 }
 void SchoolCorridor::build() {
     auto solid = [&](glm::vec3 c, glm::vec3 s, glm::vec3 color, bool visible = true) {
@@ -1188,6 +1191,10 @@ bool SchoolCorridor::interact(const Camera& camera) {
     return true;
 }
 void SchoolCorridor::update(const Camera& camera, float dt) {
+    if (std::abs(camera.feet.x - lobbyX) < 1.65f && camera.feet.z < lobbyDoorZ + 2.8f &&
+        camera.feet.z > lobbyThresholdZ - 1.2f && std::abs(camera.feet.y - .6f) < .75f) {
+        lobbyDoorOpening_ = std::min(1.f, lobbyDoorOpening_ + dt / .55f);
+    }
     if (classroomDoorUnlocked_) {
         const float openingDt = std::max(0.f, dt - std::max(0.f, doorUnlockDelay - classroomUnlockTime_));
         classroomUnlockTime_ = std::min(2.f, classroomUnlockTime_ + dt);
@@ -1227,7 +1234,7 @@ void SchoolCorridor::update(const Camera& camera, float dt) {
         updateBridge(camera, dt);
 }
 bool SchoolCorridor::finished(const Camera& camera) const {
-    return camera.feet.x > 22.95f && camera.feet.x < 24.15f && camera.feet.z < -17.6f + stairShift &&
+    return camera.feet.x > 22.95f && camera.feet.x < 24.15f && camera.feet.z < lobbyThresholdZ &&
            camera.feet.z > -18.8f + stairShift && std::abs(camera.feet.y - .6f) < .06f;
 }
 void SchoolCorridor::draw(Renderer& r) const {
@@ -1300,6 +1307,17 @@ void SchoolCorridor::draw(Renderer& r) const {
         r.box({x, 1.77f, -16.97f + stairShift}, {.09f, 2.34f, .12f}, wood);
     r.box({23.55f, 2.94f, -16.97f + stairShift}, {1.75f, .09f, .12f}, wood);
     r.sign(L"1층 현관", {23.55f, 3.25f, -16.98f + stairShift}, {.58f, 0, 0}, {0, .18f, 0});
+    // The lobby doors slide into the side walls, clearing the existing walkable opening.
+    if (r.visible({lobbyX, 1.75f, lobbyDoorZ}, {1.7f, 1.3f, .8f})) {
+        const float slide = glm::smoothstep(0.f, 1.f, lobbyDoorOpening_) * .81f;
+        for (float side : {-1.f, 1.f}) {
+            const glm::vec3 leaf{lobbyX + side * (.40f + slide), 1.75f, lobbyDoorZ - .08f};
+            r.box(leaf, {.80f, 2.30f, .065f}, paint);
+            r.box(leaf + glm::vec3{0, .32f, .035f}, {.64f, 1.30f, .014f}, {.55f, .66f, .64f});
+            r.box(leaf + glm::vec3{-side * .30f, -.02f, .058f}, {.030f, .28f, .05f}, metal);
+        }
+        r.quad({lobbyX, 1.85f, lobbyThresholdZ - .06f}, {.80f, 0, 0}, {0, 1.25f, 0}, {1.50f, 1.46f, 1.39f});
+    }
     r.box({3.95f, 3.45f, -11.47f}, {1.7f, 1.35f, .07f}, wood);
     r.box({3.95f, 3.45f, -11.42f}, {1.58f, 1.23f, .015f}, {.73f, .68f, .54f});
     r.label(L"학급 소식", {3.95f, 3.92f, -11.4f}, {.55f, 0, 0}, {0, .12f, 0}, metal);

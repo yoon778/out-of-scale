@@ -71,4 +71,5 @@ private:
     bool moonHeld_ = false;
     std::vector<glm::vec2> bridge_;
     bool climbing_ = false;
+    float dischargeDoorProgress_ = 0.0f;
 };

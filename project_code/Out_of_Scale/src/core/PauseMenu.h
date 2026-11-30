@@ -15,6 +15,7 @@ public:
     bool showTitle(GLFWwindow* window, bool (*restoreFullscreen)(GLFWwindow*),
                    const std::function<bool(int)>& selectRoom);
     bool drawSchoolEntrance(GLFWwindow* window, int width, int height, float progress);
+    void drawDoorLight(float opacity) const;
     bool isPaused() const;
     void setPaused(bool paused);
     bool keyPressed(GLFWwindow* window, int key);
@@ -30,6 +31,7 @@ private:
     unsigned int texture_ = 0;
     unsigned int titleTexture_ = 0;
     int entranceLocation_ = -1;
+    int doorLightLocation_ = -1;
     int panelLocation_ = -1;
     int heightLocation_ = -1;
     int markerLocation_ = -1;
