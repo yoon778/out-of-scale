@@ -20,10 +20,10 @@ void officeTitle(GLFWwindow*, const char*);
 #define glfwSetWindowTitle officeTitle
 #define OFFICE_PANEL_SILENT
 #define main teamMain
-#include "../../../project_code/Out_of_Scale/main.cpp"
+#include "../../../main.cpp"
 #undef main
 #include "../../school/SchoolPreview.cpp"
-#include "../../../project_code/Out_of_Scale/src/core/Player.cpp"
+#include "../../../src/core/Player.cpp"
 #undef glfwPollEvents
 #undef glfwGetTime
 #undef glfwGetKey

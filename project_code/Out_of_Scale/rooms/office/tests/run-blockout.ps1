@@ -5,7 +5,7 @@ param(
     [string]$OpenGLRoot = "$env:USERPROFILE/source/libs/OpenGL"
 )
 $ErrorActionPreference = 'Stop'
-$repoRoot = (Resolve-Path "$PSScriptRoot/../../..").Path
+$repoRoot = (Resolve-Path "$PSScriptRoot/../../../../..").Path
 $suite = if ($Puzzles) { "OfficePuzzleTests" } else { "OfficeBlockoutTests" }
 $folder = if ($Puzzles) { "office-puzzles" } else { "office-blockout" }
 $outputRoot = Join-Path $repoRoot "build/$folder/$Configuration"
@@ -42,7 +42,7 @@ if errorlevel 1 exit /b 1
     [IO.File]::WriteAllText($batch,$command,[Text.UTF8Encoding]::new($false))
     Copy-Item -LiteralPath "$OpenGLRoot/bin/x64/glew32.dll" -Destination $outputRoot
     New-Item -ItemType Directory -Force "$outputRoot/assets" | Out-Null
-    Copy-Item -LiteralPath "$repoRoot/rooms/school/assets/art-class-still-life-v2.png" -Destination "$outputRoot/assets"
+    Copy-Item -LiteralPath "$repoRoot/project_code/Out_of_Scale/rooms/school/assets/art-class-still-life-v2.png" -Destination "$outputRoot/assets"
     & cmd.exe /d /c $batch *> "$outputRoot/tests.log"
     $result=$LASTEXITCODE
     Get-Content "$outputRoot/tests.log"

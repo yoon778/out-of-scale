@@ -7,12 +7,12 @@ param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release'
 )
 $ErrorActionPreference = 'Stop'
-$repoRoot = (Resolve-Path "$PSScriptRoot/../../..").Path
+$repoRoot = (Resolve-Path "$PSScriptRoot/../../../../..").Path
 $outputRoot = Join-Path $repoRoot 'build/school-performance'
 $vcvars = Join-Path $VisualStudioRoot 'VC/Auxiliary/Build/vcvars64.bat'
 New-Item -ItemType Directory -Force $outputRoot | Out-Null
 $sources = @('tests/SchoolPerformance.cpp', 'SchoolRoom.cpp', 'SchoolRenderer.cpp', 'SchoolCorridor.cpp') |
-    ForEach-Object { '"' + (Join-Path $repoRoot "rooms/school/$_") + '"' }
+    ForEach-Object { '"' + (Join-Path $repoRoot "project_code/Out_of_Scale/rooms/school/$_") + '"' }
 $optimization = if ($Configuration -eq 'Release') { '/O2' } else { '/Od' }
 $command = @"
 @echo off
@@ -26,7 +26,7 @@ $batch = Join-Path $outputRoot 'compile-run.cmd'
 [IO.File]::WriteAllText($batch, $command, [Text.UTF8Encoding]::new($false))
 Copy-Item -LiteralPath "$OpenGLRoot/bin/x64/glew32.dll" -Destination $outputRoot
 New-Item -ItemType Directory -Force "$outputRoot/assets" | Out-Null
-Copy-Item -LiteralPath "$repoRoot/rooms/school/assets/art-class-still-life-v2.png" -Destination "$outputRoot/assets"
+Copy-Item -LiteralPath "$repoRoot/project_code/Out_of_Scale/rooms/school/assets/art-class-still-life-v2.png" -Destination "$outputRoot/assets"
 Push-Location $outputRoot
 try {
     & cmd.exe /d /c $batch *> performance.log

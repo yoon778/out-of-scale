@@ -137,18 +137,18 @@
 
 조경안은 병영 뒤 산비탈의 숲을 건물 양옆까지 이어 그린다. 낮은 돌 옹벽과 외곽 관리 통로가 병영과 입구를 잇고, 발판을 놓는 중앙 공간을 둘러싼다.
 
-[연병장 배치도](<rooms/military/design/산악 연병장 배치도.png>) · [연병장 Blender 원본](<rooms/military/design/연병장.blend>)
+[연병장 배치도](<project_code/Out_of_Scale/rooms/military/design/산악 연병장 배치도.png>) · [연병장 Blender 원본](<project_code/Out_of_Scale/rooms/military/design/연병장.blend>)
 
 ### 추가 구성 후보
 
 1. 관물대를 모두 정리한 순간 짧은 TV 전원음을 추가한다.
 2. 참호 앞에 작은 훈련 안내판을 둔다. 빛을 옆으로 움직이면 그림자가 반대쪽으로 움직인다는 그림 한 장을 두어, 달 배치를 스스로 실험할 수 있게 한다.
 
-[기존 Blender 맵](<rooms/military/design/군대 방 맵.blend>) · [생활관 미리보기](<rooms/military/design/군대 방 맵 미리보기.png>) · [초기 구성도](<rooms/military/design/군대 방 구성도.png>) · [초기 3D 예시](<rooms/military/design/군대 방 3D 예시.blend>)
+[기존 Blender 맵](<project_code/Out_of_Scale/rooms/military/design/군대 방 맵.blend>) · [생활관 미리보기](<project_code/Out_of_Scale/rooms/military/design/군대 방 맵 미리보기.png>) · [초기 구성도](<project_code/Out_of_Scale/rooms/military/design/군대 방 구성도.png>) · [초기 3D 예시](<project_code/Out_of_Scale/rooms/military/design/군대 방 3D 예시.blend>)
 
 ## 6. 회사 — 다가오는 맞은편 회사방
 
-현재 회사방과 같은 방이 맞은편에 보이지 않을 만큼 멀리 있다. 현재 방에는 출구가 없고 맞은편 방에만 EXIT가 있다. 회사에서 일을 하거나 소품을 조작할 때마다 그 방이 가까워진다. [회사 상세 기획](docs/office-room-design.md)과 [실행 안내](rooms/office/README.md)에 구현을 기록한다.
+현재 회사방과 같은 방이 맞은편에 보이지 않을 만큼 멀리 있다. 현재 방에는 출구가 없고 맞은편 방에만 EXIT가 있다. 회사에서 일을 하거나 소품을 조작할 때마다 그 방이 가까워진다. [회사 상세 기획](docs/office-room-design.md)과 [실행 안내](project_code/Out_of_Scale/rooms/office/README.md)에 구현을 기록한다.
 
 1. 의자를 E로 조작하면 앉아서 타이핑한 뒤 일어난다. 업무 중 낮이 밤으로 바뀌고, 업무를 마치면 맞은편 회사방이 다가온다.
 2. 모니터·스탠드 조작, 문서 출력, 서류 정리, 커피 마시기, 결재 도장 찍기, 폐문서 세단, 일력 넘기기, 업무 카드 옮기기도 접근에 반영된다. 의자를 포함한 사물 10종을 원하는 순서로 한 번씩 조작할 수 있다. 커피는 마신 뒤 컵을 제자리에 내려놓으면 진행에 반영된다.
@@ -181,11 +181,11 @@
 
 기억 홀에는 주인공의 같은 별 낙서 공책이 네 시기에 걸쳐 나온다. 학교에는 공책만, 생활관에는 접은 편지가 끼워진 공책, 회사에는 사원증이 끼워진 공책이 놓인다. 내 방 책장에는 공책·편지·사원증이 함께 있다. 그 흔적이 보이는 소품을 키우고 쌓아 출구에 닿는 동안 사물 배치만으로 이야기를 전달한다.
 
-[내 방 Blender 원본](<rooms/home/design/내 방.blend>) · [모델링 작업 기록](docs/tasks/B-020.md)
+[내 방 Blender 원본](<project_code/Out_of_Scale/rooms/home/design/내 방.blend>) · [모델링 작업 기록](docs/tasks/B-020.md)
 
 ### 컴퓨터 화면과 실제 물체
 
-본체는 책상 아래, 모니터는 오른쪽 벽에 둔다. 약 2.8m 안에서 화면을 조준하고 E로 클릭한다. `1_7`, `1_12`, `1_14`, `1_18`, `1_26`의 도형과 실습 조작은 [B-035](docs/tasks/B-035.md)와 [실습 출처](rooms/home/coursework/SOURCES.md)에 기록한다. ‘열쇠’ 파일만 실물 하나를 출력한다.
+본체는 책상 아래, 모니터는 오른쪽 벽에 둔다. 약 2.8m 안에서 화면을 조준하고 E로 클릭한다. `1_7`, `1_12`, `1_14`, `1_18`, `1_26`의 도형과 실습 조작은 [B-035](docs/tasks/B-035.md)와 [실습 출처](project_code/Out_of_Scale/rooms/home/coursework/SOURCES.md)에 기록한다. ‘열쇠’ 파일만 실물 하나를 출력한다.
 
 
 
@@ -265,7 +265,7 @@ project_code/
     Out_of_Scale.vcxproj
     main.cpp               실행 진입점과 플레이어·방 조합
     src/core/              Player.h / Player.cpp
-rooms/
+project_code/Out_of_Scale/rooms/
   test/                    TestRoom.h / TestRoom.cpp
   shared/                  두 방이 쓰는 조준·원근 계산과 그리기
   school/                  SchoolRoom.h / SchoolRoom.cpp

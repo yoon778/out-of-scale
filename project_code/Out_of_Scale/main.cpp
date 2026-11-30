@@ -2,12 +2,12 @@
 #include "src/core/MovementAudio.h"
 #include "src/core/Player.h"
 #include "src/core/PauseMenu.h"
-#include "../../rooms/home/HomeRoom.h"
-#include "../../rooms/military/MilitaryRoom.h"
-#include "../../rooms/shared/MapPreview.h"
-#include "../../rooms/office/OfficeRoom.h"
-#include "../../rooms/school/SchoolPreview.h"
-#include "../../rooms/test/TestRoom.h"
+#include "rooms/home/HomeRoom.h"
+#include "rooms/military/MilitaryRoom.h"
+#include "rooms/shared/MapPreview.h"
+#include "rooms/office/OfficeRoom.h"
+#include "rooms/school/SchoolPreview.h"
+#include "rooms/test/TestRoom.h"
 
 #include <GL/glew.h>
 #include <GL/glfw3.h>

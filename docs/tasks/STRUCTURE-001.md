@@ -23,3 +23,12 @@
 - 공유 확인: origin/main TEAM 및 origin/yoon778 B-052.
 - 이번 검증: Git 변경 범위 확인. 당시 검증은 위 기록을 참고하며 새 실행 검증은 STRUCTURE-001에서 진행한다.
 - 로컬 커밋: 이 기록과 함께 저장. 원격 푸시와 main 통합 미수행.
+
+## 2026-11-30 — 코드 이동
+- rooms 전체를 project_code/Out_of_Scale/rooms로 이동. 기존 추적 파일 누락 없음.
+- C++ 상대 include, vcxproj 및 filters, 기존 검사 스크립트의 경로를 갱신. 회사 헤더와 inc 파일을 솔루션 탐색기에 등록.
+- assets, docs, 서류들, 기존 build는 원위치 보존. build의 실행 파일은 현재 코드 확인용으로 사용하지 않는다.
+- 이전 작업 기록의 경로는 당시 이력으로 보존한다.
+
+- 정적 검증: C++ 따옴표 include 누락 0, 통합/학교 프로젝트 소스 항목 경로 전부 존재.
+- Visual Studio 솔루션 경로가 현재 저장소의 project_code/Out_of_Scale/Out_of_Scale.slnx이고 Debug x64임을 UI에서 확인.

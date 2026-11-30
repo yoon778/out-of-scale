@@ -90,7 +90,7 @@ https://blog.playstation.com/2020/07/01/the-recursive-world-simulation-puzzle-ma
 ### 확인한 기존 내 방 기획과 코드
 
 - 공식 기획 7절은 내 방 책상에 학교·군대·회사 모형과 내 방 모형이 함께 있는 구성을 명시한다. 내 방 모형의 스탠드·책장·벽·문은 실제 방과 연동하는 것이 기획이다.
-- 현재 `rooms/home/HomeRoom.cpp`의 `roomMiniatureScale`은 0.10이다. 책장·벽·문·빗장 퍼즐은 구현되어 있다. 학교·회사 모형 및 스탠드 조명 연동은 공식 문서상 후속 작업이므로 이미 완성된 것으로 취급하지 않는다.
+- 현재 `project_code/Out_of_Scale/rooms/home/HomeRoom.cpp`의 `roomMiniatureScale`은 0.10이다. 책장·벽·문·빗장 퍼즐은 구현되어 있다. 학교·회사 모형 및 스탠드 조명 연동은 공식 문서상 후속 작업이므로 이미 완성된 것으로 취급하지 않는다.
 - 현재 `main.cpp`는 회사 완료 후 `HomeRoom::spawnEye`로 플레이어를 재생성한다. 이 기획의 연속 입장은 현재 구현에 없다. 구현 시 문턱 위치·시선·이동을 인계하는 경계 변경이 필요하다.
 - 내 방 담당은 최윤서다. 이 문서는 회사 연결 제안이며 내 방 코드·공식 퍼즐 규칙을 직접 수정하지 않는다.
 

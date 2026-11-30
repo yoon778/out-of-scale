@@ -23,40 +23,40 @@
     <ClCompile Include="src\core\PauseMenu.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\rooms\test\TestRoom.cpp">
+    <ClCompile Include="rooms\test\TestRoom.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\rooms\home\HomeRoom.cpp">
+    <ClCompile Include="rooms\home\HomeRoom.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\rooms\home\HomeFinale.cpp">
+    <ClCompile Include="rooms\home\HomeFinale.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\rooms\home\ComputerScreen.cpp">
+    <ClCompile Include="rooms\home\ComputerScreen.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\rooms\home\CourseworkLabs.cpp">
+    <ClCompile Include="rooms\home\CourseworkLabs.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\rooms\military\MilitaryRoom.cpp">
+    <ClCompile Include="rooms\military\MilitaryRoom.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\rooms\military\ParadeGround.cpp">
+    <ClCompile Include="rooms\military\ParadeGround.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\rooms\shared\BoxRenderer.cpp">
+    <ClCompile Include="rooms\shared\BoxRenderer.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\rooms\school\SchoolRoom.cpp">
+    <ClCompile Include="rooms\school\SchoolRoom.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\rooms\school\SchoolCorridor.cpp">
+    <ClCompile Include="rooms\school\SchoolCorridor.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\rooms\school\SchoolRenderer.cpp">
+    <ClCompile Include="rooms\school\SchoolRenderer.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\rooms\school\SchoolPreview.cpp">
+    <ClCompile Include="rooms\school\SchoolPreview.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
   </ItemGroup>
@@ -73,58 +73,58 @@
     <ClInclude Include="src\core\PauseMenu.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\test\TestRoom.h">
+    <ClInclude Include="rooms\test\TestRoom.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\home\HomeRoom.h">
+    <ClInclude Include="rooms\home\HomeRoom.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\home\HomeFinale.h">
+    <ClInclude Include="rooms\home\HomeFinale.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\home\HomeFinaleVisual.h">
+    <ClInclude Include="rooms\home\HomeFinaleVisual.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\home\ComputerScreen.h">
+    <ClInclude Include="rooms\home\ComputerScreen.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\home\CourseworkLabs.h">
+    <ClInclude Include="rooms\home\CourseworkLabs.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\home\HomeGeometry.inc">
+    <ClInclude Include="rooms\home\HomeGeometry.inc">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\military\MilitaryRoom.h">
+    <ClInclude Include="rooms\military\MilitaryRoom.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\military\MilitaryGeometry.inc">
+    <ClInclude Include="rooms\military\MilitaryGeometry.inc">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\military\ParadeGround.h">
+    <ClInclude Include="rooms\military\ParadeGround.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\military\ParadeGeometry.inc">
+    <ClInclude Include="rooms\military\ParadeGeometry.inc">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\shared\BoxRenderer.h">
+    <ClInclude Include="rooms\shared\BoxRenderer.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\shared\MapPreview.h">
+    <ClInclude Include="rooms\shared\MapPreview.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\shared\PerspectiveCarry.h">
+    <ClInclude Include="rooms\shared\PerspectiveCarry.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\school\SchoolRoom.h">
+    <ClInclude Include="rooms\school\SchoolRoom.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\school\SchoolCorridor.h">
+    <ClInclude Include="rooms\school\SchoolCorridor.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\school\SchoolRenderer.h">
+    <ClInclude Include="rooms\school\SchoolRenderer.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\rooms\school\SchoolPreview.h">
+    <ClInclude Include="rooms\school\SchoolPreview.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
   </ItemGroup>

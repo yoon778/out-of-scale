@@ -24,7 +24,7 @@ void testTitle(GLFWwindow*, const char*);
 #define main teamMain
 #include "../main.cpp"
 #undef main
-#include "../../../rooms/school/SchoolPreview.cpp"
+#include "../rooms/school/SchoolPreview.cpp"
 #include "../src/core/Player.cpp"
 #undef glfwPollEvents
 #undef glfwGetTime
