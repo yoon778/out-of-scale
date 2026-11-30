@@ -13,6 +13,7 @@ public:
 
     void look(double x, double y);
     void resetMouseSample();
+    void resetLookSample() { hasMouseSample = false; }
     void jump();
     void setSprinting(bool enabled) { sprinting = enabled; }
     void update(GLFWwindow* window, float elapsed, float floorHalfSize, bool roomControlsHeight = false);

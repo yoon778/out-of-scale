@@ -15,7 +15,9 @@ struct Application {
     school::PreviewNavigation* navigation;
     const school::PreviewPause* sharedPause;
     bool paused = false, jump = false, sample = false;
+    bool dragging = false;
     double mouseX = 0, mouseY = 0, mouseResumeAt = 0;
+    bool remotePlay() const { return navigation && navigation->remotePlay; }
 };
 Application& app(GLFWwindow* window) {
     return *static_cast<Application*>(glfwGetWindowUserPointer(window));
@@ -30,9 +32,10 @@ void pause(GLFWwindow* window, bool paused) {
         state.camera.focusTime = 0;
     }
     state.sample = false;
+    state.dragging = false;
     state.jump = false;
     state.mouseResumeAt = glfwGetTime() + 0.12;
-    glfwSetInputMode(window, GLFW_CURSOR, paused ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED);
+    glfwSetInputMode(window, GLFW_CURSOR, paused || state.remotePlay() ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED);
     glfwGetCursorPos(window, &state.mouseX, &state.mouseY);
 }
 void syncPause(GLFWwindow* window, const school::PreviewPause& sharedPause) {
@@ -50,13 +53,14 @@ void drawPauseMenu(school::Renderer& r, int width, int height) {
     r.text(L"R      학교 처음부터", x + 38 * scale, y + 125 * scale, 31 * scale);
     r.text(L"Q      종료", x + 38 * scale, y + 168 * scale, 31 * scale);
 }
-void drawSchoolControls(school::Renderer& r, int width, int height) {
+void drawSchoolControls(school::Renderer& r, int width, int height, bool remotePlay = false) {
     const float scale = std::min(width / 1280.f, height / 800.f);
     const float x = width / 2.f - 250 * scale, y = height / 2.f + 166 * scale;
     r.overlay(width, height);
     r.panel(x, y, 500 * scale, 164 * scale, {.12f, .22f, .18f});
     r.text(L"조작법", x + 22 * scale, y + 9 * scale, 28 * scale);
-    r.text(L"WASD 이동   ·   마우스 시점   ·   E 조작   ·   Space 점프",
+    r.text(remotePlay ? L"WASD 이동 · 왼쪽 버튼 드래그 · E 조작 · Space 점프"
+                      : L"WASD 이동   ·   마우스 시점   ·   E 조작   ·   Space 점프",
            x + 22 * scale, y + 43 * scale, 23 * scale);
     r.text(L"공책은 E로 놓습니다. 멀리 놓으면 커집니다.",
            x + 22 * scale, y + 77 * scale, 21 * scale);
@@ -498,7 +502,7 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
             if (navigation->restoreFullscreen) navigation->restoreFullscreen(window);
             int width, height;
             glfwGetFramebufferSize(window, &width, &height);
-            if (width <= 0 || height <= 0 || !glfwGetWindowAttrib(window, GLFW_FOCUSED)) {
+            if (width <= 0 || height <= 0) {
                 entranceAudio.pause();
                 glfwWaitEventsTimeout(0.05);
                 previous = glfwGetTime();
@@ -513,7 +517,10 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
             entranceCamera.pitch += 0.055f * remaining;
             state.room.draw(renderer, entranceCamera, width, height, false);
             const bool finished = navigation->drawEntrance(width, height, progress);
-            if (!finished) entranceAudio.follow(elapsed);
+            if (!finished && glfwGetWindowAttrib(window, GLFW_FOCUSED))
+                entranceAudio.follow(elapsed);
+            else
+                entranceAudio.pause();
             glfwSwapBuffers(window);
             if (finished) break;
             const double now = glfwGetTime();
@@ -525,7 +532,7 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
     glfwSetWindowUserPointer(window, &state);
     glfwSetCursorPosCallback(window, [](GLFWwindow* w, double x, double y) {
         auto& a = app(w);
-        if (a.paused || !glfwGetWindowAttrib(w, GLFW_FOCUSED)) {
+        if (a.paused || !glfwGetWindowAttrib(w, GLFW_FOCUSED) || (a.remotePlay() && !a.dragging)) {
             a.sample = false;
             return;
         }
@@ -609,17 +616,23 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
         a.mouseResumeAt = glfwGetTime();
     });
     if (captureFolder.empty()) {
-        if (sharedPause) {
+        if (sharedPause || state.remotePlay()) {
             glfwSetMouseButtonCallback(window, [](GLFWwindow* w, int button, int action, int) {
                 auto& a = app(w);
-                if (a.paused && button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS &&
-                    glfwGetWindowAttrib(w, GLFW_FOCUSED)) {
+                if (button != GLFW_MOUSE_BUTTON_LEFT || !glfwGetWindowAttrib(w, GLFW_FOCUSED)) return;
+                if (a.remotePlay()) {
+                    a.dragging = !a.paused && action == GLFW_PRESS;
+                    a.sample = false;
+                }
+                if (a.sharedPause && a.paused && action == GLFW_PRESS) {
                     a.sharedPause->click(a.sharedPause->context, w);
                     syncPause(w, *a.sharedPause);
                 }
             });
         }
-        pause(window, sharedPause && sharedPause->isPaused(sharedPause->context));
+        const bool focused = glfwGetWindowAttrib(window, GLFW_FOCUSED);
+        if (!focused && sharedPause) sharedPause->setPaused(sharedPause->context, true);
+        pause(window, !focused || (sharedPause && sharedPause->isPaused(sharedPause->context)));
     }
     if (!captureFolder.empty()) {
         std::filesystem::create_directories(captureFolder);
@@ -784,7 +797,7 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
         else if (state.paused)
             drawPauseMenu(renderer, width, height);
         if (state.paused)
-            drawSchoolControls(renderer, width, height);
+            drawSchoolControls(renderer, width, height, state.remotePlay());
         glfwSwapBuffers(window);
     }
     state.room.stopAdjustingProjector();
@@ -795,10 +808,10 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
     glfwSetCursorPosCallback(window, nullptr);
     glfwSetKeyCallback(window, nullptr);
     glfwSetWindowFocusCallback(window, nullptr);
-    if (sharedPause)
+    if (sharedPause || state.remotePlay())
         glfwSetMouseButtonCallback(window, nullptr);
     glfwSetWindowUserPointer(window, nullptr);
-    if (navigation)
+    if (navigation && !state.remotePlay())
         glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
     return 0;
 }

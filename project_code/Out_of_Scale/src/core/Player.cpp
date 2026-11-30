@@ -32,7 +32,7 @@ void Player::look(double x, double y) {
 }
 
 void Player::resetMouseSample() {
-    hasMouseSample = false;
+    resetLookSample();
     horizontalVelocity = {};
 }
 

@@ -38,6 +38,10 @@ GLFWwindow* testWindow = nullptr;
 int frames = 0, phaseFrames = 0, schoolVisits = 0, militaryVisits = 0;
 int checks = 0, failures = 0;
 bool walking = false, standalone = false, stairShortcut = false;
+bool entranceTest = false;
+bool fitDisplayTest = false;
+bool remoteInputTest = false, remoteOfficeTest = false;
+int entranceFinishedFrame = 0;
 enum class Phase { none, school, military, office } phase = Phase::none;
 glm::vec3 stoppedSchool{}, stoppedMilitary{}, lastMilitary{};
 std::filesystem::path output;
@@ -55,6 +59,22 @@ void press(int key) {
     if (callback)
         callback(testWindow, key, 0, GLFW_PRESS, 0);
 }
+void dragLook() {
+    auto mouse = glfwSetMouseButtonCallback(testWindow, nullptr);
+    glfwSetMouseButtonCallback(testWindow, mouse);
+    auto motion = glfwSetCursorPosCallback(testWindow, nullptr);
+    glfwSetCursorPosCallback(testWindow, motion);
+    mouse(testWindow, GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS, 0);
+    motion(testWindow, 200, 200);
+    motion(testWindow, 320, 215);
+    mouse(testWindow, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE, 0);
+}
+void movePointer() {
+    auto motion = glfwSetCursorPosCallback(testWindow, nullptr);
+    glfwSetCursorPosCallback(testWindow, motion);
+    motion(testWindow, 400, 240);
+    motion(testWindow, 500, 240);
+}
 void approachExit(school::Camera& camera) {
     camera = school::Camera();
     camera.feet = {23.55f, .6f, -21.05f};
@@ -66,9 +86,11 @@ void approachExit(school::Camera& camera) {
 double testTime() { return frames / 60.0; }
 int testKey(GLFWwindow*, int key) { return walking && key == GLFW_KEY_W ? GLFW_PRESS : GLFW_RELEASE; }
 int testAttrib(GLFWwindow* window, int attribute) {
-    return attribute == GLFW_FOCUSED ? GLFW_TRUE : glfwGetWindowAttrib(window, attribute);
+    if (attribute == GLFW_FOCUSED)
+        return entranceTest && phaseFrames < 200 ? GLFW_FALSE : GLFW_TRUE;
+    return glfwGetWindowAttrib(window, attribute);
 }
-GLFWmonitor* testPrimaryMonitor() { return nullptr; } // Never move a hidden test onto a monitor.
+GLFWmonitor* testPrimaryMonitor() { return fitDisplayTest ? glfwGetPrimaryMonitor() : nullptr; }
 void testTitle(GLFWwindow*, const char* title) {
     const std::string value(title);
     if (value == "Out of Scale | School") {
@@ -91,6 +113,55 @@ void testPoll() {
         glfwSetWindowShouldClose(testWindow, GLFW_TRUE);
         return;
     }
+    if (entranceTest) {
+        if (phaseFrames == 195) {
+            check(glfwGetWindowUserPointer(testWindow) && app(testWindow).paused &&
+                  glfwGetInputMode(testWindow, GLFW_CURSOR) == GLFW_CURSOR_NORMAL,
+                  "school reached without focus stays paused with the cursor available");
+        }
+        if (phaseFrames == 201) {
+            check(entranceFinishedFrame > 0 && entranceFinishedFrame < 200,
+                  "accepted title start reaches school before window focus returns");
+            if (glfwGetWindowUserPointer(testWindow)) {
+                press(GLFW_KEY_ESCAPE);
+                check(!app(testWindow).paused &&
+                      glfwGetInputMode(testWindow, GLFW_CURSOR) ==
+                          (remoteInputTest ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED),
+                      "Escape resumes play and restores the configured cursor mode");
+            }
+            if (!remoteInputTest) glfwSetWindowShouldClose(testWindow, GLFW_TRUE);
+        }
+        if (remoteInputTest && phaseFrames == 213) {
+            auto& state = app(testWindow);
+            check(glfwGetInputMode(testWindow, GLFW_CURSOR) == GLFW_CURSOR_NORMAL,
+                  "remote school leaves the cursor in normal mode");
+            const float before = state.camera.yaw;
+            movePointer();
+            check(state.camera.yaw == before, "remote school ignores pointer motion outside a drag");
+            dragLook();
+            const float after = state.camera.yaw;
+            movePointer();
+            check(after > before && state.camera.yaw == after,
+                  "remote school turns during drag and stops turning after release");
+            glfwSetWindowShouldClose(testWindow, GLFW_TRUE);
+        }
+        return;
+    }
+    if (remoteOfficeTest) {
+        auto& scene = sceneFor<OfficeRoom>(testWindow);
+        check(glfwGetInputMode(testWindow, GLFW_CURSOR) == GLFW_CURSOR_NORMAL,
+              "remote office leaves the cursor in normal mode");
+        const auto before = scene.player.viewDirection();
+        movePointer();
+        check(scene.player.viewDirection() == before, "remote office ignores pointer motion outside a drag");
+        dragLook();
+        const auto after = scene.player.viewDirection();
+        movePointer();
+        check(after != before && scene.player.viewDirection() == after,
+              "remote office turns during drag and stops turning after release");
+        glfwSetWindowShouldClose(testWindow, GLFW_TRUE);
+        return;
+    }
     if (stairShortcut) {
         if (frames == 1) press(GLFW_KEY_F9);
         if (frames == 2 || frames == 4 || frames == 6) {
@@ -103,8 +174,8 @@ void testPoll() {
             check(!state.pause->isPaused() && !state.room.inspectingWindow() && !state.room.escaped(),
                   "F9 restores active movement without completing the puzzle");
             check(state.room.corridor().loops()==0 && !state.room.corridor().roomUnlocked() &&
-                  state.room.corridor().moonState()==OfficeCorridor::MoonState::Sky,
-                  "F9 resets lap, lock and moon state");
+                  !state.room.corridor().holdingLamp(),
+                  "F9 resets lap, lock and lamp state");
             if(frames==2) {
                 state.player=Player{OfficeCorridor::point(25),1};
                 auto callback=glfwSetKeyCallback(testWindow,nullptr);
@@ -234,6 +305,47 @@ int main(int argc, char** argv) {
     frames = phaseFrames = 0;standalone=false;stairShortcut=true;walking=false;
     check(runGame(testWindow, Map::School)==0,"F9 shortcut callback flow completes");
     check(glGetError()==GL_NO_ERROR,"F9 stair entry renders without OpenGL errors");
+    entranceTest = true;
+    for (bool remote : {false, true}) {
+        glfwSetWindowShouldClose(testWindow, GLFW_FALSE);
+        frames = phaseFrames = entranceFinishedFrame = 0;
+        remoteInputTest = remote;
+        glfwSetInputMode(testWindow, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+        school::PreviewState preview;
+        school::PreviewNavigation navigation;
+        navigation.remotePlay = remote;
+        navigation.drawEntrance = [](int, int, float progress) {
+            if (progress < 1.f) return false;
+            entranceFinishedFrame = phaseFrames;
+            return true;
+        };
+        check(school::runPreview(testWindow, preview, {}, &navigation) == 0,
+              "school entrance loop exits after the focus interruption");
+    }
+    glfwSetWindowShouldClose(testWindow, GLFW_FALSE);
+    entranceTest = false;
+    remoteOfficeTest = true;
+    frames = phaseFrames = 0;
+    check(runGame(testWindow, Map::Office, false, true) == 0, "remote office callback flow completes");
+    check(glGetError() == GL_NO_ERROR, "remote input checks render without OpenGL errors");
+    if (GLFWmonitor* monitor = glfwGetPrimaryMonitor()) {
+        const GLFWvidmode* mode = glfwGetVideoMode(monitor);
+        if (mode) {
+            fitDisplayTest = true;
+            glfwSetWindowSize(testWindow, 640, 400);
+            frames += 60;
+            check(!fitGameWindow(testWindow), "decorated remote window retains the chosen window size");
+            glfwSetWindowAttrib(testWindow, GLFW_DECORATED, GLFW_FALSE);
+            check(fitGameWindow(testWindow), "borderless game window follows the primary monitor");
+            int monitorX, monitorY, x, y, width, height;
+            glfwGetMonitorPos(monitor, &monitorX, &monitorY);
+            glfwGetWindowPos(testWindow, &x, &y);
+            glfwGetWindowSize(testWindow, &width, &height);
+            check(!glfwGetWindowMonitor(testWindow) && x == monitorX && y == monitorY &&
+                  width == mode->width && height == mode->height,
+                  "window fills the primary monitor without switching to exclusive fullscreen");
+        }
+    }
     glfwDestroyWindow(testWindow);
     glfwTerminate();
     std::cout << checks << " checks, " << failures << " failures\n";

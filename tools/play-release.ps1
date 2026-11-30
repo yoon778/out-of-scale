@@ -1,5 +1,6 @@
 param(
     [switch]$BuildOnly,
+    [switch]$Remote,
     [string]$VisualStudioRoot,
     [string]$OpenGLRoot = "$env:USERPROFILE/source/libs/OpenGL"
 )
@@ -39,7 +40,8 @@ try {
     if (!$BuildOnly) {
         Push-Location (Split-Path -Parent $target)
         try {
-            & $target
+            $gameArguments = @(if ($Remote) { '--remote' })
+            & $target @gameArguments
             if ($LASTEXITCODE -ne 0) { throw "Game exited with code $LASTEXITCODE." }
         } finally {
             Pop-Location

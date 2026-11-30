@@ -499,7 +499,7 @@ bool PauseMenu::showTitle(GLFWwindow* window, bool (*restoreFullscreen)(GLFWwind
             drawMenu(window, width, height, titleTexture_, true, input.quitSelected);
             glfwSwapBuffers(window);
         }
-        glfwWaitEvents();
+        glfwWaitEventsTimeout(0.25);
     }
     glfwSetCursorPosCallback(window, nullptr);
     glfwSetKeyCallback(window, nullptr);

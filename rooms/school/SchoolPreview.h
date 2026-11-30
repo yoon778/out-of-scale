@@ -29,6 +29,7 @@ struct PreviewNavigation {
     void (*afterUpdate)(void*, GLFWwindow*) = nullptr;
     // Draw over the first classroom view until the opening finishes.
     std::function<bool(int, int, float)> drawEntrance;
+    bool remotePlay = false;
 };
 
 int runPreview(GLFWwindow* window, PreviewState& preview, const std::string& captureFolder = {},
