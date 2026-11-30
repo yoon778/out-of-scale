@@ -712,7 +712,34 @@ void corridorChecks() {
         const auto showcase=officeOverlook::showcaseModel(base);
         const auto inGallery=[&](glm::vec3 p){return glm::vec3(showcase*glm::vec4(p,1));};
         const auto focus=inGallery(officeShowcase::focus);
-        at=drive(corridor,at,overlook,60);
+        const auto blockedStraight=corridor.resolve(at,overlook,&grounded);
+        check(blockedStraight.z>officeOverlook::passageEnd && grounded,
+              "the passage end wall prevents a straight walk to the balcony");
+        const glm::vec3 entrance{exitX,base+1.65f,officeOverlook::guardEntryZ};
+        const glm::vec3 guardEntry{officeOverlook::guardCenter,entrance.y,entrance.z};
+        const glm::vec3 guardView{guardEntry.x,guardEntry.y,officeOverlook::guardExitZ};
+        const glm::vec3 balconyGate{exitX,guardView.y,guardView.z};
+        at=drive(corridor,drive(corridor,at,entrance,60),guardEntry,60);
+        check(glm::distance(at,guardEntry)<.1f && officeOverlook::inGuardRoom(at),
+              "the stair exit leads through the guard room entrance");
+        at=drive(corridor,at,guardView,60);
+        const auto gateStop=corridor.resolve(at,balconyGate,&grounded);
+        check(gateStop.x>officeOverlook::passageRight && grounded,
+              "the guard room shutter blocks the balcony before viewing CCTV");
+        const auto deskStop=corridor.resolve({8.1f,at.y,-41.f},{9.6f,at.y,-41.f},&grounded);
+        check(deskStop.x<8.75f && grounded,"the guard desk blocks movement at the edge of the room");
+        const glm::vec3 board{corridor.carHandle(at).x+1.35f,at.y,-39.7f};
+        corridor.interact(board,face(board,corridor.carHandle(board)));
+        check(!corridor.busy(),"the car cannot be boarded before watching the guard monitors");
+        const auto screens=face(at,{at.x,base+1.84f,officeGuard::screenZ});
+        corridor.update(1.f,at,-screens);
+        check(!corridor.guardViewed(),"entering the guard room without looking does not open the shutter");
+        for(int channel=0;channel<officeGuard::channels;++channel) {
+            corridor.update(.20f,at,screens);
+            shot(channel==officeGuard::channels-1?"78-stair-guard-monitors.ppm":nullptr,at,screens,false);
+        }
+        check(corridor.guardViewed(),"looking at the monitor wall opens the balcony shutter");
+        at=drive(corridor,drive(corridor,at,balconyGate,60),overlook,60);
         at=corridor.resolve(at,overlook,&grounded);
         check(glm::distance(at,overlook)<.06f && grounded && !corridor.busy(),
               "the marked Penrose observation point is reachable on foot through the exit");
@@ -757,7 +784,7 @@ void corridorChecks() {
         const auto boarding=corridor;
         check(corridor.busy() && !corridor.finished(),"E boards the vehicle without completing the office immediately");
         auto resetRide=corridor;resetRide.enter();
-        check(!resetRide.busy() && !resetRide.finished() && resetRide.carTime()<0,
+        check(!resetRide.busy() && !resetRide.finished() && resetRide.carTime()<0 && !resetRide.guardViewed(),
               "F9 reset removes boarding and resets the parked vehicle route");
         const auto pausedEye=corridor.carEye();corridor.update(0,at);
         check(glm::distance(pausedEye,corridor.carEye())<.0001f && corridor.carTime()==0,"pause freezes boarding and the car clock");
@@ -1108,6 +1135,10 @@ void officePoll() {
             OfficeCorridor::point(OfficeCorridor::routeLength+OfficeCorridor::lampStation-.9f,-.45f),
             {officeStairSpace::exitX,-27.15f,-35.25f},
             {officeStairSpace::exitX,-27.15f,-38.1f},
+            {officeStairSpace::exitX,-27.15f,officeOverlook::guardEntryZ},
+            {officeOverlook::guardCenter,-27.15f,officeOverlook::guardEntryZ},
+            {officeOverlook::guardCenter,-27.15f,officeOverlook::guardExitZ},
+            {officeStairSpace::exitX,-27.15f,officeOverlook::guardExitZ},
             officeOverlook::observation(-28.8f),
             {officeCar::handle(-28.8f).x+1.35f,-27.15f,officeStairSpace::observationZ},
             {officeCar::handle(-28.8f).x+1.35f,-27.15f,-39.7f}};
@@ -1117,7 +1148,8 @@ void officePoll() {
         if(index<targetCount && glm::distance(eye,targets[index])<.15f &&
            (index!=6 || scene.room.corridor().moonState()==OfficeCorridor::MoonState::Rolling) &&
            (index!=7 || scene.room.corridor().holdingLamp()) &&
-           (index!=8 || scene.room.corridor().exitAngle()>85)) {
+           (index!=8 || scene.room.corridor().exitAngle()>85) &&
+           (index!=12 || scene.room.corridor().guardViewed())) {
             ++index;aiming=false;
         }
         if(index==4 && !corridorLoopVerified) {
@@ -1167,6 +1199,11 @@ void officePoll() {
                       "real player reveals the exit while still holding the lamp");
                 press(GLFW_KEY_E);exitPressed=true;
             }
+            return;
+        }
+        if(index==12 && glm::distance(eye,targets[12])<.15f) {
+            walking=false;
+            scene.player=Player(worldEye,glm::pi<float>());
             return;
         }
         if(index>=targetCount) {

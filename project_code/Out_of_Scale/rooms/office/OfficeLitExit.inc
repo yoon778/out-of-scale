@@ -70,8 +70,26 @@ inline void OfficeCorridor::drawExit(const glm::mat4& vp,glm::vec3 eye,const Box
     hud.flush();
     hud.label(L"EXIT",{officeStairSpace::exitX,base+2.36f,panelZ+.035f},{.24f,0,0},{0,.074f,0},
               glm::mix(wallColor*.85f,glm::vec3(.95f,.97f,.78f),reveal));
+    if(reveal>=.99f) {
+        // The same door frame identifies this threshold from either camera side.
+        for(float facing:{-1.f,1.f}) {
+            const float z=panelZ+facing*.039f;
+            for(float x:{exitHinge+.047f,exitHinge-panelWidth-.047f}) {
+                hud.quad({x,base+panelHeight*.5f,z},{.047f,0,0},{0,panelHeight*.5f,0},{.15f,.18f,.16f});
+                for(int stripe=0;stripe<13;++stripe) {
+                    const float y=base+.04f+stripe*.16f;
+                    const glm::vec3 a{x-.047f,y,z+facing*.003f},b{x+.047f,y+.06f,z+facing*.003f};
+                    const glm::vec3 up{0,.071f,0},amber{.90f,.66f,.29f};
+                    hud.triangle(a,b,b+up,amber);hud.triangle(a,b+up,a+up,amber);
+                }
+            }
+        }
+        hud.quad({officeStairSpace::exitX,base+2.36f,panelZ-.02f},{-.34f,0,0},{0,.12f,0},sign);
+        hud.flush();
+        hud.label(L"EXIT",{officeStairSpace::exitX,base+2.36f,panelZ-.025f},{-.24f,0,0},{0,.074f,0},{.95f,.97f,.78f});
+    }
 
     if(std::abs(base-(levelBase(eye)-flightDrop))<.1f)
-        officeOverlook::draw(vp,eye,base,hud);
+        officeOverlook::draw(vp,eye,base,hud,guardGate_);
     officeStorage::draw(vp,base,renderer);
 }

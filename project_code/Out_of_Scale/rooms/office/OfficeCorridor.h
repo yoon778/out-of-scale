@@ -12,6 +12,7 @@
 
 #include "OfficeStorage.h"
 #include "OfficeOverlook.h"
+#include "OfficeGuardStation.h"
 #include "OfficeCarEscape.h"
 #include "OfficeTrafficPuzzle.h"
 #include "OfficeRoadPuzzles.h"
@@ -73,6 +74,7 @@ public:
     void trafficLook(float dx,float dy) { if(roads_.started)roads_.look(dx,dy);else if(trafficActive()) traffic_.look(dx,dy); }
     void trafficDrive(float input,float side=0) { drive_=glm::clamp(input,-1.f,1.f);strafe_=glm::clamp(side,-1.f,1.f); }
     bool busy() const { return carTime_>=0; }
+    bool guardViewed() const { return guardViewed_; }
     float carTime() const { return carTime_; }
     glm::vec3 carHandle(glm::vec3 eye) const { return officeCar::handle(floorAt(eye)); }
     bool carAimed(glm::vec3 eye,glm::vec3 direction) const {
@@ -177,6 +179,14 @@ public:
                           bool drawSurface=true,bool reuseDepth=false) const;
     void drawCarriedLamp(const glm::mat4&,const BoxRenderer&,glm::vec3,glm::vec3) const;
 private:
+    void drawScene(const glm::mat4&,glm::vec3,glm::vec3,const BoxRenderer&,school::Renderer&,int,int,bool) const;
+    void drawGuardFeed(int index,float floor,const BoxRenderer&,school::Renderer&) const;
+    mutable std::shared_ptr<officeGuard::MonitorFeeds> guardFeeds_;
+    mutable float guardFeedFloor_=0.f;
+    float guardClock_=0.f;
+    float guardWatch_=0.f;
+    bool guardViewed_=false;
+    float guardGate_=0.f;
     bool officeEntrance_=false;
     OfficeTrafficPuzzle traffic_;
     OfficeRoadPuzzles roads_;
@@ -251,15 +261,14 @@ private:
     }
     bool clear(glm::vec3 p) const {
         if(officeOverlook::contains(p.x,p.z) && officeCar::blocks(p)) return false;
+        if(officeOverlook::guardDeskBlocks(p)) return false;
         for(float x:{-.25f,.25f}) for(float z:{-.25f,.25f})
             if(!inside(p.x+x,p.z+z) && !inOfficePassage(p+glm::vec3(x,0,z))) return false;
         if(exitContact(p,.27f,exitAngle_)) return false;
         if(p.x> -2.65f && p.x<3.01f && std::abs(p.z-panelZ)<.27f &&
            std::abs(p.x-officeStairSpace::exitX)>panelWidth*.5f-.25f) return false;
         if(officeStorage::blocksPlayer(p,floorAt(p))) return false;
-        if(p.z>officeStairSpace::galleryJoinZ-.25f && p.z<panelZ+.25f &&
-           (std::abs(p.x-officeStairSpace::passageRight-.05f)<.3f ||
-            std::abs(p.x-officeStairSpace::passageLeft+.05f)<.3f)) return false;
+        if(officeOverlook::blocksRoute(p,guardGate_>=1.f)) return false;
         const float t=-p.z;
         // Fixed service casing on the main landing.
         if(p.x>.32f && p.x<2.48f && t>3.45f && t<9.55f) return false;

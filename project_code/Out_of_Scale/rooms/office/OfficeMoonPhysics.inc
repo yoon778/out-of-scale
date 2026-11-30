@@ -45,11 +45,19 @@ inline void OfficeCorridor::collideMoon(glm::vec3& position,glm::vec3& velocity)
                     vertex(i)+forward(i)*(edgeLength-miter)+right(i)*halfWidth);
         }
         using namespace officeStairSpace;
-        segment({passageLeft-.05f,0,exitZ},{passageLeft-.05f,0,galleryJoinZ},.05f);
-        for(size_t i=1;i+1<officeOverlook::outline.size();++i) {
-            const auto a=officeOverlook::outline[i],b=officeOverlook::outline[i+1];
+        const auto& outline=officeOverlook::outline;
+        for(size_t i=0;i+1<outline.size();++i) {
+            const auto a=outline[i],b=outline[i+1];
             segment({a.x,0,a.y},{b.x,0,b.y},.04f);
         }
+        const float wallX=passageRight+.05f,end=officeOverlook::passageEnd;
+        segment({passageLeft-.05f,0,exitZ},{passageLeft-.05f,0,end},.05f);
+        segment({passageLeft,0,end},{wallX,0,end},.06f);
+        segment({wallX,0,officeOverlook::guardBack},{wallX,0,officeOverlook::guardEntryFront},.05f);
+        segment({wallX,0,end},{wallX,0,officeOverlook::guardExitFront},.05f);
+        segment({wallX,0,officeOverlook::guardExitBack},{wallX,0,balconyEdgeZ},.05f);
+        if(guardGate_<1.f)
+            segment({wallX,0,officeOverlook::guardExitBack},{wallX,0,officeOverlook::guardExitFront},.05f);
         segment({-2.4f,0,panelZ},{exitHinge-panelWidth,0,panelZ},.02f);
         segment({exitHinge,0,panelZ},{2.76f,0,panelZ},.02f);
         const auto leafEnd=glm::vec3(exitModel(0,exitAngle_)*glm::vec4(-panelWidth,0,0,1));

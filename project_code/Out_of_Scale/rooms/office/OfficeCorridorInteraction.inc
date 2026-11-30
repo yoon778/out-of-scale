@@ -5,15 +5,17 @@ inline bool OfficeCorridor::lampAimed(glm::vec3 eye,glm::vec3 direction) const {
 }
 inline const wchar_t* OfficeCorridor::label(glm::vec3 eye,glm::vec3 direction) const {
     if(busy()) return L"";
-    if(carAimed(eye,direction)) return L"E · 차에 타고 퇴근하기";
+    if(carAimed(eye,direction)) return guardGate_>=1.f?L"E · 차에 타고 퇴근하기":L"먼저 경비실 CCTV를 확인하세요";
     if(exitAimed(eye,direction)) {
         if(exitRequested_) return exitAngle_>=88.f?L"열린 출구로 걸어가세요":L"출구가 열리는 중";
         if(exitReveal_>=1.f) return L"E · 출구 열기";
         if(holdingLamp_) return L"문이 드러날 때까지 스탠드 빛을 비추세요";
     }
     if(exitAngle_>75.f && eye.z<panelZ && officeOverlook::contains(eye.x,eye.z)) {
-        if(eye.z>officeStairSpace::observationZ+.28f && eye.x>=officeStairSpace::passageLeft)
-            return L"통로 끝 바닥 표식에서 정면을 바라보세요";
+        if(officeOverlook::inGuardRoom(eye))
+            return guardViewed_?L"CCTV 확인 완료 · 발코니 출구로":L"CCTV를 바라보면 발코니 출구가 열립니다";
+        if(eye.z>officeOverlook::passageEnd)
+            return L"통로 끝의 경비실로 들어가세요";
         if(eye.x>=officeStairSpace::passageLeft)
             return L"계단을 보며 왼쪽으로 걸어 보세요";
         return L"발코니를 따라 승차장으로 이동하세요";
@@ -45,6 +47,7 @@ inline const wchar_t* OfficeCorridor::label(glm::vec3 eye,glm::vec3 direction) c
 inline void OfficeCorridor::interact(glm::vec3 eye,glm::vec3 direction) {
     if(busy()) { if(roads_.started)roads_.interact();else if(trafficActive()) traffic_.interact(carTime_);return; }
     if(carAimed(eye,direction)) {
+        if(guardGate_<1.f) return;
         carTime_=0;carClock_=0;carBoardEye_=eye;carBoardDirection_=direction;return;
     }
     if(exitAimed(eye,direction) && (holdingLamp_ || exitReveal_>=1.f)) {
@@ -78,6 +81,14 @@ inline void OfficeCorridor::update(float dt,glm::vec3 eye,glm::vec3 direction) {
         door_=glm::smoothstep(0.f,1.1f,doorTime_);
     }
     updateExit(dt,eye,direction);
+    if(exitAngle_>75.f) {
+        guardClock_+=dt;
+        if(!guardViewed_) {
+            guardWatch_=officeGuard::watching(eye,direction,floorAt(eye))?guardWatch_+dt:0.f;
+            guardViewed_=guardWatch_>=officeGuard::watchSeconds;
+        }
+        if(guardViewed_) guardGate_=std::min(1.f,guardGate_+dt*2.1f);
+    }
     updateMoon(dt,eye);
 }
 
