@@ -259,24 +259,21 @@ Chrome 원격 데스크톱에서는 Visual Studio 프로젝트 속성의 디버�
 Blender에서 고정 구조물과 움직이는 소품을 분리한다. 움직이는 소품은 자체 원점 기준으로 내보내고 시작 위치·회전·크기는 방의 배치 정보에 둔다. 방마다 출입구 기준점과 방향을 기록하고, 통합할 때 팀에서 합의한 축·단위·바닥 높이에 맞춰 복도를 연결한다.
 
 ```text
-project_code/
-  Out_of_Scale/
-    Out_of_Scale.slnx
-    Out_of_Scale.vcxproj
-    main.cpp               실행 진입점과 플레이어·방 조합
-    src/core/              Player.h / Player.cpp
-project_code/Out_of_Scale/rooms/
-  test/                    TestRoom.h / TestRoom.cpp
-  shared/                  두 방이 쓰는 조준·원근 계산과 그리기
-  school/                  SchoolRoom.h / SchoolRoom.cpp
-  military/                MilitaryRoom.h / MilitaryRoom.cpp
-    MilitaryGeometry.inc   Blender Entry 장면에서 내보낸 게임용 메시
-    design/                구성도, Blender 원본, 미리보기, 메시 내보내기 스크립트
-    assets/                군대 방에서 불러올 모델과 전용 효과음
-  office/                  OfficeRoom.h / OfficeRoom.cpp
-  home/                    HomeRoom.h / HomeRoom.cpp
-assets/
-  shared/                  네 방에서 함께 쓰는 리소스
+project_code/Out_of_Scale/
+  Out_of_Scale.slnx        Visual Studio 통합 솔루션
+  Out_of_Scale.vcxproj     통합 프로젝트
+  main.cpp                게임 진입점
+  src/core/               공통 입력·오디오·메뉴
+  rooms/
+    test/                 테스트 방
+    shared/               공통 조준·원근 계산·그리기
+    school/               학교
+    military/             군대
+    office/               회사
+    home/                 내 방
+  assets/                 타이틀 리소스
+  tests/                  통합 검사
+assets/audio/             공용 음악·효과음
 ```
 
 방마다 같은 방식으로 묶는다. 구성도·원본·미리보기는 각 방의 `design/`에, 게임에서 직접 불러오는 파일은 각 방의 `assets/`에 둔다. 코드와 리소스 폴더는 실제 작업이 시작될 때 만든다.

@@ -38,3 +38,14 @@
 - 기존 루트 실행 바로가기는 VS 안내만 출력하도록 변경. 원래 구현은 보존 커밋에 있고 게임의 --remote 기능은 그대로 유지.
 - 프로젝트 출력/디버거 작업 경로를 고정하고 x64 호스트 및 main.cpp UTF-8을 명시. origin/yoon778 B-052에서 확인한 동일 Debug 오류 방지 설정이다.
 - 실제 변경 파일은 이 커밋의 Git 파일 목록을 기준으로 한다. 검증: 경로/인코딩/공백 검사. VS 빌드·실행은 다음 기록에서 결과를 남긴다.
+
+- 보존 검증: 이동 전 1cfd433과 비교, 게임 소스 80개는 include 경로를 제외한 본문 동일. 기타 리소스/설정 68개 동일. 이전 루트 rooms는 빈 숨김 캐시 디렉터리까지 정리됨.
+
+## Visual Studio 검증
+- Debug x64 빌드 1개 성공, 0개 실패 (Visual Studio UI, 약 2분 11초). 출력은 project_code/Out_of_Scale/x64/Debug/Out_of_Scale.exe.
+- 첫 F5 실행에서 디버거 설정 오류를 확인. 로컬 Windows 디버거와 실행 대상 $(TargetPath)를 프로젝트에 명시하여 복구 진행.
+
+- F5 실행 오류는 `$(TargetPath)`/`$(TargetDir)` 지정 후에도 재현됐다. 디버거 명령과 작업 디렉터리를 출력 설정과 동일한 `$(ProjectDir)x64\$(Configuration)\` 기반으로 명시하자 Visual Studio F5 실행에 성공했다. 별도 exe 실행은 하지 않았다.
+- Visual Studio가 실행한 프로세스 경로가 현재 저장소의 x64/Debug/Out_of_Scale.exe임을 확인했다. 초기 타이틀 이미지 정상 표시. 시작 클릭 후 창 제목 School, F3 후 Office로 바뀌었다.
+- 자동 캡처는 타이틀 이미지를 계속 반환하여 학교·회사 실제 렌더링 성공은 아직 단정할 수 없다. 사용자에게 현재 보이는 화면을 확인 요청했다.
+- 현재 안내 문서 링크 검사 누락 0. 프로젝트 직접 리소스 복사 입력 4개 모두 존재. git diff --check 통과.

@@ -45,7 +45,9 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup>
     <OutDir>$(ProjectDir)x64\$(Configuration)\</OutDir>
-    <LocalDebuggerWorkingDirectory>$(TargetDir)</LocalDebuggerWorkingDirectory>
+    <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
+    <LocalDebuggerCommand>$(ProjectDir)x64\$(Configuration)\$(ProjectName).exe</LocalDebuggerCommand>
+    <LocalDebuggerWorkingDirectory>$(ProjectDir)x64\$(Configuration)\</LocalDebuggerWorkingDirectory>
     <IntDir>$([System.Environment]::GetFolderPath(SpecialFolder.LocalApplicationData))\out-of-scale\build\$([MSBuild]::StableStringHash('$(MSBuildProjectFullPath)'))\$(Platform)\$(Configuration)\</IntDir>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
