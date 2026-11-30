@@ -642,6 +642,79 @@ bool MilitaryRoom::pressesPad(const glm::vec3& padCenter) const {
            plate.bounds.contains(horizontal(padCenter));
 }
 
+std::optional<glm::vec3> MilitaryRoom::barracksArrivalEye() const {
+    RoomSolids storage;
+    const auto solids = barracksSolids(storage, objects_, heldObject_, equipmentCabinetOpen_, false);
+    const auto canStandAt = [&](const glm::vec3& eye) {
+        return eye.y + headClearance <= barracksCeiling &&
+               fitsSupply(footprint(eye, glm::vec2{playerRadius})) &&
+               std::none_of(solids.begin(), solids.end(), [&](const Solid& solid) {
+                   return overlapsPlayer(solid, eye);
+               });
+    };
+    if (canStandAt(spawnEye)) {
+        return spawnEye;
+    }
+
+    // A nearest free point lies beside a box edge or a room edge. Keep a small
+    // gap so the first walking step does not start on a collision boundary.
+    constexpr float margin = playerRadius + placementClearance;
+    std::vector<float> xCandidates{spawnEye.x, supply.min.x + margin, supply.max.x - margin};
+    std::vector<float> zCandidates{spawnEye.z, supply.min.y + margin, supply.max.y - margin};
+    std::vector<float> supportHeights;
+    for (const auto& solid : solids) {
+        xCandidates.insert(xCandidates.end(), {solid.bounds.min.x - margin, solid.bounds.max.x + margin,
+                                               (solid.bounds.min.x + solid.bounds.max.x) * 0.5f});
+        zCandidates.insert(zCandidates.end(), {solid.bounds.min.y - margin, solid.bounds.max.y + margin,
+                                               (solid.bounds.min.y + solid.bounds.max.y) * 0.5f});
+        if (solid.top > 0.0f && solid.top + playerEyeHeight + headClearance <= barracksCeiling) {
+            supportHeights.push_back(solid.top);
+        }
+    }
+    const auto sortUnique = [](std::vector<float>& values) {
+        std::sort(values.begin(), values.end());
+        values.erase(std::unique(values.begin(), values.end()), values.end());
+    };
+    sortUnique(xCandidates);
+    sortUnique(zCandidates);
+    sortUnique(supportHeights);
+
+    const auto nearestAtHeight = [&](float height) -> std::optional<glm::vec3> {
+        std::optional<glm::vec3> nearest;
+        float nearestDistance = std::numeric_limits<float>::infinity();
+        for (float x : xCandidates) {
+            for (float z : zCandidates) {
+                const glm::vec3 eye{x, height + playerEyeHeight, z};
+                if (!canStandAt(eye)) {
+                    continue;
+                }
+                const auto bounds = footprint(eye, glm::vec2{playerRadius});
+                if (std::abs(landingHeight(bounds, height, solids) - height) > contactTolerance) {
+                    continue;
+                }
+                const auto offset = eye - spawnEye;
+                const float distance = glm::dot(offset, offset);
+                if (distance < nearestDistance) {
+                    nearestDistance = distance;
+                    nearest = eye;
+                }
+            }
+        }
+        return nearest;
+    };
+    if (const auto floor = nearestAtHeight(0.0f)) {
+        return floor;
+    }
+    // A crowded floor can still have a clear, supported top. Never return an
+    // overlapping spawn when even those standing places are unavailable.
+    for (float height : supportHeights) {
+        if (const auto supported = nearestAtHeight(height)) {
+            return supported;
+        }
+    }
+    return std::nullopt;
+}
+
 bool MilitaryRoom::returnToBarracks() {
     if (inBarracks()) {
         return false;

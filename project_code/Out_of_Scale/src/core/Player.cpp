@@ -96,7 +96,7 @@ void Player::move(GLFWwindow* window, float elapsed, float floorHalfSize) {
     const glm::vec3 sideways = glm::cross(facing, worldUp);
     glm::vec3 movement = facing * static_cast<float>(forward) + sideways * static_cast<float>(right);
     movement /= std::max(1.0f, glm::length(movement));
-    const glm::vec3 target = movement * walkSpeed;
+    const glm::vec3 target = movement * walkSpeed * (sprinting ? 1.8f : 1.0f);
     const float response = glm::length(movement) > 0.001f ? 26.0f : 42.0f;
     const float blend = -std::expm1(-response * elapsed);
     // Integrate the exponential velocity, so distance as well as speed is FPS-independent.

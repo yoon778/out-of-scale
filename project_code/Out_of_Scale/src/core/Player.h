@@ -14,10 +14,12 @@ public:
     void look(double x, double y);
     void resetMouseSample();
     void jump();
+    void setSprinting(bool enabled) { sprinting = enabled; }
     void update(GLFWwindow* window, float elapsed, float floorHalfSize, bool roomControlsHeight = false);
     void setHorizontalPosition(const glm::vec3& position);
     void setRoomPosition(const glm::vec3& position, bool roomGrounded);
     glm::vec3 eyePosition() const;
+    bool isGrounded() const { return grounded; }
     glm::vec3 viewDirection() const;
     glm::mat4 view() const;
 
@@ -32,6 +34,7 @@ private:
     float pitch;
     float verticalSpeed = 0.0f;
     bool grounded = true;
+    bool sprinting = false;
     double lastMouseX = 0.0;
     double lastMouseY = 0.0;
     bool hasMouseSample = false;

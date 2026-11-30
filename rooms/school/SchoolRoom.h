@@ -54,6 +54,7 @@ class SchoolRoom {
     bool toggleNotebook(const Camera& camera);
     static constexpr glm::vec3 notebookStart{-6.27f, 1.328f, 3.80f};
     glm::vec3 notebookCenter() const { return notebook_.center; }
+    bool isCarrying() const { return notebookRatio_ > 0.0f || corridor_.holdingClassroomKey(); }
     bool boardsReady() const;
     static constexpr std::array<float, 4> boardX{-3.04f, -1.58f, -.12f, 1.34f};
     static constexpr int boardStopCount = 8;
@@ -66,7 +67,7 @@ class SchoolRoom {
     bool adjustingProjector() const { return adjustingProjector_; }
     bool projectorAligned() const { return projectorAligned_; }
     float boardVisibility() const;
-    void draw(Renderer& renderer, const Camera& camera, int width, int height) const;
+    void draw(Renderer& renderer, const Camera& camera, int width, int height, bool showHud = true) const;
     bool stairsReady() const { return stairsReady_; }
     bool materializing() const { return materializing_; }
     float stairFormation() const { return glm::smoothstep(0.0f, 1.0f, formation_); }

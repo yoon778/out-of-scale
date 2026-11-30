@@ -94,12 +94,20 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="src\core\Audio.cpp" />
     <ClCompile Include="src\core\Player.cpp" />
     <ClCompile Include="src\core\PauseMenu.cpp">
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <ClCompile Include="..\..\rooms\test\TestRoom.cpp" />
     <ClCompile Include="..\..\rooms\home\HomeRoom.cpp">
+      <AdditionalOptions>/bigobj /utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="..\..\rooms\home\HomeFinale.cpp" />
+    <ClCompile Include="..\..\rooms\home\ComputerScreen.cpp">
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="..\..\rooms\home\CourseworkLabs.cpp">
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <ClCompile Include="..\..\rooms\military\MilitaryRoom.cpp" />
@@ -122,9 +130,15 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\core\Player.h" />
+    <ClInclude Include="src\core\Audio.h" />
+    <ClInclude Include="src\core\MovementAudio.h" />
     <ClInclude Include="src\core\PauseMenu.h" />
     <ClInclude Include="..\..\rooms\test\TestRoom.h" />
     <ClInclude Include="..\..\rooms\home\HomeRoom.h" />
+    <ClInclude Include="..\..\rooms\home\HomeFinale.h" />
+    <ClInclude Include="..\..\rooms\home\HomeFinaleVisual.h" />
+    <ClInclude Include="..\..\rooms\home\ComputerScreen.h" />
+    <ClInclude Include="..\..\rooms\home\CourseworkLabs.h" />
     <ClInclude Include="..\..\rooms\home\HomeGeometry.inc" />
     <ClInclude Include="..\..\rooms\military\MilitaryRoom.h" />
     <ClInclude Include="..\..\rooms\military\MilitaryGeometry.inc" />
@@ -142,7 +156,37 @@
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
   <Target Name="CopySchoolArtwork" AfterTargets="Build">
+    <Copy SourceFiles="$(ProjectDir)assets\title-night-corridor.png;$(ProjectDir)assets\title-entrance.wav" DestinationFolder="$(TargetDir)assets\" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)..\..\rooms\school\assets\art-class-still-life-v2.png" DestinationFolder="$(TargetDir)assets\" SkipUnchangedFiles="true" />
     <Copy Condition="'$(OpenGLRoot)'!=''" SourceFiles="$(OpenGLRoot)\bin\x64\glew32.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyHomeCourseworkModel" AfterTargets="Build">
+    <MakeDir Directories="$(TargetDir)rooms\home\coursework\" />
+    <Copy SourceFiles="$(ProjectDir)..\..\rooms\home\coursework\sphere.obj" DestinationFolder="$(TargetDir)rooms\home\coursework\" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyRoomMusic" AfterTargets="Build">
+    <ItemGroup>
+      <RoomMusic Include="$(ProjectDir)..\..\assets\audio\music\school.wav" />
+      <RoomMusic Include="$(ProjectDir)..\..\assets\audio\music\military.wav" />
+      <RoomMusic Include="$(ProjectDir)..\..\assets\audio\music\office.wav" />
+      <RoomMusic Include="$(ProjectDir)..\..\assets\audio\music\home.wav" />
+      <RoomMusic Include="$(ProjectDir)..\..\assets\audio\music\finale.wav" />
+    </ItemGroup>
+    <Copy SourceFiles="@(RoomMusic)" DestinationFolder="$(TargetDir)assets\audio\music\" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopySoundEffects" AfterTargets="Build">
+    <ItemGroup>
+      <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\footstep.wav" />
+      <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\footstep_02.wav" />
+      <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\footstep_03.wav" />
+      <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\footstep_04.wav" />
+      <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\footsteps-credit.txt" />
+      <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\land.wav" />
+      <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\grab.wav" />
+      <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\place.wav" />
+      <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\bookcase.wav" />
+      <SoundEffect Include="$(ProjectDir)..\..\assets\audio\sfx\lift.wav" />
+    </ItemGroup>
+    <Copy SourceFiles="@(SoundEffect)" DestinationFolder="$(TargetDir)assets\audio\sfx\" SkipUnchangedFiles="true" />
   </Target>
 </Project>

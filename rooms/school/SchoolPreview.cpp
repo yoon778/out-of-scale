@@ -1,5 +1,6 @@
 #include "SchoolPreview.h"
 #include "SchoolRenderer.h"
+#include "../shared/TitleEntranceAudio.h"
 #include <GL/glfw3.h>
 #include <algorithm>
 #include <cmath>
@@ -487,6 +488,40 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
     school::Renderer renderer;
     if (!renderer.initialize())
         return 2;
+    if (navigation && navigation->drawEntrance) {
+        TitleEntranceAudio entranceAudio;
+        double elapsed = 0.0;
+        double previous = glfwGetTime();
+        while (!glfwWindowShouldClose(window)) {
+            glfwPollEvents();
+            if (glfwWindowShouldClose(window)) return 0;
+            if (navigation->restoreFullscreen) navigation->restoreFullscreen(window);
+            int width, height;
+            glfwGetFramebufferSize(window, &width, &height);
+            if (width <= 0 || height <= 0 || !glfwGetWindowAttrib(window, GLFW_FOCUSED)) {
+                entranceAudio.pause();
+                glfwWaitEventsTimeout(0.05);
+                previous = glfwGetTime();
+                continue;
+            }
+            constexpr double entranceDuration = 3.1;
+            const float progress = static_cast<float>(std::min(elapsed / entranceDuration, 1.0));
+            const float remaining = 1.0f - glm::smoothstep(0.44f, 1.0f, progress);
+            Camera entranceCamera = state.camera;
+            const glm::vec3 direction = state.camera.direction();
+            entranceCamera.feet -= 0.85f * remaining * glm::normalize(glm::vec3(direction.x, 0, direction.z));
+            entranceCamera.pitch += 0.055f * remaining;
+            state.room.draw(renderer, entranceCamera, width, height, false);
+            const bool finished = navigation->drawEntrance(width, height, progress);
+            if (!finished) entranceAudio.follow(elapsed);
+            glfwSwapBuffers(window);
+            if (finished) break;
+            const double now = glfwGetTime();
+            elapsed += std::min(now - previous, 0.10);
+            previous = now;
+        }
+        if (glfwWindowShouldClose(window)) return 0;
+    }
     glfwSetWindowUserPointer(window, &state);
     glfwSetCursorPosCallback(window, [](GLFWwindow* w, double x, double y) {
         auto& a = app(w);
@@ -529,7 +564,7 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
             if (consumed)
                 return;
         }
-        if (a.navigation && key >= GLFW_KEY_F2 && key <= GLFW_KEY_F4) {
+        if (a.navigation && ((key >= GLFW_KEY_F2 && key <= GLFW_KEY_F4) || key == GLFW_KEY_F9)) {
             a.navigation->requestedKey = key;
             return;
         }
@@ -735,6 +770,8 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
             if (navigation && !hadEscaped && state.room.escaped())
                 break;
         }
+        if (navigation && navigation->afterUpdate)
+            navigation->afterUpdate(navigation->frameContext, window);
         int width, height;
         glfwGetFramebufferSize(window, &width, &height);
         if (width <= 0 || height <= 0) {

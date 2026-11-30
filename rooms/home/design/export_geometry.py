@@ -1,4 +1,4 @@
-"""Export the twelve bedroom mesh ranges with baked vertex colors for OpenGL.
+"""Export the twenty-two bedroom mesh ranges with baked vertex colors for OpenGL.
 
 blender --background "내 방.blend" --python export_geometry.py
 """
@@ -12,10 +12,18 @@ import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'shared' / 'design'))
+from material_bake import sample_surface
+
 
 GROUP_NAMES = (
     "Interior", "Shell", "IntactWall", "BrokenWall", "MiniWalls",
     "Shelf", "Door", "Rpg", "Rack", "MiniBrokenWall", "LatchMounts", "LatchBolt",
+    "CabinetLeftDoor", "CabinetRightDoor", "CabinetMiniatures",
+    "LockSocket", "SchoolDiorama", "MilitaryDiorama", "OfficeDiorama",
+    "HomeDioramaBase",
+    "PictureDoor", "Crate",
 )
 LIGHT_DIRECTION = Vector((-0.65, 0.65, -0.25)).normalized()
 
@@ -83,9 +91,12 @@ def lit_color(surface, position, normal, tree, group):
     if emission:
         brightness = 0.92 if emission < 1.0 else 1.0
         return tuple(min(1.0, component ** (1 / 2.2) * brightness) for component in base)
-    directional = max(0.0, normal.dot(LIGHT_DIRECTION))
+    base, shading_normal, highlight = sample_surface(surface, position, normal, LIGHT_DIRECTION)
+    directional = max(0.0, shading_normal.dot(LIGHT_DIRECTION))
     shade = 0.67 + directional * 0.28
-    if group not in ("Shelf", "Door", "Rpg", "Rack", "MiniWalls", "LatchMounts", "LatchBolt"):
+    if group not in ("Shelf", "Door", "Rpg", "Rack", "MiniWalls", "LatchMounts", "LatchBolt",
+                     "CabinetLeftDoor", "CabinetRightDoor", "LockSocket", "SchoolDiorama",
+                     "MilitaryDiorama", "OfficeDiorama", "HomeDioramaBase", "PictureDoor", "Crate"):
         shade *= ambient_occlusion(tree, position, normal)
         # Soft daylight falloff and warm worklamp pools baked into the actual surfaces.
         daylight = math.exp(-((position.x + 5.1) / 3.6) ** 2
@@ -95,7 +106,7 @@ def lit_color(surface, position, normal, tree, group):
                               - ((position.z - 0.5) / 1.6) ** 2)
     else:
         warm = 0.0
-    return tuple(min(1.0, component ** (1 / 2.2) * (shade + warm * tint))
+    return tuple(min(1.0, max(0.0, component) ** (1 / 2.2) * (shade + warm * tint) + highlight)
                  for component, tint in zip(base, (1.0, 0.64, 0.25)))
 
 
