@@ -19,37 +19,25 @@ inline void wheel(school::Renderer& hud,glm::vec3 p,float angle) {
     }
     hud.line(p,p-glm::vec3(.22f,0,0),.065f,yellow);
 }
-inline void bridge(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles& p,const BoxRenderer& boxes,school::Renderer& hud) {
-    const float half=1.7f-std::abs(p.panelSide),offset=p.panelHeight*.6f;
+// Fixed mesh baked from the driver's arrival view. The inspection walk changes
+// parallax only on the physical left bank. See design/bake_canal.py.
+inline void bridge(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,school::Renderer& hud) {
     boxes.begin(vp);
-    for(float side:{-1.f,1.f}) {
-        // Suspended facade panels border a negative road shape at different depths.
-        for(int n=0;n<2;++n) {
-            const float x=-31+side*(half+1.6f),z=-191.5f-n*7.f;
-            boxes.drawBox({x,ground+1.8f+offset,z},{3.2f,3.6f,5.5f},{.48f,.53f,.52f});
-            for(int k=0;k<3;++k)boxes.drawBox({x,ground+.6f+k*1.05f+offset,z+2.76f},{2.95f,.035f,.02f},{.29f,.36f,.37f});
-        }
-        boxes.drawBox({-31+side*5.6f,ground+3,-195.5f},{.25f,6,17.5f},{.29f,.34f,.33f});
+    boxes.drawBox({-34.2f,ground-2.125f,-195.5f},{14.f,.24f,15.f},{.16f,.36f,.40f});
+    boxes.drawBox({-34.2f,ground-1.f,-203.19f},{14.f,2.f,.36f},{.34f,.38f,.37f});
+    boxes.drawBox({-34.2f,ground-1.f,-187.81f},{14.f,2.f,.36f},{.28f,.32f,.32f});
+    boxes.drawBox({-31,ground-.22f,-195.5f},{4.6f,.44f,15.f},{.26f,.30f,.31f});
+    boxes.drawBox({-26.4f,ground-.12f,-195.5f},{2.2f,.46f,15.2f},{.48f,.48f,.44f});
+    for(float z=-188;z>=-203;z-=3.f) {
+        boxes.drawBox({-25.46f,ground+.58f,z},{.09f,1.16f,.09f},{.33f,.34f,.30f});
     }
-    boxes.drawBox({-31,ground+6.1f,-195.5f},{11.6f,.3f,.35f},{.78f,.58f,.27f});
-    // Preview becomes a solid slab only when both clearance and elevation fit.
-    if(p.bridgeBuilt || p.bridgeFits()) {
-        boxes.drawBox({-31,ground-.16f,-195.5f},{half*2,.32f,15.1f},{.34f,.43f,.44f});
-        for(float side:{-1.f,1.f})boxes.drawBox({-31+side*(half-.15f),ground+.02f,-195.5f},{.08f,.025f,15},{.92f,.83f,.56f});
-        for(float z=-190;z> -203;z-=3)boxes.drawBox({-31,ground+.025f,z},{.1f,.03f,1.6f},{.82f,.82f,.72f});
-    }
+    boxes.drawBox({-25.46f,ground+1.12f,-195.5f},{.09f,.09f,15.3f},{.76f,.64f,.39f});
+    struct Face { glm::vec3 a,b,c,d,color; };
+    static const Face surfaces[]={
+#include "OfficeCanalMesh.inc"
+    };
     hud.begin(vp,eye);
-    for(float side:{-1.f,1.f}) {
-        const float x=-31+side*half;
-        hud.line({x,ground+offset,-188},{x,ground+offset,-203},.075f,{.85f,.83f,.64f});
-        for(float z:{-191.5f,-198.5f})hud.line({x+side*1.6f,ground+3.6f+offset,z},{x+side*1.6f,ground+6.1f,z},.035f,{.17f,.22f,.23f});
-    }
-    for(int i=1;i<=2;++i) {
-        auto c=p.control(i);wheel(hud,c,(i==1?p.panelSide:p.panelHeight)*4);
-        hud.line(c+glm::vec3(.1f,-.4f,0),{-25.3f,ground+6.1f,c.z},.035f,{.2f,.26f,.26f});
-        hud.line({-25.3f,ground+6.1f,c.z},{-25.3f,ground+6.1f,-195.5f},.035f,{.2f,.26f,.26f});
-        hud.sign(i==1?L"↔":L"↕",c+glm::vec3(-.03f,.53f,0),{0,0,.25f},{0,.19f,0});
-    }
+    for(const auto& f:surfaces) quad(hud,f.a,f.b,f.c,f.d,f.color);
     hud.flush();
 }
 inline glm::vec3 boardPoint(glm::vec3 point,float angle) {
@@ -112,8 +100,8 @@ inline void billboard(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles&
     for(float side:{-1.f,1.f}) hud.line(center+right*(side*4.3f)-glm::vec3(0,3.15f,0),center+right*(side*4.3f)+glm::vec3(0,3.2f,0),.22f,{.25f,.3f,.31f});
     for(float y:{-3.1f,3.15f})hud.line(center-right*4.4f+glm::vec3(0,y,0),center+right*4.4f+glm::vec3(0,y,0),.2f,{.25f,.3f,.31f});
     hud.sign(L"도시 너머, 새로운 일상",center+glm::vec3(0,2.65f,.04f),right*3.4f,{0,.24f,0});
-    wheel(hud,p.control(3),p.boardAngle*8);
-    hud.line(p.control(3)+glm::vec3(.12f,-.5f,0),{-25.08f,ground+.1f,-227},.07f,{.31f,.36f,.35f});
+    wheel(hud,p.control(),p.boardAngle*8);
+    hud.line(p.control()+glm::vec3(.12f,-.5f,0),{-25.08f,ground+.1f,-227},.07f,{.31f,.36f,.35f});
     hud.line({-25.08f,ground+.1f,-227},center-glm::vec3(0,2.9f,0),.07f,{.31f,.36f,.35f});
     if(!p.billboardOpen)hud.quad(center,right*4.2f,{0,3.05f,0},{.45f,.59f,.64f});
     hud.flush();
@@ -125,23 +113,21 @@ inline void draw(const glm::mat4& projection,const OfficeRoadPuzzles& p,const Bo
     const auto vp=officeCar::driverProjection(projection,framing)*glm::lookAt(eye,eye+p.direction(),glm::vec3(0,1,0));
     glClearColor(.43f,.5f,.53f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);glEnable(GL_DEPTH_TEST);
     officeCity::draw(vp,eye,boxes,47,true);
-    bridge(vp,eye,p,boxes,hud);
+    bridge(vp,eye,boxes,hud);
     billboard(vp,eye,p,boxes,hud);
     hud.begin(vp,eye);
     // Railings bound safe foot areas without placing props on their walking lane.
     for(auto range:std::array<glm::vec2,2>{{{-170,-187},{-211,-225}}}) {
-        for(float x:{-33.15f,-25.35f}) {
+        for(float x:{range.x==-170?-39.2f:-33.15f,-25.35f}) {
             hud.line({x,ground+1,range.x},{x,ground+1,range.y},.07f,{.72f,.61f,.34f});
             for(float z=range.x;z>=range.y;z-=3)hud.line({x,ground,z},{x,ground+1.15f,z},.07f,{.29f,.34f,.34f});
         }
         hud.line({-28.f,ground+1,range.x+.4f},{-25.35f,ground+1,range.x+.4f},.07f,{.72f,.61f,.34f});
     }
-    // The edge rail leaves the eventual vehicle corridor clear.
-    for(float x:{-36.f,-26.f})hud.line({x,ground+1,-187.5f},{x+(x< -31?2.5f:0.f),ground+1,-187.5f},.1f,{.8f,.62f,.29f});
     hud.flush();
     const auto model=p.model();officeCar::drawCar(vp,eye,47,boxes,hud,&model,p.doorAngle(),framing);
     if(p.heldControl) {
-        const auto target=p.control(p.heldControl)-glm::vec3(.2f,0,0);
+        const auto target=p.control()-glm::vec3(.2f,0,0);
         hud.begin(vp,eye);hud.line(eye+glm::vec3(.2f,-.55f,0),target,.07f,{.32f,.38f,.4f});hud.box(target,{.12f,.09f,.08f},{.7f,.53f,.4f});hud.flush();
     }
     if(width>0 && height>0) {

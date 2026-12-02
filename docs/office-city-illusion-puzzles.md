@@ -8,7 +8,7 @@
 
 ## 2026-12-02 재설계 초안
 
-회사 도시 구간의 P1과 P2를 다룬다. 아래의 2026-11-30 기획과 함께 보려면 [재설계 작업 기록](tasks/OFFICE-CITY-REDESIGN-001.md)을 참고한다.
+2026-12-02 게임 코드에 반영했다. [구현 형상 비교](images/office-road-redesign-preview.png)는 도로 메시와 룸미러 투영 좌표로 그린 오프라인 미리보기다. Visual Studio 실행 화면은 TEST 연결 후 확인한다. 아래의 2026-11-30 기획과 함께 보려면 [재설계 작업 기록](tasks/OFFICE-CITY-REDESIGN-001.md)을 참고한다.
 
 ### P1 — 룸미러 속 골목을 실물로 만들기
 

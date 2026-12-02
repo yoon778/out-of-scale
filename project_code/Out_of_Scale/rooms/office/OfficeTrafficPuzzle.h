@@ -22,7 +22,7 @@ public:
     static glm::vec3 departurePath(float t) {
         if(t<.3f) return officeCar::bezier({-16,-40,-112},{-20,-40,-112},{-17,-40,-118},{-17,-40,-122},t/.3f);
         if(t<.7f) return glm::mix(glm::vec3(-17,-40,-122),glm::vec3(-17,-40,-145),(t-.3f)/.4f);
-        return officeCar::bezier({-17,-40,-145},{-17,-40,-158},{-31,-40,-158},{-31,-40,-174},(t-.7f)/.3f);
+        return officeCar::bezier({-17,-40,-145},{-17,-40,-158},{-35.6f,-40,-158},{-35.6f,-40,-180},(t-.7f)/.3f);
     }
     static glm::vec3 departAt(float t) {
         // Parameterize the same collision-tested path by distance. Segment

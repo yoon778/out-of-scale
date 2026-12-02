@@ -33,3 +33,11 @@
 - 회사 모듈의 OfficeTrafficPuzzle.h, OfficeTrafficDraw.h, OfficeCorridorInteraction.inc, README.md, tests/OfficeTrafficTests.cpp와 tests/OfficeBlockoutTests.cpp를 수정했다.
 - 초기 시점과 정렬 시점의 단위 방향 벡터 차이는 각각 약 0.0495와 0이었다. 인식 기준은 0.008이다. Visual Studio 빌드와 게임 조작은 TEST 원격 호스트 연결 대기 상태다.
 - 학교 및 공통 입력 코드는 참조했다. 룸미러 작업을 saenu 로컬 커밋으로 기록한다. 사용자 플레이 검토 대기.
+
+## 2026-12-02 수로와 다리 구현
+
+- 상태 — 회사 차량 동선에 연결했다. 왼쪽 차선은 단면 전에 제동하고 S로 되돌아갈 수 있다. 오른쪽 차선은 그림 위로 건너 광고판 앞에 정차한다. 점검 보도에서는 수위 눈금이 평면에 길게 그려진 모습과 상판 옆면을 볼 수 있다.
+- 변경 파일 — 회사 모듈의 OfficeRoadPuzzles.h, OfficeRoadDraw.h, OfficeCanalMesh.inc, design/bake_canal.py, OfficeTrafficPuzzle.h, README.md, tests/OfficeTrafficTests.cpp, tests/OfficeBlockoutTests.cpp. 공식 기획서, docs/office-room-design.md, docs/office-city-illusion-puzzles.md, 이 작업 기록 및 [형상 비교 이미지](../images/office-road-redesign-preview.png).
+- 검증 — 수로 메시 204면이 생성기 출력과 일치한다. 102면은 실제 깊이를 갖고 102면은 오른쪽 상판에 투영했다. 별도 수식 계산으로 30·60·144Hz에서 정지 거리, 후진 복구, 도착 좌표를 확인했다. 게임에 쓰는 수로 메시와 거울 정렬 좌표로 오프라인 비교 이미지를 생성해 확인했다.
+- 미검증 — TEST 원격 Codex 호스트 조회 결과 연결이 끊겨 정확한 변경분을 전달할 수 없었다. Visual Studio Debug x64 빌드, C++ 검사 실행, 게임 플레이와 실제 화면 캡처, 사용자 조작성 평가는 미확인이다.
+- Git — 룸미러 커밋 `6e95fd6`에 이어 다리와 비교 이미지를 saenu의 다음 로컬 커밋에 기록한다. 기존 미커밋 CCTV·도시 진입 변경은 별도 작업이다. 원격 푸시 및 main 통합 미수행.

@@ -1217,7 +1217,7 @@ void officePoll() {
             }
             if(scene.room.carControls()) {
                 const auto& c=scene.room.corridor();const auto& t=c.traffic();const auto& r=c.roadPuzzles();carKey=0;
-                p1Verified |= t.finished();p2Verified |= r.bridgeBuilt;p3Verified |= r.billboardOpen;
+                p1Verified |= t.finished();p2Verified |= r.bridgeCrossing;p3Verified |= r.billboardOpen;
                 static double mx=0,my=0;
                 auto mouse=[&](float dx,float dy){auto callback=glfwSetCursorPosCallback(window,nullptr);glfwSetCursorPosCallback(window,callback);if(callback){callback(window,mx,my);mx+=dx;my+=dy;callback(window,mx,my);}};
                 auto aimCar=[&](glm::vec3 target){const auto d=glm::normalize(target-c.carEye());const auto view=c.carDirection();
@@ -1229,17 +1229,15 @@ void officePoll() {
                         else if(!t.connected) press(GLFW_KEY_E);
                         else carKey=GLFW_KEY_S;
                     } else if(t.stage==OfficeTrafficPuzzle::Stage::Reversing) carKey=GLFW_KEY_S;
+                } else if(r.stage==OfficeRoadPuzzles::Stage::Bridge) {
+                    carKey=r.safeLane()?GLFW_KEY_W:GLFW_KEY_D;
                 } else if(r.parked() && r.boarding<=0) {
-                    static int step=0;static bool board=false;
-                    if(r.stage==OfficeRoadPuzzles::Stage::Billboard && !board){board=true;step=0;}
+                    static int step=0;
                     auto walkTo=[&](glm::vec3 target){if(glm::distance(r.foot,target)<.09f)return true;aimCar(target);carKey=GLFW_KEY_W;return false;};
                     if(step==0){aimCar(r.door());press(GLFW_KEY_E);if(r.onFoot)++step;}
-                    else if(step==1){if(walkTo({-27,-40,board?-221.f:-179.f}))++step;}
-                    else if(step==2){aimCar(r.control(board?3:1));press(GLFW_KEY_E);if(r.heldControl)++step;}
-                    else if(step==3){mouse(board?-r.boardAngle/.0025f:-r.panelSide/.006f,0);press(GLFW_KEY_E);step=board?7:4;}
-                    else if(step==4){if(walkTo({-27,-40,-182}))++step;}
-                    else if(step==5){aimCar(r.control(2));press(GLFW_KEY_E);if(r.heldControl)++step;}
-                    else if(step==6){mouse(-r.panelHeight/.006f,0);press(GLFW_KEY_E);++step;}
+                    else if(step==1){if(walkTo({-27,-40,-221.f}))++step;}
+                    else if(step==2){aimCar(r.control());press(GLFW_KEY_E);if(r.heldControl)++step;}
+                    else if(step==3){mouse(-r.boardAngle/.0025f,0);press(GLFW_KEY_E);step=7;}
                     else if(step==7){if(walkTo(r.carEye()+glm::vec3(2.5f,0,-.42f)))++step;}
                     else if(step==8){aimCar(r.door());press(GLFW_KEY_E);if(!r.onFoot)++step;}
                     else {aimCar(r.carEye()+glm::vec3(0,0,-10));carKey=GLFW_KEY_W;}

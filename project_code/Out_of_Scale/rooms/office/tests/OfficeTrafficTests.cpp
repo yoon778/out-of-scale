@@ -21,7 +21,7 @@ int main(int argc,char** argv) {
           glm::distance(OfficeTrafficPuzzle::departAt(1),OfficeTrafficPuzzle::departAt(.999f))*1000.f/18.f<.1f,
           "automatic bypass starts and arrives at near-zero speed");
     for(int fps:{30,60,144}) {
-        OfficeRoadPuzzles ride;ride.begin();ride.panelSide=ride.panelHeight=0;
+        OfficeRoadPuzzles ride;ride.begin();ride.laneX=ride.rightEye;
         ride.update(1.f/fps,1,0);
         auto previous=ride.eye();float first=0,last=0,peak=0;
         for(int i=0;i<fps*10 && ride.stage==OfficeRoadPuzzles::Stage::BridgeDrive;++i) {
@@ -83,7 +83,7 @@ int main(int argc,char** argv) {
         }
         check(p.finished() && continuous,"complete continuous bypass");
         check(clear,"car swept corners clear city buildings gate and lane walls");
-        check(glm::distance(p.eye(47),glm::vec3(-31,-40,-174))<.001f,"same destination across fps");
+        check(glm::distance(p.eye(47),glm::vec3(-35.6f,-40,-180))<.001f,"same destination across fps");
         p=OfficeTrafficPuzzle{};check(!p.connected && !p.finished(),"reset clears puzzle");
     }
     for(int fps:{30,60,144}) {
@@ -92,23 +92,28 @@ int main(int argc,char** argv) {
         auto aim=[&](glm::vec3 target){auto d=glm::normalize(target-p.eye());p.lookYaw=std::atan2(d.x,-d.z);p.lookPitch=std::asin(d.y);};
         auto walk=[&](glm::vec3 target){for(int i=0;i<fps*15 && glm::distance(p.foot,target)>.08f;++i){aim(target);p.lookPitch=0;p.update(1.f/fps,1,0);}check(glm::distance(p.foot,target)<.12f,"foot route reaches control without crossing blocked car");};
         tick(120,1);check(p.stage==OfficeRoadPuzzles::Stage::Bridge,"broken bridge blocks timer and W");
+        check(p.approach==4.5f,"wrong lane brakes before the missing deck");
+        tick(5,-1);
+        check(p.approach==0,"reverse to lane selection");
         aim(p.door());p.interact();tick(1);check(p.onFoot,"door E exits car");
-        walk({-27,-40,-179});aim(p.control(1));p.interact();check(p.heldControl==1,"first winch reachable");p.look(-p.panelSide/.006f,0);p.interact();
-        check(!p.bridgeFits(),"width alone insufficient");
-        walk({-27,-40,-182});aim(p.control(2));p.interact();check(p.heldControl==2,"second winch reachable");p.look(-p.panelHeight/.006f,0);p.interact();check(p.bridgeFits(),"width and height connect");
-        walk({-28.5f,-40,-174.42f});aim(p.door());p.interact();tick(1);check(!p.onFoot,"E returns to seat");
-        p.lookYaw=p.lookPitch=0;p.update(1.f/fps,1,0);check(p.bridgeBuilt,"drive latches bridge");
+        walk({-26.5f,-40,-182});
+        walk({-26.5f,-40,-195});
+        walk({-26.5f,-40,-182});
+        walk(p.carEye()+glm::vec3(2.5f,0,-.42f));
+        aim(p.door());p.interact();tick(1);check(!p.onFoot,"E returns to seat");
+        tick(2,0,1);
+        p.lookYaw=p.lookPitch=0;p.update(1.f/fps,1,0);check(p.bridgeCrossing,"safe lane crosses painted water");
         auto previous=p.eye();bool continuous=true;
         for(int i=0;i<fps*10;++i){p.update(1.f/fps,0,0);continuous &= glm::distance(previous,p.eye())<.25f;previous=p.eye();}
         check(continuous && p.stage==OfficeRoadPuzzles::Stage::Billboard,"bridge crossing joins billboard continuously");
         tick(120,1);check(!p.billboardOpen,"wrong billboard stays solid");
-        aim(p.door());p.interact();tick(1);walk({-27,-40,-221});aim(p.control(3));p.interact();check(p.heldControl==3,"billboard crank reachable");
+        aim(p.door());p.interact();tick(1);walk({-27,-40,-221});aim(p.control());p.interact();check(p.heldControl==3,"billboard crank reachable");
         p.look(-p.boardAngle/.0025f,0);p.interact();check(!p.pictureFits(),"angle alone insufficient at wrong car distance");
         walk(p.carEye()+glm::vec3(2.5f,0,-.42f));aim(p.door());p.interact();tick(1);p.lookYaw=p.lookPitch=0;
         tick(2,-1);check(!p.billboardOpen,"backward positioning does not auto enter");
         for(int i=0;i<fps*4 && !p.billboardOpen;++i)p.update(1.f/fps,1,0);
         check(p.billboardOpen,"W enters aligned painting");p.look(700,0);tick(15);check(p.finished(),"look away retains real road to completion");
-        p=OfficeRoadPuzzles{};check(!p.started && !p.bridgeBuilt && !p.billboardOpen,"all city stages reset");
+        p=OfficeRoadPuzzles{};check(!p.started && !p.bridgeCrossing && !p.billboardOpen,"all city stages reset");
     }
     check(glfwInit()!=0,"GLFW initialize");glfwWindowHint(GLFW_VISIBLE,GLFW_FALSE);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,3);glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,3);
@@ -132,8 +137,8 @@ int main(int argc,char** argv) {
             road.boarding=frame.first;roadShot(frame.second);
         }
         road=OfficeRoadPuzzles{};road.begin();
-        roadShot("10-broken-bridge.ppm");road.onFoot=true;road.foot={-27,-40,-180};road.lookYaw=-.3f;roadShot("11-winches.ppm");
-        road.onFoot=false;road.lookYaw=0;road.panelSide=road.panelHeight=0;roadShot("12-bridge-ready.ppm");
+        roadShot("10-broken-bridge.ppm");road.onFoot=true;road.foot={-26.5f,-40,-195};road.lookYaw=-1.35f;road.lookPitch=-.35f;roadShot("11-inspection.ppm");
+        road.onFoot=false;road.lookYaw=road.lookPitch=0;road.laneX=road.rightEye;roadShot("12-bridge-ready.ppm");
         road.stage=OfficeRoadPuzzles::Stage::Billboard;roadShot("13-billboard-flat.ppm");
         road.onFoot=true;road.foot={-27,-40,-224};road.lookYaw=-.9f;roadShot("14-billboard-side.ppm");
         road.onFoot=false;road.lookYaw=0;road.boardAngle=road.slide=0;roadShot("15-painting-aligned.ppm");
