@@ -3,8 +3,8 @@ from math import cos, pi, sin, sqrt
 from projection_mesh import paint, painted_color, project, save
 
 G = -41.65
-SEAT=(-31.,-40.,-109.)
-MIRROR=(-30.73,-39.545,-110.04)
+SEAT=(-31.,-40.,-119.)
+MIRROR=(-30.73,-39.545,-120.04)
 FOCUS=(-19.,G+.16,-112.)
 NEAR_X, FAR_X=-27.35,-23.16
 
@@ -19,7 +19,7 @@ def sub(a,b):
 
 
 def reflected_eye(lean):
-    correct=(SEAT[0]+.24,*SEAT[1:])
+    correct=(SEAT[0],*SEAT[1:])
     normal=unit(tuple(x+y for x,y in zip(unit(sub(correct,MIRROR)),unit(sub(FOCUS,MIRROR)))))
     eye=(SEAT[0]+lean,*SEAT[1:])
     d=sum(x*y for x,y in zip(sub(eye,MIRROR),normal))
@@ -71,11 +71,11 @@ def alley():
 
 
 def faces():
-    eye=reflected_eye(.24)
+    eye=reflected_eye(0)
     lip=project((-19,G+.16,-112),eye,0,NEAR_X)[1]
     for points,color,layer in alley():
         yield 0,points,color
-        for tag,x,y0,y1,z0,z1 in [(1,NEAR_X,G,lip,-112.8,-108.0),
+        for tag,x,y0,y1,z0,z1 in [(1,NEAR_X,G,lip,-119.6,-114.8),
                                   (2,FAR_X,G,G+4.3,-116.90,-107.10)]:
             for triangle in paint(points,eye,0,x-.004-layer*.002,
                                   [(1,y0,y1),(2,z0,z1)]):
@@ -83,7 +83,7 @@ def faces():
 
         # The driver can also see the narrow cap of the sliding gate.
         for triangle in paint(points,eye,1,lip+.002+layer*.001,
-                              [(0,NEAR_X,NEAR_X+.15),(2,-112.8,-108.0)]):
+                              [(0,NEAR_X,NEAR_X+.15),(2,-119.6,-114.8)]):
             yield 1,triangle,painted_color(points,triangle,color)
 
 

@@ -73,13 +73,8 @@ inline void OfficeCorridor::drawScene(const glm::mat4& inputVP,glm::vec3 eye,glm
     glClearColor(.075f,.095f,.1f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
     if(roads_.started) {officeRoadDraw::draw(projection,roads_,renderer,hud,width,height);return;}
-    if(busy() && carTime_>=officeCar::cityAt) { officeTrafficDraw::draw(projection,carTime_,traffic_,renderer,hud,width,height);return; }
     if(busy() && carTime_>=officeCar::sceneAt) {
-        // The exterior is a deliberate cinematic set, independent of the
-        // repeated gameplay storey, its projective transform and puzzle props.
-        officeShowcase::draw(worldVP,worldEye,renderer,hud);
-        officeCar::drawRoad(worldVP,worldEye,renderer,hud,carTime_);
-        officeCar::drawCar(worldVP,worldEye,carTime_,renderer,hud,nullptr,0,1);
+        officeTrafficDraw::draw(projection,carTime_,traffic_,renderer,hud,width,height);
         officeCar::drawFade(hud,carTime_,width,height);
         return;
     }

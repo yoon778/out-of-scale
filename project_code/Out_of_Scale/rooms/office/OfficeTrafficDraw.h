@@ -1,5 +1,6 @@
 #pragma once
 #include "OfficeTrafficPuzzle.h"
+#include "OfficeRoadDraw.h"
 #include "../shared/QuadMesh.h"
 namespace officeTrafficDraw {
 inline constexpr glm::vec2 mirrorHalfSize{.36f,.16f};
@@ -23,8 +24,8 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,const OfficeTrafficPuzzle&
         box({-23.13f,h,-112},{.025f,.035f,9.7f},dark);
 
     const float height=state.gateTop()-ground, slide=-6.4f*opening;
-    box({state.nearGateX+.075f,height*.5f,-110.4f+slide},{.15f,height,4.8f},{.34f,.39f,.38f});
-    for(float z=-112.68f;z< -108.0f;z+=.30f)
+    box({state.nearGateX+.075f,height*.5f,-117.2f+slide},{.15f,height,4.8f},{.34f,.39f,.38f});
+    for(float z=-119.48f;z< -114.8f;z+=.30f)
         box({state.nearGateX+.007f,height*.5f,z+slide},{.018f,height-.09f,.035f},{.28f,.34f,.34f});
 
     // The two paintings share the curb, grate and loading bay geometry behind the gates.
@@ -42,7 +43,7 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,const OfficeTrafficPuzzle&
         // Keep the picture on its sight rays. As each gate retracts, uncover
         // the matching physical curb behind its moving edge, as in the school room.
         const auto distance=[&](glm::vec3 p) {
-            return face.gate==1 ? -108.f+slide-p.z : p.y-(ground+bottom);
+            return face.gate==1 ? -114.8f+slide-p.z : p.y-(ground+bottom);
         };
         const std::array<glm::vec3,4> polygon{face.a,face.b,face.c,face.d};
         std::array<glm::vec3,6> clipped;
@@ -73,12 +74,12 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,const OfficeTrafficPuzzle&
     // Different bodies, wheelbases, colours, spacing and lane offsets.
     struct Vehicle {float x,z,length,height;glm::vec3 color;};
     const Vehicle cars[]{
-        {-31,-123,4.1f,1.4f,{.44f,.18f,.16f}},
+        {-31,-125,4.1f,1.4f,{.44f,.18f,.16f}},
         {-31.3f,-130,5.3f,2.45f,{.72f,.7f,.59f}},
         {-30.9f,-139,7.3f,2.7f,{.2f,.4f,.4f}},
-        {-36.7f,-119,4.5f,1.45f,{.5f,.55f,.57f}},
-        {-36.4f,-126.5f,4.f,1.35f,{.21f,.27f,.34f}},
-        {-36.8f,-133.5f,5.2f,2.35f,{.53f,.44f,.31f}},
+        {-36.7f,-125,4.5f,1.45f,{.5f,.55f,.57f}},
+        {-36.4f,-131,4.f,1.35f,{.21f,.27f,.34f}},
+        {-36.8f,-137,5.2f,2.35f,{.53f,.44f,.31f}},
         {-36.5f,-143,4.4f,1.5f,{.52f,.55f,.47f}}};
     boxes.begin(vp);
     for(const auto& c:cars) {
@@ -118,11 +119,13 @@ inline void draw(const glm::mat4& projection,float time,const OfficeTrafficPuzzl
     glClearColor(.43f,.5f,.53f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     officeCar::drawRoad(vp,eye,boxes,hud,time,true);
     scenery(vp,eye,state,boxes,hud);
+    if(state.stage==OfficeTrafficPuzzle::Stage::Departing && eye.z < -153.f)
+        officeRoadDraw::bridge(vp,eye,OfficeRoadPuzzles{},boxes,hud);
     const auto model=state.model(time);officeCar::drawCar(vp,eye,time,boxes,hud,&model,0,1);
     hud.begin(vp,eye);
     auto mount=center-state.heading(time)*.23f;
     mount.y=model[3].y+officeCar::roofHeight-.04f;
-    hud.line(center,mount,.035f,{.12f,.16f,.17f});
+    hud.line(center+up*mirrorHalfSize.y-normal*.035f,mount,.035f,{.12f,.16f,.17f});
     hud.quad(center,right*mirrorHalfSize.x,up*mirrorHalfSize.y,{.09f,.13f,.14f});hud.flush();
     hud.mirror(center+normal*.008f,right*.33f,up*.128f,reflectionVP);
     const auto prompt=state.prompt(time);

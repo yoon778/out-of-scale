@@ -86,13 +86,13 @@ public:
     glm::vec3 carEye() const {
         if(roads_.started)return roads_.eye();
         if(trafficActive()) return traffic_.eye(carTime_);
-        return glm::mix(officeStairSpace::galleryPoint(carBoardEye_),officeCar::seat(carTime_),
+        return glm::mix(officeStairSpace::galleryPoint(carBoardEye_),officeCar::seat(),
                         glm::smoothstep(0.f,officeCar::boardSeconds,carTime_));
     }
     glm::vec3 carDirection() const {
         if(roads_.started)return roads_.direction();
         if(trafficActive()) return traffic_.direction(carTime_);
-        const auto target=officeCar::aim(carTime_);
+        const auto target=officeCar::parkedHeading;
         const float t=glm::smoothstep(0.f,officeCar::boardSeconds,carTime_);
         const float start=std::atan2(carBoardDirection_.x,carBoardDirection_.z);
         const float yaw=start+std::remainder(std::atan2(target.x,target.z)-start,glm::two_pi<float>())*t;

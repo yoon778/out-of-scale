@@ -4,9 +4,10 @@
 #include "OfficeCityStreet.h"
 #include "OfficePenroseShowcase.h"
 
-// Boarding transfers to a separate exterior set; gameplay stairs stay indoors.
+// Boarding transfers straight from the balcony to the city during the fade.
 namespace officeCar {
-inline constexpr float boardSeconds=1.2f,sceneAt=.65f,departAt=10.f,revealAt=26.f,cityAt=36.f,duration=58.f;
+inline constexpr float boardSeconds=1.2f,sceneAt=.65f;
+inline constexpr glm::vec3 cityApproachEye{-31.f,-40.f,-56.f};
 inline constexpr float roofHeight=2.76f;
 inline glm::mat4 driverProjection(glm::mat4 projection,float framing=1.f) {
     // Widen both axes equally so the windshield view keeps its proportions.
@@ -43,65 +44,21 @@ inline glm::vec3 handle(float floor) { return {-2.89f-officeStairSpace::parkingS
 inline glm::vec3 bezier(glm::vec3 a,glm::vec3 b,glm::vec3 c,glm::vec3 d,float t) {
     return a*(1-t)*(1-t)*(1-t)+b*3.f*t*(1-t)*(1-t)+c*3.f*t*t*(1-t)+d*t*t*t;
 }
-inline glm::vec3 offset(float time) {
-    if(time<=departAt) return {};
-    if(time<revealAt) {
-        const float t=glm::smoothstep(0.f,1.f,(time-departAt)/(revealAt-departAt));
-        return bezier({0,0,0},{0,0,1.1f},{-10,0,1.1f},{-14,0,0},t);
-    }
-    if(time>=cityAt) {
-        const float elapsed=glm::clamp(time-cityAt,0.f,duration-cityAt);
-        // Ease into 6 m/s over three seconds, then pass the city blocks steadily.
-        const float distance=elapsed<3.f?elapsed*elapsed:6.f*(elapsed-1.5f);
-        return {-16,0,-14-distance};
-    }
-    const float t=glm::smoothstep(0.f,1.f,(time-revealAt)/(cityAt-revealAt));
-    return bezier({-14,0,0},{-16,0,-2.2f},{-16,0,-8},{-16,0,-14},t);
-}
-inline glm::vec3 routeHeading(float time) {
-    if(time<=departAt) return {0,0,1};
-    if(time>=cityAt) return {0,0,-1};
-    const bool reveal=time<revealAt;
-    const float t=glm::smoothstep(0.f,1.f,reveal?(time-departAt)/(revealAt-departAt):(time-revealAt)/(cityAt-revealAt));
-    const glm::vec3 ab=reveal?glm::vec3(0,0,1.1f):glm::vec3(-2,0,-2.2f);
-    const glm::vec3 bc=reveal?glm::vec3(-10,0,0):glm::vec3(0,0,-5.8f);
-    const glm::vec3 cd=reveal?glm::vec3(-4,0,-1.1f):glm::vec3(0,0,-6);
-    return glm::normalize(ab*(1-t)*(1-t)+bc*2.f*t*(1-t)+cd*t*t);
-}
-inline glm::vec3 heading(float time) {
-    // Both curves stop at the reveal point; steer across their tangent change
-    // while the car is moving slowly instead of snapping the whole cabin.
-    if(time>revealAt-1.5f && time<revealAt+1.5f) {
-        const auto before=routeHeading(revealAt-1.5f),after=routeHeading(revealAt+1.5f);
-        return glm::normalize(glm::mix(before,after,glm::smoothstep(revealAt-1.5f,revealAt+1.5f,time)));
-    }
-    return routeHeading(time);
-}
-inline glm::vec3 seat(float time) { return officeStairSpace::observation+offset(time); }
-inline glm::vec3 aim(float time) {
-    const auto target=officeShowcase::focus;
-    const auto look=glm::normalize(target-seat(time)),front=heading(time);
-    const float blend=glm::smoothstep(31.f,cityAt,time);
-    const float start=std::atan2(look.x,look.z);
-    float frontYaw=std::atan2(front.x,front.z);
-    if(frontYaw<start) frontYaw+=glm::two_pi<float>();
-    const float yaw=glm::mix(start,frontYaw,blend);
-    const float pitch=std::asin(look.y)*(1-blend);
-    return {std::sin(yaw)*std::cos(pitch),std::sin(pitch),std::cos(yaw)*std::cos(pitch)};
-}
-inline glm::mat4 carModel(float time) {
-    const auto f=heading(time),r=glm::cross(f,glm::vec3(0,1,0));
+inline glm::vec3 seat() { return officeStairSpace::observation; }
+inline constexpr glm::vec3 parkedHeading{0,0,1};
+inline glm::mat4 parkedModel() {
+    const auto f=parkedHeading,r=glm::cross(f,glm::vec3(0,1,0));
     glm::mat4 m(1);m[0]=glm::vec4(r,0);m[2]=glm::vec4(f,0);
-    m[3]=glm::vec4(seat(time)+r*.35f-glm::vec3(0,1.65f,0),1);
+    m[3]=glm::vec4(seat()+r*.35f-glm::vec3(0,1.65f,0),1);
     return m;
 }
 inline bool blocks(glm::vec3 p) {
     if(p.z>officeStairSpace::exitZ) return false;
-    const auto q=glm::vec3(glm::inverse(carModel(0))*glm::vec4(officeStairSpace::galleryPoint(p),1));
+    const auto q=glm::vec3(glm::inverse(parkedModel())*glm::vec4(officeStairSpace::galleryPoint(p),1));
     return std::abs(q.x)<1.2f && std::abs(q.z)<2.45f && q.y<2.6f;
 }
-inline void drawCar(const glm::mat4& vp,glm::vec3 eye,float time,const BoxRenderer& boxes,school::Renderer& hud,const glm::mat4* overrideModel=nullptr,float doorOpen=0,float framing=0) {
-    const auto m=overrideModel?*overrideModel:carModel(time);
+inline void drawCar(const glm::mat4& vp,glm::vec3 eye,float,const BoxRenderer& boxes,school::Renderer& hud,const glm::mat4* overrideModel=nullptr,float doorOpen=0,float framing=0) {
+    const auto m=overrideModel?*overrideModel:parkedModel();
     boxes.begin(vp*m);
     const glm::vec3 paint{.14f,.24f,.3f},trim{.08f,.11f,.13f},seatColor{.22f,.25f,.24f};
     auto box=[&](glm::vec3 p,glm::vec3 size,glm::vec3 color){boxes.drawBox(p,size,color);};
@@ -145,19 +102,10 @@ inline void drawCar(const glm::mat4& vp,glm::vec3 eye,float time,const BoxRender
     }
     hud.flush();
 }
-inline void drawRoad(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,school::Renderer& hud,float time=0,bool puzzles=false) {
+inline void drawRoad(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,school::Renderer&,float time=0,bool puzzles=false) {
     officeCity::draw(vp,eye,boxes,time,puzzles);
     boxes.begin(vp);
     boxes.drawBox({-23,-42,-59},{28,.7f,30},{.23f,.27f,.28f});
     boxes.drawBox({-15.5f,-41.68f,-50.6f},{10,.08f,7},{.42f,.46f,.43f});
-    // A continuous curve outside the west portal; lane marks follow the ride.
-    hud.begin(vp,eye);
-    for(float t=departAt;t<cityAt;t+=.35f) {
-        const auto a=seat(t)-glm::vec3(0,1.64f,0),b=seat(std::min(t+.35f,cityAt))-glm::vec3(0,1.64f,0);
-        if(glm::distance(a,b)<.01f) continue;
-        const auto right=glm::cross(glm::normalize(b-a),glm::vec3(0,1,0));
-        for(float sign:{-1.f,1.f}) hud.line(a+right*(sign*2.25f),b+right*(sign*2.25f),.07f,{.82f,.73f,.43f});
-    }
-    hud.flush();
 }
 }

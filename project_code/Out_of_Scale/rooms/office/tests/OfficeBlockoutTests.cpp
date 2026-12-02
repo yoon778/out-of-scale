@@ -790,111 +790,8 @@ void corridorChecks() {
         const auto black=shot("74-car-scene-transfer.ppm",at,{0,0,1},true);
         check(std::all_of(black.begin(),black.end(),[](unsigned char c){return c<3;}),
               "boarding blackout completely hides the scene replacement");
-        corridor.update(2-officeCar::sceneAt,at);
-        check(glm::distance(corridor.carEye(),officeShowcase::observation)<.001f,
-              "boarding seats the player at the independent exterior alignment point");
-        const auto view=glm::normalize(officeShowcase::focus-officeShowcase::observation);
-        auto pixel=[&](glm::vec3 target,glm::vec2 size) {
-            const auto vp=officeCar::driverProjection(glm::perspective(glm::radians(68.f),size.x/size.y,.05f,600.f))*
-                glm::lookAt(corridor.carEye(),corridor.carEye()+corridor.carDirection(),glm::vec3(0,1,0));
-            const auto clip=vp*glm::vec4(target,1);
-            return (glm::vec2(clip)/clip.w*.5f+.5f)*size;
-        };
-        for(int corner=0;corner<3;++corner) {
-            const auto a=officeShowcase::corner(corner,corner);
-            const auto b=officeShowcase::corner((corner+2)%3,corner);
-            check(glm::distance(a,b)>10,"showcase landings really occupy different depths");
-            for(const auto size:{glm::vec2(1280,800),glm::vec2(1920,1080),glm::vec2(2560,1080)})
-                check(glm::distance(pixel(a,size),pixel(b,size))<.02f,
-                      "staged exterior joins align at all three triangle vertices");
-            const auto edgeA=officeShowcase::seamEdge(corner,corner);
-            const int other=(corner+2)%3;
-            const auto edgeB=officeShowcase::seamEdge(other,corner);
-            for(int edge=0;edge<2;++edge) for(float lower:{0.f,.32f})
-                for(const auto size:{glm::vec2(1280,800),glm::vec2(1920,1080),glm::vec2(2560,1080)})
-                    check(glm::distance(pixel(edgeA[edge]-glm::vec3(0,lower*officeShowcase::routeScale(corner,corner),0),size),
-                                        pixel(edgeB[edge]-glm::vec3(0,lower*officeShowcase::routeScale(other,corner),0),size))<.03f,
-                          "top and bottom of the solid cut faces meet exactly in the initial view");
-        }
-        auto solidVisible=[&](int arm,int vertex) {
-            const auto center=officeShowcase::corner(arm,vertex);
-            const auto sample=center+officeShowcase::seamNormal(vertex)*(.55f*officeShowcase::routeScale(arm,vertex)*officeShowcase::seamSide(arm,vertex))-
-                glm::vec3(0,.32f*officeShowcase::routeScale(arm,vertex),0);
-            const auto q=pixel(sample,{1280,800});
-            const int x=int(q.x),y=int(q.y);
-            if(x<0 || x>=1280 || y<0 || y>=800) return false;
-            const auto vp=officeCar::driverProjection(glm::perspective(glm::radians(68.f),1.6f,.05f,600.f))*
-                glm::lookAt(corridor.carEye(),corridor.carEye()+corridor.carDirection(),glm::vec3(0,1,0));
-            const auto inverseVP=glm::inverse(vp);
-            const auto eye=corridor.carEye();
-            // A subpixel seam sample can round to the other side of the edge.
-            for(int py=std::max(0,y-1);py<=std::min(799,y+1);++py) for(int px=std::max(0,x-1);px<=std::min(1279,x+1);++px) {
-                const auto ray=inverseVP*glm::vec4((px+.5f)/640.f-1,(py+.5f)/400.f-1,1,1);
-                const auto direction=glm::vec3(ray)/ray.w-eye;
-                const auto surface=eye+direction*((sample.y-eye.y)/direction.y);
-                const auto expected=vp*glm::vec4(surface,1);
-                float observed=1;glReadPixels(px,py,1,1,GL_DEPTH_COMPONENT,GL_FLOAT,&observed);
-                if(std::abs(observed-(expected.z/expected.w*.5f+.5f))<.000004f) return true;
-            }
-            std::cout<<"solid depth mismatch arm "<<arm<<" vertex "<<vertex<<" at "<<x<<","<<y<<" time "<<corridor.carTime()<<"\n";
-            return false;
-        };
-        auto solidGap=[&](int vertex) {
-            std::vector<glm::vec2> a,b;
-            for(const auto q:officeShowcase::landingHalf(vertex,vertex)) a.push_back(pixel(q,{1280,800}));
-            for(const auto q:officeShowcase::landingHalf((vertex+2)%3,vertex)) b.push_back(pixel(q,{1280,800}));
-            float gap=-1e9f;
-            for(const auto* polygon:{&a,&b}) for(size_t i=0;i<polygon->size();++i) {
-                const auto e=(*polygon)[(i+1)%polygon->size()]-(*polygon)[i];
-                const auto axis=glm::normalize(glm::vec2(-e.y,e.x));
-                float amin=1e9f,amax=-1e9f,bmin=1e9f,bmax=-1e9f;
-                for(auto v:a) { const float d=glm::dot(v,axis);amin=std::min(amin,d);amax=std::max(amax,d); }
-                for(auto v:b) { const float d=glm::dot(v,axis);bmin=std::min(bmin,d);bmax=std::max(bmax,d); }
-                gap=std::max(gap,std::max(bmin-amax,amin-bmax));
-            }
-            return gap;
-        };
-        const auto framed=shot("57-real-stairs-aligned.ppm",at,view,false);
-        for(int vertex=0;vertex<3;++vertex) {
-            check(std::abs(solidGap(vertex))<.03f,"complementary floor polygons touch without a gap or overlay in the first view");
-            for(const int arm:{vertex,(vertex+2)%3})
-                check(solidVisible(arm,vertex),"actual concrete underside on both halves is visible at its correct depth");
-        }
-        const auto firstRide=corridor;
-        corridor=walkingCorridor;
-        const auto otherBoard=at-glm::vec3(0,OfficeCorridor::loopDrop,0);
-        corridor.interact(otherBoard,face(otherBoard,corridor.carHandle(otherBoard)));
-        corridor.update(2,otherBoard);
-        const auto otherExterior=shot("75-car-independent-exterior.ppm",otherBoard,view,false);
-        check(corridor.busy() && difference(framed,otherExterior)<.0001,
-              "boarding from another maze storey produces the same independent exterior set");
-        corridor=firstRide;
-        bool visibleStairs=true,walkablePitch=true;
-        for(int arm=0;arm<3;++arm) {
-            const auto points=officeShowcase::straightFlight(arm);
-            const auto delta=points[2]-points[1];
-            walkablePitch=walkablePitch && std::abs(delta.y)/glm::length(glm::vec2(delta.x,delta.z))<.6f;
-            const auto world=(points[1]+points[2])*.5f;
-            const auto q=pixel(world,{1280,800});
-            const int index=(int(q.y)*1280+int(q.x))*3;
-            visibleStairs=visibleStairs && index>=0 && index+2<int(framed.size());
-            if(index>=0 && index+2<int(framed.size())) visibleStairs=visibleStairs && int(framed[index])+framed[index+1]+framed[index+2]>100;
-        }
-        check(visibleStairs && walkablePitch,"three long straight flights stay visible with ordinary stair slopes");
-        check(officeShowcase::stepsPerFlight==40 && std::abs(officeShowcase::flightWidth-OfficeCorridor::halfWidth*2)<.001f,
-              "exterior matches the walked maze's forty treads and base width");
-        auto buildingCoverage=[]() {
-            std::vector<float> depth(1280*800);
-            glReadPixels(0,0,1280,800,GL_DEPTH_COMPONENT,GL_FLOAT,depth.data());
-            return std::count_if(depth.begin(),depth.end(),[](float d){return d<.9999f;})/float(depth.size());
-        };
-        const float firstCoverage=buildingCoverage();
-        std::cout<<"building coverage first "<<firstCoverage<<"\n";
-        check(firstCoverage>.6f,"company building and courtyard frame the staged staircase");
-        const auto holdEye=corridor.carEye(),holdLook=corridor.carDirection();
-        corridor.update(7,at);
-        check(glm::distance(corridor.carEye(),holdEye)<.001f && glm::dot(corridor.carDirection(),holdLook)>.9999f,
-              "the aligned Penrose view remains available for over eight seconds after the fade");
+        check(corridor.trafficActive() && glm::distance(corridor.carEye(),officeCar::cityApproachEye)<.01f,
+              "boarding jumps straight to the city behind the blackout");
         for(float z:{-38.1f,-39.f,-39.7f}) {
             const glm::vec3 edge{officeStairSpace::passageLeft,base+1.65f,z};
             const glm::vec3 step{.002f,0,0};
@@ -903,26 +800,7 @@ void corridorChecks() {
             check(std::abs(actual-.004f)<.0001f,"garage and boarding coordinates preserve the passage scale");
         }
 
-        const auto stepsBefore=corridor.descendedSteps();
         const auto sideView=glm::vec3(-9.3f,base+1.65f,-39.7f);
-        corridor.update(13.f,at);
-        check(corridor.carEye().x<officeStairSpace::observation.x-3.f,
-              "car follows the lateral curve before leaving the building");
-        for(int corner=0;corner<3;++corner) {
-            const auto a=officeShowcase::corner(corner,corner),b=officeShowcase::corner((corner+2)%3,corner);
-            check(glm::distance(pixel(a,{1280,800}),pixel(b,{1280,800}))>20,
-                  "slow lateral vehicle movement reveals the separate exterior landing depths");
-            check(solidGap(corner)>20,"side view opens an actual air gap between the solid floor polygons");
-        }
-        const auto separated=shot("58-real-stairs-side.ppm",at,view,false);
-        for(int vertex=0;vertex<3;++vertex) for(const int arm:{vertex,(vertex+2)%3})
-            check(solidVisible(arm,vertex),"separated concrete halves remain visible at their distinct depths");
-        const float sideCoverage=buildingCoverage();
-        std::cout<<"building coverage side "<<sideCoverage<<"\n";
-        check(sideCoverage>.6f,"side observation retains the company facade and courtyard");
-        check(difference(framed,separated)>.025,"lateral movement exposes the fixed exterior stair seam");
-        check(!corridor.finished() && corridor.descendedSteps()==stepsBefore,
-              "level balcony reveals do not add stair loops or automatically complete the office");
         auto walkingBay=walkingCorridor;
         const auto railing=walkingBay.resolve(sideView,sideView+glm::vec3(0,0,6),&grounded);
         check(railing.z< -37.4f && grounded,"vehicle bay railing blocks walking into the shaft");
@@ -934,37 +812,16 @@ void corridorChecks() {
         walkAt=drive(walkingBay,walkAt,{-9.3f,base+1.65f,-39.3f},60);
         check(glm::distance(walkAt,glm::vec3(-9.3f,base+1.65f,-39.3f))<.1f && !walkingBay.finished(),
               "foot traffic reaches the far end without skipping the car and city puzzles");
-        corridor.update(officeCar::revealAt-corridor.carTime(),at);
-        shot("69-car-separated.ppm",at,view,false);
-        corridor.update(5,at);
-        shot("70-car-departure.ppm",at,view,false);
-        check(!corridor.finished(),"the departing car keeps the stairwell visible before the Home transition");
-        corridor.update(officeCar::cityAt-corridor.carTime(),at);
-        check(!corridor.finished(),"leaving the stairwell starts a city drive instead of ending the office");
-        const auto cityStart=corridor.carEye();
-        corridor.update(7,at);
-        shot("71-car-city-street.ppm",at,view,false);
-        corridor.update(7,at);
-        shot("72-car-city-crossing.ppm",at,view,false);
-        corridor.update(6,at);
-        shot("73-car-city-blocks.ppm",at,view,false);
+        corridor.update(OfficeTrafficPuzzle::stopAt-officeCar::sceneAt,at);
+        shot("73-car-city-blocks.ppm",at,{0,0,-1},false);
         check(!corridor.finished() && glm::distance(corridor.carEye(),OfficeTrafficPuzzle::stopEye())<.01f,
-              "city drive stops at unsolved traffic puzzle");
+              "the car comes to a stop at the unsolved traffic puzzle");
         corridor.update(120,at);check(!corridor.finished(),"time cannot skip city puzzles");
         for(int fps:{30,60,144}) {
-            auto ride=boarding;bool continuous=true,clearPortal=true;
-            auto previousEye=ride.carEye(),previousDirection=ride.carDirection();
-            for(int tick=0;tick<int(OfficeTrafficPuzzle::stopAt*fps)+2;++tick) {
-                ride.update(1.f/fps,at);
-                continuous=continuous && glm::distance(ride.carEye(),previousEye)<.32f && glm::dot(ride.carDirection(),previousDirection)>.98f;
-                const auto car=ride.trafficActive()?ride.traffic().model(ride.carTime()):officeCar::carModel(ride.carTime());
-                for(float x:{-1.f,1.f}) for(float z:{-2.2f,2.2f}) {
-                    const auto q=glm::vec3(car*glm::vec4(x,0,z,1));clearPortal=clearPortal && officeCity::vehicleClear(q,.1f) && q.z< -47.4f;
-                }
-                previousEye=ride.carEye();previousDirection=ride.carDirection();
-            }
-            check(continuous && clearPortal,"vehicle camera stays continuous and car corners clear the building portal");
-            check(!ride.finished() && glm::distance(ride.carEye(),OfficeTrafficPuzzle::stopEye())<.002f,"same traffic stop at 30/60/144 fps");
+            auto ride=boarding;
+            for(int tick=0;tick<int(OfficeTrafficPuzzle::stopAt*fps)+2;++tick) ride.update(1.f/fps,at);
+            check(!ride.finished() && glm::distance(ride.carEye(),OfficeTrafficPuzzle::stopEye())<.002f,
+                  "same traffic stop at 30/60/144 fps");
         }
         for(int fps:{30,60,144}) {
             auto c=heldLamp;
@@ -1218,23 +1075,26 @@ void officePoll() {
                     mouse(std::remainder(std::atan2(d.x,-d.z)-std::atan2(view.x,-view.z),glm::two_pi<float>())/.0025f,(std::asin(view.y)-std::asin(d.y))/.0025f);};
                 if(!r.started) {
                     if(t.stage==OfficeTrafficPuzzle::Stage::Stopped) {
-                        aimCar(t.mirrorCenter(c.carTime()));
-                        if(!t.connected && t.lean<t.targetLean) carKey=GLFW_KEY_D;
-                        else if(!t.connected) press(GLFW_KEY_E);
-                        else carKey=GLFW_KEY_S;
-                    } else if(t.stage==OfficeTrafficPuzzle::Stage::Reversing) carKey=GLFW_KEY_S;
-                } else if(r.stage==OfficeRoadPuzzles::Stage::Bridge) {
-                    carKey=r.safeLane()?GLFW_KEY_W:GLFW_KEY_D;
+                        if(t.connected) carKey=GLFW_KEY_S;
+                        else if(!t.holdingMirror){aimCar(t.mirrorCenter(c.carTime()));press(GLFW_KEY_E);}
+                        else if(!t.aligned()) mouse(-t.mirrorYaw/.0025f,0);
+                        else if(t.recognition>=t.recognitionTime) press(GLFW_KEY_E);
+                    } else if(t.stage==OfficeTrafficPuzzle::Stage::Reversing)
+                        carKey=t.reverseDistance>=t.reverseLength?GLFW_KEY_W:GLFW_KEY_S;
+                    else if(t.stage==OfficeTrafficPuzzle::Stage::Departing) carKey=GLFW_KEY_W;
                 } else if(r.parked() && r.boarding<=0) {
-                    static int step=0;
-                    auto walkTo=[&](glm::vec3 target){if(glm::distance(r.foot,target)<.09f)return true;aimCar(target);carKey=GLFW_KEY_W;return false;};
-                    if(step==0){aimCar(r.door());press(GLFW_KEY_E);if(r.onFoot)++step;}
-                    else if(step==1){if(walkTo({-27,-40,-221.f}))++step;}
-                    else if(step==2){aimCar(r.control());press(GLFW_KEY_E);if(r.heldControl)++step;}
-                    else if(step==3){mouse(-r.boardAngle/.0025f,0);press(GLFW_KEY_E);step=7;}
-                    else if(step==7){if(walkTo(r.carEye()+glm::vec3(2.5f,0,-.42f)))++step;}
-                    else if(step==8){aimCar(r.door());press(GLFW_KEY_E);if(!r.onFoot)++step;}
-                    else {aimCar(r.carEye()+glm::vec3(0,0,-10));carKey=GLFW_KEY_W;}
+                    const bool bridge=r.stage==OfficeRoadPuzzles::Stage::Bridge;
+                    const bool done=bridge?r.bridgeLocked:r.billboardOpen;
+                    auto walkTo=[&](glm::vec3 target){if(glm::distance(r.foot,target)<.15f)return true;aimCar(target);carKey=GLFW_KEY_W;return false;};
+                    if(!r.onFoot) {
+                        if(done) carKey=GLFW_KEY_W;else press(GLFW_KEY_E);
+                    } else if(r.heldControl!=OfficeRoadPuzzles::Control::None) {
+                        if(r.alignedControl()) press(GLFW_KEY_E);else mouse((bridge?r.pontoonAngle:-r.boardAngle)/.0025f,0);
+                    } else if(done) {
+                        if(walkTo(r.carEye()+glm::vec3(2.5f,0,-.42f))){aimCar(r.door());press(GLFW_KEY_E);}
+                    } else if(walkTo(bridge?glm::vec3(-29.25f,-40,-184.7f):glm::vec3(-27,-40,-219.7f))) {
+                        aimCar(r.control());press(GLFW_KEY_E);
+                    }
                 }
             }
             return;

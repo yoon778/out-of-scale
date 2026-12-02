@@ -9,8 +9,10 @@
 int checks=0,failures=0;
 void check(bool ok,const char* name) { ++checks;if(!ok){++failures;std::cerr<<"FAIL "<<name<<'\n';} }
 int main(int argc,char** argv) {
-    check(glm::dot(officeCar::heading(officeCar::revealAt-.001f),officeCar::heading(officeCar::revealAt+.001f))>.99999f,
-          "reveal tangent junction does not snap the car cabin");
+    OfficeTrafficPuzzle arrival;
+    check(arrival.seatEye(officeCar::sceneAt)==officeCar::cityApproachEye &&
+          glm::distance(arrival.seatEye(arrival.stopAt),arrival.stopEye())<.001f &&
+          arrival.stopAt-officeCar::sceneAt>=16.f,"city approach covers 63 metres before the queue");
     float slowest=1000,fastest=0;
     for(int i=100;i<900;++i) {
         const float speed=glm::distance(OfficeTrafficPuzzle::departAt((i+1)/1000.f),OfficeTrafficPuzzle::departAt(i/1000.f))*1000.f/18.f;
@@ -21,7 +23,7 @@ int main(int argc,char** argv) {
           glm::distance(OfficeTrafficPuzzle::departAt(1),OfficeTrafficPuzzle::departAt(.999f))*1000.f/18.f<.1f,
           "automatic bypass starts and arrives at near-zero speed");
     for(int fps:{30,60,144}) {
-        OfficeRoadPuzzles ride;ride.begin();ride.laneX=ride.rightEye;
+        OfficeRoadPuzzles ride;ride.begin();ride.bridgeLocked=true;
         ride.update(1.f/fps,1,0);
         auto previous=ride.eye();float first=0,last=0,peak=0;
         for(int i=0;i<fps*10 && ride.stage==OfficeRoadPuzzles::Stage::BridgeDrive;++i) {
@@ -29,6 +31,8 @@ int main(int argc,char** argv) {
             const float speed=glm::distance(ride.eye(),previous)*fps;
             if(i==0)first=speed;last=speed;peak=std::max(peak,speed);previous=ride.eye();
         }
+        if(first>=.2f || last>=.2f || peak<=4.9f || peak>=5.05f)
+            std::cerr<<"bridge speeds at "<<fps<<" fps: "<<first<<", "<<peak<<", "<<last<<'\n';
         check(first<.2f && last<.2f && peak>4.9f && peak<5.05f,"bridge eases both ends but retains cruise speed");
         check(ride.stage==OfficeRoadPuzzles::Stage::Billboard && glm::distance(ride.eye(),glm::vec3(-31,-40,-213.8f))<.001f,
               "bridge eased arrival keeps the exact next puzzle position");
@@ -53,35 +57,34 @@ int main(int argc,char** argv) {
         p.look(std::atan2(delta.x,-delta.z)/.0025f,-std::asin(delta.y)/.0025f);
         p.interact(47);
         check(!p.connected,"unmatched view rejects E");
-        while(p.lean<p.targetLean) p.update(1.f/fps,47,0,1);
-        auto direction=glm::normalize(p.mirrorCenter(47)-p.eye(47));
-        p.lookYaw=std::atan2(direction.x,-direction.z);p.lookPitch=std::asin(direction.y);
-        check(p.aligned(),"both projected curb edges meet across the two gates");
+        check(p.holdingMirror,"aimed E grips the mirror");
+        for(int i=0;i<fps && p.mirrorYaw<0;++i) p.update(1.f/fps,47,0,1);
+        check(p.aligned() && p.eye(47)==start,"rotating the mirror aligns the curb without shifting the seat");
         const auto center=p.mirrorCenter(47),normal=p.mirrorNormal(47);
         const auto right=glm::normalize(glm::cross(glm::vec3(0,1,0),normal));
-        const auto up=glm::cross(normal,right),origin=p.virtualEye(p.lean);
+        const auto up=glm::cross(normal,right),origin=p.virtualEye(p.mirrorYaw);
         for(float z:{-113.85f,-110.15f}) {
             const auto ray=glm::vec3(-19,officeCity::ground+.16f,z)-origin;
             const auto hit=origin+ray*(glm::dot(center-origin,normal)/glm::dot(ray,normal))-center;
             check(std::abs(glm::dot(hit,right))<.315f && std::abs(glm::dot(hit,up))<.113f,
                   "both curb joints fit inside the usable mirror glass with margin");
         }
-        p.interact(47);check(!p.connected,"brief alignment requires holding the view");
+        check(!p.connected,"rotation alone cannot materialize the alley");
         for(int i=0;i<fps;++i) p.update(1.f/fps,47,-1);
         check(!p.connected,"holding S cannot materialize the route");
         p.interact(47);check(p.connected,"E materializes the aligned alley");
-        const float heldLean=p.lean;
+        const float finalYaw=p.mirrorYaw;
         for(int i=0;i<fps;++i)p.update(1.f/fps,47,0);
-        check(p.formation==1.f && p.lean==heldLean,"materialization keeps the selected eye position");
+        check(p.formation==1.f && p.mirrorYaw==finalYaw,"materialization keeps the selected eye position");
         for(int i=0;i<fps;++i)p.update(1.f/fps,47,-1);
         const float d=p.reverseDistance;p.look(800,0);p.update(0,47,-1);
         check(p.reverseDistance==d && p.connected,"pause and looking away preserve route");
         for(int i=0;i<fps*3;++i) p.update(1.f/fps,47,0);
-        check(p.reverseDistance==d,"release stops immediately");
-        p.update(1.f/fps,47,1);check(p.reverseDistance<d,"W reverses the test movement");
+        check(p.reverseSpeed==0 && p.reverseDistance-d<1.2f,"releasing the pedal brakes with bounded runout");
         auto previous=p.eye(47);bool continuous=true,clear=true;
         for(int i=0;i<fps*40;++i) {
-            p.update(1.f/fps,47,-1);const auto at=p.eye(47);
+            const bool goForward=p.reverseDistance>=p.reverseLength;
+            p.update(1.f/fps,47,goForward?1.f:-1.f);const auto at=p.eye(47);
             continuous=continuous && glm::distance(previous,at)<.6f;
             check(std::isfinite(at.x) && std::isfinite(at.z),"finite route");previous=at;
             const auto car=p.model(47);
@@ -103,55 +106,33 @@ int main(int argc,char** argv) {
         auto tick=[&](float seconds,float f=0,float side=0){for(int i=0;i<int(seconds*fps);++i)p.update(1.f/fps,f,side);};
         auto aim=[&](glm::vec3 target){auto d=glm::normalize(target-p.eye());p.lookYaw=std::atan2(d.x,-d.z);p.lookPitch=std::asin(d.y);};
         auto walk=[&](glm::vec3 target){for(int i=0;i<fps*15 && glm::distance(p.foot,target)>.08f;++i){aim(target);p.lookPitch=0;p.update(1.f/fps,1,0);}check(glm::distance(p.foot,target)<.12f,"foot route reaches control without crossing blocked car");};
-        tick(120,1);check(p.stage==OfficeRoadPuzzles::Stage::Bridge,"broken bridge blocks timer and W");
-        check(p.approach==4.5f,"wrong lane brakes before the missing deck");
-        tick(5,-1);
-        check(p.approach==0,"reverse to lane selection");
-        aim(p.door());p.interact();tick(1);check(p.onFoot,"door E exits car");
-        walk({-26.5f,-40,-182});
-        walk({-26.5f,-40,-195});
-        walk({-26.5f,-40,-182});
-        walk(p.carEye()+glm::vec3(2.5f,0,-.42f));
-        aim(p.door());p.interact();tick(1);check(!p.onFoot,"E returns to seat");
-        tick(2,0,1);
-        p.lookYaw=p.lookPitch=0;p.update(1.f/fps,1,0);check(p.bridgeCrossing,"safe lane crosses painted water");
-        auto previous=p.eye();bool continuous=true;
-        for(int i=0;i<fps*10;++i){p.update(1.f/fps,0,0);continuous &= glm::distance(previous,p.eye())<.25f;previous=p.eye();}
-        check(continuous && p.stage==OfficeRoadPuzzles::Stage::Billboard,"bridge crossing joins billboard continuously");
-        check(p.inkReach()==0 && p.boardCenter.x>-27.7f && p.boardCenter.z<p.roadEndZ-8,
-              "the roadside poster is separate from the end of the asphalt");
-        auto unfolding=p;
-        unfolding.rotateBoard(.14f);
-        check(unfolding.inkReach()>0 && unfolding.inkReach()<1 && !unfolding.pictureFits(),
-              "a partial turn only unfolds part of the printed lane");
-        auto seated=p;
-        const auto initialView=seated.direction();
-        for(int frame=0;frame<int(.6f*fps);++frame) seated.update(1.f/fps,0,1);
-        check(!seated.onFoot && std::abs(seated.boardAngle)<.075f && glm::distance(initialView,seated.direction())<.0001f,
-              "driver rotates the poster without turning away or moving the car");
-        for(int frame=0;frame<2*fps && !seated.billboardOpen;++frame) seated.update(1.f/fps,1,0);
-        check(seated.billboardOpen,"seated poster alignment and forward drive enter the printed road");
-        check(seated.inkReach()==1 && std::abs(seated.coastX(seated.roadEndZ)+31.f)<.001f,
-              "the fully extended paper meets the centre of the old lane");
-        auto entering=seated;
-        for(int frame=0;frame<fps*8 && entering.carEye().z>p.boardCenter.z;++frame) entering.update(1.f/fps,0,0);
-        check(std::abs(entering.carEye().x-p.boardCenter.x)<.3f && entering.direction().x>.30f,
-              "the car actually turns and passes through the off-road frame");
-        auto crank=p;
-        crank.onFoot=true;crank.foot={-27,-40,-221};
-        const auto towardBoard=glm::normalize(crank.boardCenter-crank.eye());
-        crank.lookYaw=std::atan2(towardBoard.x,-towardBoard.z);crank.lookPitch=std::asin(towardBoard.y);
-        crank.interact();
-        for(int frame=0;frame<fps;++frame) crank.update(1.f/fps,0,1);
-        check(crank.heldControl && crank.boardAngle>0 && glm::dot(towardBoard,crank.direction())>.99f,
-              "the reachable crank works while looking at the billboard");
-        tick(120,1);check(!p.billboardOpen,"wrong billboard stays solid");
-        aim(p.door());p.interact();tick(1);walk({-27,-40,-221});aim(p.control());p.interact();check(p.heldControl==3,"billboard crank reachable");
-        p.look(-p.boardAngle/.0025f,0);p.interact();check(!p.pictureFits(),"angle alone insufficient at wrong car distance");
-        walk(p.carEye()+glm::vec3(2.5f,0,-.42f));aim(p.door());p.interact();tick(1);p.lookYaw=p.lookPitch=0;
-        tick(2,-1);check(!p.billboardOpen,"backward positioning does not auto enter");
-        for(int i=0;i<fps*4 && !p.billboardOpen;++i)p.update(1.f/fps,1,0);
-        check(p.billboardOpen,"W enters aligned painting");p.look(700,0);tick(15);check(p.finished(),"look away retains real road to completion");
+        for(bool bridge:{true,false}) {
+            const auto parked=p.carEye();
+            tick(3,1,1);
+            check(p.carEye()==parked && p.parked() && !(bridge?p.bridgeLocked:p.billboardOpen),"seated keys cannot align or leave a blocked road");
+            p.interact();tick(1);check(p.onFoot,"E opens the door and exits");
+            // Follow the open side of the door, then approach the shore-side handle.
+            const glm::vec3 station=bridge?glm::vec3(-29.25f,-40,-184.7f):glm::vec3(-27.f,-40,-219.7f);
+            walk(station);aim(p.control());p.interact();
+            check(p.heldControl!=OfficeRoadPuzzles::Control::None,"walk to and grip the physical crank");
+            p.look(60,0);tick(.15f);
+            check(!p.alignedControl() && p.inkReach()==0,"partial rotation cannot create an external road");
+            p.interact();check(!p.bridgeLocked || !bridge,"wrong angle releases without locking");
+            aim(p.control());p.interact();
+            const float angle=bridge?p.pontoonAngle:-p.boardAngle;
+            p.look(angle/.0025f,0);tick(.4f);
+            check(p.alignedControl() && p.inkReach()==0,"aligned geometry stays flat until explicit confirmation");
+            p.interact();tick(2);
+            check(p.onFoot && (bridge?p.bridgeLocked:p.billboardOpen && p.inkReach()==1),"E locks the repaired crossing on foot");
+            walk(parked+glm::vec3(2.5f,0,-.42f));aim(p.door());p.interact();tick(1);
+            check(!p.onFoot && std::abs(p.lookYaw)<.001f,"return via the door facing the road");
+            p.update(1.f/fps,1,0);auto previous=p.eye();bool smooth=true;
+            for(int i=0;i<fps*(bridge?10:16);++i) {
+                p.update(1.f/fps,0,0);smooth &= glm::distance(previous,p.eye())<.26f;previous=p.eye();
+                if(bridge && p.travel>8.f && p.travel<23.f) smooth &= std::abs(p.carEye().x-p.leftEye)<.001f;
+            }
+            check(smooth && (bridge?p.stage==OfficeRoadPuzzles::Stage::Billboard:p.finished()),"car crosses repaired route continuously");
+        }
         p=OfficeRoadPuzzles{};check(!p.started && !p.bridgeCrossing && !p.billboardOpen,"all city stages reset");
     }
     check(glfwInit()!=0,"GLFW initialize");glfwWindowHint(GLFW_VISIBLE,GLFW_FALSE);
@@ -177,11 +158,11 @@ int main(int argc,char** argv) {
         }
         road=OfficeRoadPuzzles{};road.begin();
         roadShot("10-broken-bridge.ppm");road.onFoot=true;road.foot={-26.5f,-40,-195};road.lookYaw=-1.35f;road.lookPitch=-.35f;roadShot("11-inspection.ppm");
-        road.onFoot=false;road.lookYaw=road.lookPitch=0;road.laneX=road.rightEye;roadShot("12-bridge-ready.ppm");
+        road.onFoot=false;road.lookYaw=road.lookPitch=0;road.bridgeLocked=true;road.pontoonAngle=0;roadShot("12-bridge-ready.ppm");
         road.stage=OfficeRoadPuzzles::Stage::Billboard;roadShot("13-billboard-flat.ppm");
         road.onFoot=true;road.foot={-27,-40,-224};road.lookYaw=-.9f;roadShot("14-billboard-side.ppm");
-        road.onFoot=false;road.lookYaw=0;road.boardAngle=road.slide=0;roadShot("15-painting-aligned.ppm");
-        road.billboardOpen=true;road.stage=OfficeRoadPuzzles::Stage::BillboardDrive;road.travel=9;roadShot("16-painting-open.ppm");
+        road.onFoot=false;road.lookYaw=0;road.boardAngle=0;roadShot("15-painting-aligned.ppm");
+        road.billboardOpen=true;road.roadForm=1;road.stage=OfficeRoadPuzzles::Stage::BillboardDrive;road.travel=9;roadShot("16-painting-open.ppm");
         road.travel=42;road.lookYaw=.55f;roadShot("17-model-desk.ppm");
         const auto mirrorCenter=p.mirrorCenter(47),mirrorNormal=p.mirrorNormal(47);
         const auto mirrorRight=glm::normalize(glm::cross(glm::vec3(0,1,0),mirrorNormal));
@@ -199,7 +180,7 @@ int main(int argc,char** argv) {
         const auto mirrorDirection=glm::normalize(p.mirrorCenter(47)-p.eye(47));
         p.lookYaw=std::atan2(mirrorDirection.x,-mirrorDirection.z);p.lookPitch=std::asin(mirrorDirection.y);
         shot("03-mirror-wrong.ppm");
-        p.lean=p.targetLean;
+        p.holdingMirror=true;p.mirrorYaw=0;
         const auto alignedView=glm::normalize(p.mirrorCenter(47)-p.eye(47));
         p.lookYaw=std::atan2(alignedView.x,-alignedView.z);p.lookPitch=std::asin(alignedView.y);
         for(int i=0;i<20;++i)p.update(.02f,47,0);
@@ -213,7 +194,7 @@ int main(int argc,char** argv) {
             int x=int((ndc.x*.5f+.5f)*viewport[2]),y=int((ndc.y*.5f+.5f)*viewport[3]);float depth=1;
             glReadPixels(x,y,1,1,GL_DEPTH_COMPONENT,GL_FLOAT,&depth);
             auto hit=glm::inverse(rv)*glm::vec4(ndc.x,ndc.y,depth*2-1,1);hit/=hit.w;
-            std::cout<<"mirror center hit "<<hit.x<<","<<hit.y<<","<<hit.z<<" angle "<<p.lean<<'\n';
+            std::cout<<"mirror center hit "<<hit.x<<","<<hit.y<<","<<hit.z<<" angle "<<p.mirrorYaw<<'\n';
             hud.saveFrame((output/"09-reflection.ppm").string(),viewport[2],viewport[3]);hud.endReflection(1280,800);
         }
         p.interact(47);

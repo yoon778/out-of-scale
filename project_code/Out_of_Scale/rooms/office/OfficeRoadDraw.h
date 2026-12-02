@@ -1,43 +1,74 @@
 #pragma once
 #include "OfficeRoadPuzzles.h"
+#include "../shared/QuadMesh.h"
 
 namespace officeRoadDraw {
 inline constexpr float ground=officeCity::ground;
 inline void quad(school::Renderer& hud,glm::vec3 a,glm::vec3 b,glm::vec3 c,glm::vec3 d,glm::vec3 color) {
     quadmesh::face(hud,a,b,c,d,color);
 }
-inline void wheel(school::Renderer& hud,glm::vec3 p,float angle) {
-    const glm::vec3 metal(.26f,.31f,.31f),yellow(.85f,.61f,.27f);
-    hud.box(p-glm::vec3(0,.55f,0),{.45f,1.1f,.5f},metal);
-    for(int i=0;i<20;++i) {
-        const float a=i*glm::two_pi<float>()/20,b=(i+1)*glm::two_pi<float>()/20;
-        hud.line(p+glm::vec3(0,std::cos(a)*.32f,std::sin(a)*.32f),p+glm::vec3(0,std::cos(b)*.32f,std::sin(b)*.32f),.045f,yellow);
-    }
-    for(int i=0;i<3;++i) {
-        const float a=angle+i*glm::two_pi<float>()/3;
-        hud.line(p,p+glm::vec3(0,std::cos(a)*.32f,std::sin(a)*.32f),.035f,metal);
-    }
-    hud.line(p,p-glm::vec3(.22f,0,0),.065f,yellow);
-}
-// Fixed mesh baked from the driver's arrival view. The inspection walk changes
-// parallax only on the physical left bank. See design/bake_canal.py.
-inline void bridge(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,school::Renderer& hud) {
-    boxes.begin(vp);
-    boxes.drawBox({-34.2f,ground-2.125f,-195.5f},{14.f,.24f,15.f},{.16f,.36f,.40f});
-    boxes.drawBox({-34.2f,ground-1.11f,-203.19f},{14.f,1.78f,.36f},{.34f,.38f,.37f});
-    boxes.drawBox({-34.2f,ground-1.11f,-187.81f},{14.f,1.78f,.36f},{.28f,.32f,.32f});
-    boxes.drawBox({-31,ground-.22f,-195.5f},{4.6f,.44f,15.f},{.26f,.30f,.31f});
-    boxes.drawBox({-26.4f,ground-.12f,-195.5f},{2.2f,.46f,15.2f},{.48f,.48f,.44f});
-    for(float z=-188;z>=-203;z-=3.f) {
-        boxes.drawBox({-25.46f,ground+.58f,z},{.09f,1.16f,.09f},{.33f,.34f,.30f});
-    }
-    boxes.drawBox({-25.46f,ground+1.12f,-195.5f},{.09f,.09f,15.3f},{.76f,.64f,.39f});
-    struct Face { glm::vec3 a,b,c,d,color; };
-    static const Face surfaces[]={
-#include "OfficeCanalMesh.inc"
+// Weatherproof worm gearbox with an offset crank and a cylindrical grip facing the operator.
+inline void crank(school::Renderer& hud,glm::vec3 hub,float angle) {
+    const glm::vec3 iron{.18f,.25f,.26f},enamel{.70f,.48f,.20f},rubber{.11f,.15f,.15f};
+    auto pin=[&](glm::vec3 base,float radius,float length,glm::vec3 color) {
+        const glm::vec3 cap=base+glm::vec3(0,0,length);
+        for(int i=0;i<16;++i) {
+            const float a=i*glm::two_pi<float>()/16,b=(i+1)*glm::two_pi<float>()/16;
+            const glm::vec3 r{radius*std::cos(a),radius*std::sin(a),0},t{radius*std::cos(b),radius*std::sin(b),0};
+            quad(hud,base+r,base+t,cap+t,cap+r,color);
+            hud.triangle(cap,cap+r,cap+t,color);
+        }
     };
+    hud.box(hub+glm::vec3(0,-1.f,-.17f),{.64f,.18f,.66f},iron);
+    hud.box(hub+glm::vec3(0,-.58f,-.17f),{.22f,.87f,.26f},iron);
+    hud.box(hub+glm::vec3(0,0,-.22f),{.49f,.42f,.34f},enamel);
+    pin(hub-glm::vec3(0,0,.08f),.105f,.19f,iron);
+    for(float x:{-.19f,.19f}) for(float y:{-.15f,.15f}) pin(hub+glm::vec3(x,y,-.055f),.019f,.015f,iron);
+    const auto pivot=hub+glm::vec3(0,0,.12f);
+    const auto end=pivot+glm::vec3(.29f*std::cos(angle),.29f*std::sin(angle),0);
+    hud.line(pivot,end,.07f,enamel);
+    hud.line(end,end+glm::vec3(0,0,.08f),.055f,iron);
+    pin(end+glm::vec3(0,0,.08f),.055f,.16f,rubber);
+}
+inline void bridge(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles& p,const BoxRenderer& boxes,school::Renderer& hud) {
+    boxes.begin(vp);
+    const glm::vec3 iron{.18f,.29f,.30f}, yellow{.88f,.65f,.25f}, timber{.55f,.43f,.30f};
+    boxes.drawBox({-34.2f,ground-2.1f,-195.5f},{17,.24f,15.f},{.17f,.40f,.42f});
+    for(float z:{-203.18f,-187.82f}) {
+        boxes.drawBox({-34.2f,ground-1.08f,z},{14,1.92f,.36f},{.38f,.40f,.36f});
+        for(float side:{-1.f,1.f}) {
+            const glm::vec3 edge{p.leftEye+side*2.32f,ground+.16f,z};
+            boxes.drawBox(edge,{.34f,.34f,.54f},iron);
+            boxes.drawBox(edge+glm::vec3(0,.19f,0),{.34f,.045f,.54f},yellow);
+        }
+    }
+    // A narrow maintenance catwalk is separate from the missing vehicle deck.
+    boxes.drawBox({-26.4f,ground-.11f,-195.5f},{2.2f,.42f,15.2f},{.46f,.47f,.44f});
+    for(float z=-188;z>=-203;z-=3.f)
+        boxes.drawBox({-25.46f,ground+.58f,z},{.09f,1.16f,.09f},iron);
+    boxes.drawBox({-25.46f,ground+1.12f,-195.5f},{.09f,.09f,15.3f},yellow);
+    const auto deck=glm::rotate(glm::translate(glm::mat4(1),{p.leftEye,ground,-195.5f}),
+                                 p.pontoonAngle,glm::vec3(0,1,0));
+    boxes.begin(vp*deck);
+    for(float side:{-1.f,1.f}) {
+        boxes.drawBox({side*1.64f,-1.14f,0},{.94f,2.15f,14.7f},{.23f,.36f,.36f});
+        boxes.drawBox({side*2.22f,-.16f,0},{.16f,.35f,15.f},iron);
+    }
+    for(int i=0;i<30;++i) {
+        const float z=-7.25f+i*.5f;
+        boxes.drawBox({0,-.10f,z},{4.52f,.20f,.49f},timber*(.91f+.035f*(i%4)));
+    }
+    for(float z:{-7.12f,7.12f}) for(float x:{-2.f,2.f})
+        boxes.drawBox({x,.013f,z},{.25f,.025f,.65f},yellow);
+    for(float z:{-6.f,-3.f,0.f,3.f,6.f})
+        boxes.drawBox({0,.015f,z},{.095f,.025f,1.45f},{.90f,.83f,.61f});
     hud.begin(vp,eye);
-    for(const auto& f:surfaces) quad(hud,f.a,f.b,f.c,f.d,f.color);
+    const auto winch=p.bridgeWinch;
+    crank(hud,winch,p.pontoonAngle*7.f);
+    const auto bollard=glm::vec3(deck*glm::vec4(2.f,-.20f,-5.8f,1.f));
+    const glm::vec3 guide{-27.1f,ground-.32f,-197.f};
+    hud.line(winch-glm::vec3(0,.35f,.25f),guide,.035f,iron);
+    hud.line(guide,bollard,.035f,iron);
     hud.flush();
 }
 // The coast starts at the mouth of the off-road print and runs away from the
@@ -139,15 +170,19 @@ inline void billboard(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles&
     hud.begin(vp*model,glm::vec3(glm::inverse(model)*glm::vec4(eye,1)));
     coastFrame(hud);
     hud.begin(vp,eye);
-    wheel(hud,p.control(),p.boardAngle*8);
-    const glm::vec3 axis=glm::normalize(glm::vec3(1,0,p.coastSlope));
+    crank(hud,p.posterCrank,p.boardAngle*9.f);
+    // Fixed overhead bearing carries the rotating print. Both columns stand clear of the artwork and lane.
+    const glm::vec3 axis=glm::normalize(glm::vec3(1,0,p.coastSlope)),steel{.22f,.29f,.29f};
+    const auto crown=center+glm::vec3(0,3.68f,0);
     for(float side:{-1.f,1.f}) {
-        const auto footing=center+axis*(side*5.45f)+glm::vec3(0,-3.05f,-.85f);
-        hud.box(footing,{.93f,.37f,1.08f},{.49f,.48f,.41f});
-        hud.box(footing+glm::vec3(0,1.85f,0),{.26f,3.7f,.32f},{.23f,.30f,.31f});
-        hud.line(footing+glm::vec3(0,3.6f,0),glm::vec3(model*glm::vec4(0,2.0f,-.36f,1)),.17f,{.26f,.34f,.32f});
-        if(side>0) hud.line(p.control()+glm::vec3(.12f,-.9f,0),footing,.06f,{.36f,.40f,.35f});
+        const auto top=crown+axis*(side*6.45f);
+        const glm::vec3 foot{top.x,ground,top.z};
+        hud.box(foot,{.80f,.28f,.80f},{.48f,.48f,.43f});
+        hud.line(foot,top,.19f,steel);
+        hud.line(top-glm::vec3(0,.75f,0),top-axis*side*.75f,.12f,steel);
     }
+    hud.line(crown-axis*6.5f,crown+axis*6.5f,.19f,steel);
+    hud.line(crown,center+glm::vec3(0,3.06f,0),.21f,steel);
     hud.flush();
     const auto localEye=glm::vec3(glm::inverse(model)*glm::vec4(eye,1));
     hud.begin(vp*model,localEye);
@@ -168,7 +203,7 @@ inline void billboard(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles&
         glDepthRange(0,1);glDepthFunc(GL_LESS);glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
     }
     if(p.billboardOpen) {
-        const glm::vec3 entry{-31,-40,-215-p.slide};
+        const auto entry=p.stage==OfficeRoadPuzzles::Stage::Billboard?eye:glm::vec3(-31,-40,-215-p.parkingOffset);
         const float depth=2.f+5.f*glm::smoothstep(13.f,38.f,p.travel);
         const auto backdrop=glm::translate(glm::mat4(1),entry)*glm::scale(glm::mat4(1),glm::vec3(depth))*
             glm::translate(glm::mat4(1),-entry)*model;
@@ -229,7 +264,7 @@ inline void emergingRoad(const OfficeRoadPuzzles& p,school::Renderer& hud) {
         const auto right=glm::normalize(glm::mix(sheetRight,tangentRight,glm::smoothstep(0.f,3.f,z-mouth)));
         // The leading edge curls down onto the verge as the picture unrolls.
         const float curl=(1.f-reach)*.55f*glm::smoothstep(end-1.3f,end,z)*glm::smoothstep(0.f,1.f,z-mouth);
-        return glm::vec3(p.coastX(z),ground+height+curl+(1.f-reach)*.95f,z)+right*offset;
+        return glm::vec3(p.coastX(z),ground+height+curl,z)+right*offset;
     };
     for(float z=mouth;z<end;z+=.35f) {
         const float next=std::min(end,z+.35f);
@@ -248,7 +283,7 @@ inline void draw(const glm::mat4& projection,const OfficeRoadPuzzles& p,const Bo
     const auto vp=officeCar::driverProjection(projection,framing)*glm::lookAt(eye,eye+p.direction(),glm::vec3(0,1,0));
     glClearColor(.43f,.5f,.53f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);glEnable(GL_DEPTH_TEST);
     officeCity::draw(vp,eye,boxes,47,true);
-    bridge(vp,eye,boxes,hud);
+    bridge(vp,eye,p,boxes,hud);
     hud.begin(vp,eye);
     if(!p.billboardOpen || eye.z>p.boardCenter.z) terminus(hud);
     emergingRoad(p,hud);
@@ -263,10 +298,6 @@ inline void draw(const glm::mat4& projection,const OfficeRoadPuzzles& p,const Bo
     hud.flush();
     billboard(vp,eye,p,boxes,hud);
     const auto model=p.model();officeCar::drawCar(vp,eye,47,boxes,hud,&model,p.doorAngle(),framing);
-    if(p.heldControl) {
-        const auto target=p.control()-glm::vec3(.2f,0,0);
-        hud.begin(vp,eye);hud.line(eye+glm::vec3(.2f,-.55f,0),target,.07f,{.32f,.38f,.4f});hud.box(target,{.12f,.09f,.08f},{.7f,.53f,.4f});hud.flush();
-    }
     if(width>0 && height>0) {
         hud.overlay(width,height);
         if(p.parked())hud.panel(width*.5f-1.5f,height*.5f-1.5f,3,3,{.9f,.88f,.75f});
