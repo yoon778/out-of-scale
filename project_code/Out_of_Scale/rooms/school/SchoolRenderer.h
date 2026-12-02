@@ -42,7 +42,7 @@ class Renderer {
     void label(const std::wstring& text, glm::vec3 center, glm::vec3 right, glm::vec3 up,
                glm::vec3 color = {1, 1, 1});
     void sign(const std::wstring& text, glm::vec3 center, glm::vec3 right, glm::vec3 up);
-    void printImage(const std::wstring& asset, glm::vec3 center, glm::vec3 right, glm::vec3 up);
+    void printImage(const std::wstring& asset, glm::vec3 center, glm::vec3 right, glm::vec3 up, bool wallPaint=false);
     void mirror(glm::vec3 center, glm::vec3 right, glm::vec3 up, const glm::mat4& reflectedViewProjection);
     void beginReflection();
     void drawReflectionShell(void (*build)(Renderer&));

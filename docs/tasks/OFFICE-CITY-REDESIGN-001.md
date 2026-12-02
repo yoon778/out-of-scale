@@ -127,3 +127,9 @@
 - 김새누 회사 구간 / Codex, `saenu`. 사용자 사진에 나온 점검로 정답 위치의 사각 바닥판과 노란 띠 두 개를 제거했다. 다리 조작과 시점 판정은 기존대로 두고 바닥에서 위치를 읽을 수 없게 했다.
 - 변경 파일은 `project_code/Out_of_Scale/rooms/office/OfficeRoadDraw.h`, `tests/OfficeTrafficTests.cpp`(점검로 바닥을 본 화면 추가), `docs/office-city-illusion-puzzles.md`, 이 기록이다.
 - 검증 완료. 실제 렌더러로 정답 지점의 점검로 바닥을 내려다본 화면에서 네모난 판과 노란 띠가 모두 사라진 것을 확인했다. 30·60·144fps 정렬·횡단을 포함한 도시 검사 9,577개 통과. 플레이어가 느끼는 난이도는 사용자 확인 전이다. 로컬 커밋에 포함했고 원격 공유·main 통합은 미수행.
+
+## 2026-12-03 · 방직공장과 이어지는 벽화
+
+- 김새누 회사 구간 / Codex, `saenu`. 도로에 갑자기 나타나는 그림 같다는 피드백을 반영했다. 접근로에서 동천방직의 톱날 지붕과 띠 두른 굴뚝을 먼저 지나고 같은 풍경을 담장의 낡은 그림으로 다시 만난다. 하역 경사면을 차도 밖으로 옮기고, 마당길을 그림과 비슷한 흙빛으로 칠했다. 그림 가장자리는 닳은 페인트 사이로 실제 담장이 비친다.
+- 수정 파일은 `project_code/Out_of_Scale/rooms/office/OfficeTrafficDraw.h`, `OfficeTrafficPuzzle.h`, 같은 모듈의 `README.md`, `rooms/school/SchoolRenderer.{h,cpp}`, `docs/office-city-illusion-puzzles.md`, 이 기록이다. 벽화만 인쇄 이미지의 페인트 혼합 옵션을 사용한다.
+- Visual Studio Debug x64 도시 검사에서 30·60·144fps의 룸미러 조절·실물화·후진·골목 통과를 확인했다. 운전석에서 본 실물화 전후 화면을 비교했다. 자연스러움은 사용자 플레이 확인 전이다. 기능 단위 로컬 커밋, 원격 푸시·통합 미수행.

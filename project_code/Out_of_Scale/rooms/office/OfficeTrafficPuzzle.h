@@ -147,10 +147,12 @@ public:
         const auto center=stopEye()+glm::vec3(.27f,.455f,-1.04f);
         return stopEye()-2.f*glm::dot(stopEye()-center,normal)*normal;
     }
-    static constexpr float wallX=-23.18f,plinthScale=.38f;
+    static constexpr float wallX=-23.18f;
     // Two real objects carry the straight and curved halves of the same lane.
     static glm::vec3 plinthPoint(glm::vec3 point,glm::vec3 eye) {
-        return eye+(point-eye)*plinthScale;
+        // The painted lip stays inside the mill boundary, on the pitched loading ramp.
+        const float rampX=glm::mix(-27.15f,-25.92f,glm::clamp((point.x+25.f)/6.f,0.f,1.f));
+        return eye+(point-eye)*((rampX-eye.x)/(point.x-eye.x));
     }
     static glm::vec3 wallPoint(glm::vec3 point,glm::vec3 eye,float depth) {
         if(depth>=1.f) return point;

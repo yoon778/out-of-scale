@@ -22,7 +22,7 @@ inline void alley(school::Renderer& hud,const OfficeTrafficPuzzle& state,float d
             return p;
         };
         // The path starts in the same dusty umber and ochre as the painted factory yard.
-        const glm::vec3 pigment=face.color*glm::vec3(.91f,.76f,.59f)+glm::vec3(.17f,.12f,.065f);
+        const glm::vec3 pigment=face.color*glm::vec3(.65f,.56f,.47f)+glm::vec3(.31f,.24f,.15f);
         const auto color=face.layer==Yard?face.color:glm::mix(pigment,face.color,depth);
         quadmesh::face(hud,point(face.a),point(face.b),point(face.c),point(face.d),color);
     }
@@ -34,6 +34,23 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTra
     const float ground=officeCity::ground;
     auto box=[&](glm::vec3 p,glm::vec3 size,glm::vec3 color){p.y+=ground;boxes.drawBox(p,size,color);};
     const glm::vec3 road(.18f,.22f,.24f),wall(.48f,.51f,.47f),dark(.12f,.18f,.2f);
+    const glm::vec3 brick{.54f,.36f,.27f},clay{.65f,.46f,.34f};
+    // Old spinning mill: the sawtooth roof and banded chimney recur in the local-history painting.
+    const float shedX=-24.45f;
+    box({shedX,2.1f,-85.f},{4.8f,4.2f,25.f},brick);
+    box({-22.3f,6.2f,-93.8f},{1.48f,12.4f,1.48f},brick);
+    for(float h:{8.7f,10.8f,12.4f}) box({-22.3f,h,-93.8f},{1.61f,.22f,1.61f},clay);
+    hud.begin(vp,eye);
+    for(int i=0;i<5;++i) {
+        const float z=-97.5f+i*5.f;
+        const glm::vec3 a{shedX-2.4f,ground+4.2f,z},b{shedX+2.4f,a.y,z};
+        const glm::vec3 slope{0,1.3f,5.f},drop{0,0,5.f};
+        quadmesh::face(hud,a,b,b+slope,a+slope,{.32f,.45f,.47f});
+        quadmesh::face(hud,a+drop,a+slope,b+slope,b+drop,{.49f,.59f,.57f});
+        hud.triangle(a,a+drop,a+slope,brick);
+    }
+    hud.label(L"동 천 방 직",{-27.801f,ground+2.14f,-87.f},{0,0,2.15f},{0,.51f,0},{.73f,.70f,.57f});
+    hud.flush();
     // Lay the bypass around the same tangent the car follows, up to the existing cross street.
     hud.begin(vp,eye);
     struct CrossSection {glm::vec3 center,right;};
@@ -81,20 +98,26 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTra
     box({wallDepth+.10f,2.15f,wallMidZ},{.20f,4.3f,wallWidth},concrete);
     hud.begin(vp,eye);
     hud.printImage(L"mill-district-mural.png",{wallDepth-.016f,ground+2.20f,wallMidZ},
-                   {0,0,wallWidth*.5f-.06f},{0,2.04f,0});
+                   {0,0,wallWidth*.5f-.06f},{0,2.04f,0},true);
     boxes.begin(vp);
     // Expansion joints and a low, unpainted footing keep the art on the concrete.
     for(float z:{-117.3f,-113.4f,-109.5f,-106.3f})
         box({wallDepth-.024f,2.15f,z},{.009f,4.28f,.013f},concrete*.80f);
     box({wallDepth-.04f,.073f,wallMidZ},{.11f,.146f,wallWidth},{.34f,.37f,.34f});
-    // The top and edging of this solid plinth become the first metres of asphalt.
+    // The loading ramp belongs to the recessed mill yard. Its four corners follow
+    // the painted lip into the real road, including the pitched masonry sides.
     const auto designEye=state.virtualEye(0,0);
-    const glm::vec3 endA{-25,ground+.048f,-114.50f},endB{-19,ground+.048f,-109.50f};
-    const auto a=glm::mix(state.plinthPoint(endA,designEye),endA,depth);
-    const auto b=glm::mix(state.plinthPoint(endB,designEye),endB,depth);
-    boxes.drawBox({(a.x+b.x)*.5f,(a.y+ground)*.5f,(a.z+b.z)*.5f},
-                  {b.x-a.x,a.y-ground,b.z-a.z},{.43f,.46f,.43f});
+    std::array<glm::vec3,4> cap{};
+    constexpr float padY=officeCity::ground+.045f;
+    const glm::vec3 ends[]={{-25,padY,-114.5f},{-19,padY,-114.5f},{-19,padY,-109.5f},{-25,padY,-109.5f}};
+    for(int i=0;i<4;++i) cap[i]=glm::mix(state.plinthPoint(ends[i],designEye),ends[i],depth);
     hud.begin(vp,eye);
+    const glm::vec3 base{.48f,.41f,.34f};
+    quadmesh::face(hud,cap[0],cap[1],cap[2],cap[3],base);
+    for(int i=0;i<4;++i) {
+        const auto a=cap[i],b=cap[(i+1)%4];
+        quadmesh::face(hud,a,b,{b.x,ground,b.z},{a.x,ground,a.z},base);
+    }
     alley(hud,state,depth);
     boxes.begin(vp);
     box({-12,1.6f,-131},{.3f,3.2f,20},wall);

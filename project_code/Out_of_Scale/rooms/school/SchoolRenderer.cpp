@@ -79,7 +79,17 @@ void main() {
         return;
     }
     if(mode==3) { pixel=vec4(tint,1); return; }
-    if(mode==8) { pixel=vec4(texture(image,texCoord).rgb,1); return; }
+    if(mode==8 || mode==9) {
+        float coverage=1.0;
+        if(mode==9) {
+            // Worn pigment gives way to the underlying masonry along the perimeter.
+            vec2 uv=min(texCoord,1.0-texCoord)*vec2(3.9,1);
+            float wear=.012*sin(59.0*texCoord.x)+.009*sin(77.0*texCoord.y+9.0*texCoord.x);
+            coverage=.88*smoothstep(.004,.093,min(uv.x,uv.y)+wear);
+            if(coverage<.01) discard;
+        }
+        pixel=vec4(texture(image,texCoord).rgb,coverage); return;
+    }
     if(mode==7) {
         float radius=length(texCoord*2.0-1.0);
         float alpha=0.215*(1.0-smoothstep(0.12,1.0,radius));
@@ -527,11 +537,11 @@ void Renderer::label(const std::wstring& text, glm::vec3 c, glm::vec3 r, glm::ve
     auto& texture = textureFor(text);
     drawTexture(texture.id, 1, c, r, u, color, glm::mat4(1));
 }
-void Renderer::printImage(const std::wstring& asset, glm::vec3 c, glm::vec3 r, glm::vec3 u) {
+void Renderer::printImage(const std::wstring& asset, glm::vec3 c, glm::vec3 r, glm::vec3 u, bool wallPaint) {
     if(!visible(c,glm::abs(r)+glm::abs(u))) return;
     auto [it,added]=printTextures_.try_emplace(asset,0);
     if(added) it->second=loadArtwork(asset);
-    if(it->second) drawTexture(it->second,8,c,r,u,{1,1,1},glm::mat4(1));
+    if(it->second) drawTexture(it->second,wallPaint?9:8,c,r,u,{1,1,1},glm::mat4(1));
 }
 void Renderer::sign(const std::wstring& text, glm::vec3 c, glm::vec3 r, glm::vec3 u) {
     if (!visible(c, glm::abs(r) + glm::abs(u) + glm::vec3(.01f)))
