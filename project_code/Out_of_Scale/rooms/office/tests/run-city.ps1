@@ -18,7 +18,7 @@ if errorlevel 1 exit /b 1
 [IO.File]::WriteAllText($batch,$command,[Text.UTF8Encoding]::new($false))
 Copy-Item -LiteralPath "$OpenGLRoot/bin/x64/glew32.dll" -Destination $outputRoot
 Copy-Item -LiteralPath "$repoRoot/project_code/Out_of_Scale/rooms/school/assets/art-class-still-life-v2.png" -Destination "$outputRoot/assets"
-Copy-Item -LiteralPath "$repoRoot/project_code/Out_of_Scale/rooms/office/assets/sunset-coast.png" -Destination "$outputRoot/assets"
+Copy-Item -LiteralPath "$repoRoot/project_code/Out_of_Scale/rooms/office/assets/sunset-coast.png","$repoRoot/project_code/Out_of_Scale/rooms/office/assets/mill-district-mural.png" -Destination "$outputRoot/assets"
 Push-Location $repoRoot
 try {
     & cmd.exe /d /c $batch *> "$outputRoot/tests.log"

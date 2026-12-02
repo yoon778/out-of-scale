@@ -43,7 +43,7 @@ if errorlevel 1 exit /b 1
     Copy-Item -LiteralPath "$OpenGLRoot/bin/x64/glew32.dll" -Destination $outputRoot
     New-Item -ItemType Directory -Force "$outputRoot/assets" | Out-Null
     Copy-Item -LiteralPath "$repoRoot/project_code/Out_of_Scale/rooms/school/assets/art-class-still-life-v2.png" -Destination "$outputRoot/assets"
-    Copy-Item -LiteralPath "$repoRoot/project_code/Out_of_Scale/rooms/office/assets/sunset-coast.png" -Destination "$outputRoot/assets"
+    Copy-Item -LiteralPath "$repoRoot/project_code/Out_of_Scale/rooms/office/assets/sunset-coast.png","$repoRoot/project_code/Out_of_Scale/rooms/office/assets/mill-district-mural.png" -Destination "$outputRoot/assets"
     & cmd.exe /d /c $batch *> "$outputRoot/tests.log"
     $result=$LASTEXITCODE
     Get-Content "$outputRoot/tests.log"

@@ -127,12 +127,13 @@ int main(int argc,char** argv) {
                 if(std::abs(q.x+31.05f)<1.05f && std::abs(q.z-(p.stopEye().z+14.f))<2.5f) clear=false;
                 for(const auto& building:officeCity::buildings)
                     if(std::abs(q.x-building.x)<building.w*.5f+.1f && std::abs(q.z-building.z)<building.d*.5f+.1f)clear=false;
-                for(float post:{-117.4f,-106.6f})if(std::abs(q.x+23)<.45f && std::abs(q.z-post)<.6f)clear=false;
+                if(q.x>=-23.05f && q.x<=-20.65f && q.z>=-120.45f && q.z<=-115.55f) clear=false;
+                if(q.x>=-23.05f && q.x<=-18.85f && q.z>=-108.95f && q.z<=-102.85f) clear=false;
                 if((std::abs(q.x+12)<.25f && std::abs(q.z+131)<10.1f)||(std::abs(q.x+22)<.25f && std::abs(q.z+135)<11.1f))clear=false;
             }
         }
         check(p.finished() && continuous,"complete continuous bypass");
-        check(clear,"car swept corners clear city buildings gate and lane walls");
+        check(clear,"car swept corners clear the workshops on both sides of the mural lane and the bypass walls");
         check(glm::distance(p.eye(47),glm::vec3(-35.6f,-40,-180))<.001f,"same destination across fps");
         p=OfficeTrafficPuzzle{};check(!p.connected && !p.finished(),"reset clears puzzle");
     }

@@ -68,7 +68,7 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,floa
         box({-33.72f,1.04f,-101.5f},{.24f,.76f,91.f},{.49f,.51f,.48f});
         for(float z=-60;z>=-147;z-=5.5f)
             box({-33.58f,1.12f,z},{.035f,.14f,.32f},{.91f,.75f,.40f});
-        // Yard walls flank the closed roller shutter. The recess clears the reversing car.
+        // Side walls return into the painted mill yard, leaving the centre clear for reversing.
         for(const auto ends:{glm::vec2(-56,-104.5f),glm::vec2(-120.4f,-147)}) {
             const float z=(ends.x+ends.y)*.5f,len=ends.x-ends.y;
             box({-27.6f,1.65f,z},{.36f,3.3f,len},{.42f,.47f,.45f});
@@ -78,8 +78,6 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,floa
         }
         for(float z:{-104.5f,-120.4f})
             box({-25.25f,1.65f,z},{4.7f,3.3f,.28f},{.42f,.47f,.45f});
-        for(float z:{-105.55f,-119.15f})
-            box({-23,2.15f,z},{.36f,4.3f,2.45f},{.42f,.47f,.45f});
         for(float x:{-33.3f,-27.98f})
             box({x,.018f,-101.5f},{.1f,.023f,91.f},white);
     }

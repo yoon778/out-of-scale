@@ -3,7 +3,7 @@ from math import cos, pi, sin
 from projection_mesh import save
 
 # Surface tags are consumed by OfficeTrafficDraw.
-YARD, PLINTH, WALL_PAINT = 0, 1, 2
+YARD, PLINTH, WALL_PAINT, ENTRANCE = 0, 1, 2, 3
 
 G = -41.65
 
@@ -28,15 +28,20 @@ def alley():
     for left,right in ((-28,-23),(-23,-10.1)):
         yield floor(left,right,-120,-101.9,.026,(.22,.26,.27))
     yield floor(-18.4,-10.15,-110,-101.95,.039,(.48,.43,.33))
-    yield side_wall(-115.6,-23,-20.7,0,4.1,(.29,.35,.35))
+    # Enclose the workshop ends flanking the drive. Both street-facing facades reach the ground.
+    yield side_wall(-115.6,-23,-20.7,0,3.05,(.53,.43,.33))
+    yield end_wall(-23,-120.4,-115.6,0,3.05,(.61,.45,.34))
+    yield end_wall(-20.7,-120.4,-115.6,0,3.05,(.46,.39,.31))
+    yield floor(-23,-20.7,-120.4,-115.6,3.05,(.31,.43,.44))
+    for z in (-119.8,-118.6,-117.4):
+        yield end_wall(-23.025,z,z+.86,1.0,2.22,shadow)
+        yield end_wall(-23.04,z+.08,z+.78,1.13,2.13,(.42,.55,.54))
+    yield end_wall(-23,-108.9,-102.9,0,4.25,brick)
+    yield end_wall(-23.03,-108.7,-103.1,3.99,4.24,(.31,.42,.43))
     yield side_wall(-108.9,-23,-18.9,0,4.25,brick)
     yield end_wall(-18.9,-108.9,-102.9,0,4.25,(.66,.44,.30))
     yield side_wall(-102.9,-23,-18.9,0,4.25,stone)
     yield floor(-23,-18.9,-108.9,-102.9,4.25,stone)
-    # A dark entrance lintel, a closer brick corner and a bright recessed doorway
-    # give the small reflected image three distinct, overlapping silhouettes.
-    yield floor(-23,-20.9,-115.6,-108.9,3.9,(.24,.29,.29))
-    yield end_wall(-20.9,-115.6,-108.9,3.9,4.35,lintel)
     yield side_wall(-108.92,-22.3,-20.25,.76,2.6,shadow)
     for x in (-22.14,-21.29):
         yield side_wall(-108.95,x,x+.67,1.11,2.44,(.44,.57,.57))
@@ -58,9 +63,10 @@ def alley():
         yield side_wall(-103.31,-16.64,-12.25,y,y+.055,(.25,.32,.33))
     yield side_wall(-103.45,-17.2,-11.72,3.65,3.90,stone)
     yield side_wall(-103.48,-15.67,-13.24,3.98,4.14,light)
-    for x,z in [(-21.6,-112.6),(-15.9,-105.35)]:
-        yield floor(x-.21,x+.21,z-.86,z+.86,3.82,shadow)
-        yield floor(x-.15,x+.15,z-.65,z+.65,3.79,light)
+    # Shed roof, fascia and windows belong to the brick corner; the lane is open to the sky.
+    yield side_wall(-108.99,-23,-18.9,4.17,4.34,(.26,.39,.42))
+    yield floor(-23,-18.87,-108.99,-102.8,4.34,(.30,.43,.46))
+    yield side_wall(-108.94,-22.9,-18.92,.16,.29,(.50,.40,.32))
 
     # Same centreline as the reversing car after it crosses the wall:
     # straight to x=-19, then a 4.5 metre radius bend into the pocket.
@@ -72,6 +78,15 @@ def alley():
         return (-19+radius*sin(angle),G+h,-107.5-radius*cos(angle)+max(0,distance-9-4.5*pi/2))
     def strip(a,b,l,r,h,colour):
         return (PLINTH if a<9 else WALL_PAINT),[pavement(a,l,h),pavement(b,l,h),pavement(b,r,h),pavement(a,r,h)],colour
+    # The first reverse turn flares out to meet the street. It unfolds from the plinth lip.
+    def approach(angle,side):
+        return (-25.5-(5.5+side)*cos(angle),G+.055,-117.5+(5.5+side)*sin(angle))
+    for i in range(6):
+        a=.87+(pi/2-.87)*i/6
+        b=.87+(pi/2-.87)*(i+1)/6
+        yield ENTRANCE,[approach(a,-2.35),approach(b,-2.35),approach(b,2.35),approach(a,2.35)],(.24,.29,.30)
+    yield ENTRANCE,[approach(pi/2,-2.35),pavement(3,-2.35,.055),
+                    pavement(3,2.35,.055),approach(pi/2,2.35)],(.24,.29,.30)
     end=9+4.5*pi/2
     samples=[3,5,9]+[9+4.5*pi*i/32 for i in range(1,17)]+[end+3.65]
     for a,b in zip(samples,samples[1:]):

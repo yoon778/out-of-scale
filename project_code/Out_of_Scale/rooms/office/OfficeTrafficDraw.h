@@ -6,18 +6,25 @@ namespace officeTrafficDraw {
 inline constexpr glm::vec2 mirrorHalfSize{.36f,.16f};
 // The near slab and the repair paint are fixed world geometry, seen by both cameras.
 inline void alley(school::Renderer& hud,const OfficeTrafficPuzzle& state,float depth) {
-    enum Layer { Yard, Plinth, WallPaint };
+    enum Layer { Yard, Plinth, WallPaint, Entrance };
     static const struct {int layer;glm::vec3 a,b,c,d,color;} surfaces[]={
 #include "OfficeAlleyMesh.inc"
     };
     const auto eye=state.virtualEye(0,0);
     for(const auto& face:surfaces) {
         auto point=[&](glm::vec3 p) {
+            if(face.layer==Entrance) {
+                const glm::vec3 lip{-25.f,p.y,glm::clamp(p.z,-114.35f,-109.65f)};
+                return glm::mix(state.plinthPoint(lip,eye),p,depth);
+            }
             if(face.layer==Plinth) return glm::mix(state.plinthPoint(p,eye),p,depth);
             if(face.layer==WallPaint) return state.wallPoint(p,eye,depth);
             return p;
         };
-        quadmesh::face(hud,point(face.a),point(face.b),point(face.c),point(face.d),face.color);
+        // The path starts in the same dusty umber and ochre as the painted factory yard.
+        const glm::vec3 pigment=face.color*glm::vec3(.91f,.76f,.59f)+glm::vec3(.17f,.12f,.065f);
+        const auto color=face.layer==Yard?face.color:glm::mix(pigment,face.color,depth);
+        quadmesh::face(hud,point(face.a),point(face.b),point(face.c),point(face.d),color);
     }
     hud.flush();
 }
@@ -67,14 +74,19 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTra
     hud.flush();
     boxes.begin(vp);
     const float depth=glm::smoothstep(0.f,1.f,state.formation);
-    // A continuous poured-concrete wall. Its middle gains depth to become the back of the yard.
-    const float wallDepth=glm::mix(state.wallX,-10.08f,depth);
+    // Carry the artwork all the way to the workshop elevation as the yard acquires depth.
+    const float wallDepth=glm::mix(state.wallX,-10.40f,depth);
+    constexpr float wallMidZ=-112.45f, wallWidth=15.9f;
     const glm::vec3 concrete{.42f,.47f,.45f};
-    box({wallDepth+.10f,2.15f,-112.35f},{.20f,4.3f,11.45f},concrete);
-    for(float z:{-116.8f,-113.6f,-110.4f,-107.2f}) {
-        box({wallDepth-.003f,2.15f,z},{.007f,4.28f,.015f},concrete*.87f);
-        for(float h:{.62f,2.98f}) box({wallDepth-.006f,h,z+.21f},{.012f,.035f,.035f},concrete*.76f);
-    }
+    box({wallDepth+.10f,2.15f,wallMidZ},{.20f,4.3f,wallWidth},concrete);
+    hud.begin(vp,eye);
+    hud.printImage(L"mill-district-mural.png",{wallDepth-.016f,ground+2.20f,wallMidZ},
+                   {0,0,wallWidth*.5f-.06f},{0,2.04f,0});
+    boxes.begin(vp);
+    // Expansion joints and a low, unpainted footing keep the art on the concrete.
+    for(float z:{-117.3f,-113.4f,-109.5f,-106.3f})
+        box({wallDepth-.024f,2.15f,z},{.009f,4.28f,.013f},concrete*.80f);
+    box({wallDepth-.04f,.073f,wallMidZ},{.11f,.146f,wallWidth},{.34f,.37f,.34f});
     // The top and edging of this solid plinth become the first metres of asphalt.
     const auto designEye=state.virtualEye(0,0);
     const glm::vec3 endA{-25,ground+.048f,-114.50f},endB{-19,ground+.048f,-109.50f};
