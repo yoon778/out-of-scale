@@ -59,6 +59,31 @@ int main(int argc,char** argv) {
         }
         check(hasSeparatedJoint,"each road edge has independently separated foreground and background paint");
     }
+    for(float side:{-2.06f,2.06f}) for(int i=0;i<=40;++i) {
+        const auto end=arrival.threadTarget(-6.f+6.f*i/40.f,side);
+        const auto ink=arrival.plinthPoint(end,designEye);
+        const float surfaceY=officeCity::ground+arrival.apronSurface+arrival.apronRise(ink.x,0);
+        check(ink.x>=arrival.apronToeX && ink.x<=arrival.wallX &&
+              ink.z>=arrival.apronFromZ && ink.z<=arrival.apronToZ &&
+              ink.y>surfaceY && ink.y-surfaceY<.01f,"the painted strips sit on the concrete apron");
+    }
+    // A conservative world-space envelope includes the landing, treads, rail and feet.
+    bool landingClear=true;
+    OfficeTrafficPuzzle turning;turning.stage=OfficeTrafficPuzzle::Stage::Reversing;
+    const glm::vec2 low{turning.apronToeX-.08f,-120.4f},high{turning.wallX,turning.railCornerZ+.08f};
+    for(int step=0;step<=300;++step) {
+        turning.reverseDistance=turning.reverseLength*step/300.f;
+        const auto car=turning.model(47);
+        const glm::vec2 center{car[3].x,car[3].z},across{car[0].x,car[0].z},along{car[2].x,car[2].z};
+        bool separated=false;
+        for(const auto axis:{glm::vec2(1,0),glm::vec2(0,1),glm::normalize(across),glm::normalize(along)}) {
+            const float carRadius=1.1f*std::abs(glm::dot(across,axis))+2.3f*std::abs(glm::dot(along,axis));
+            const float landingRadius=glm::dot(glm::abs(axis),(high-low)*.5f);
+            separated |= std::abs(glm::dot(center-(low+high)*.5f,axis))>carRadius+landingRadius;
+        }
+        landingClear &= separated;
+    }
+    check(landingClear,"the entire reversing car clears the stair and balustrade through the turn");
     const glm::vec3 farCorner(-14.5f,officeCity::ground+.23f,-106.5f);
     const auto painted=OfficeTrafficPuzzle::wallPoint(farCorner,designEye,0);
     const auto forming=OfficeTrafficPuzzle::wallPoint(farCorner,designEye,.5f);
@@ -71,7 +96,7 @@ int main(int argc,char** argv) {
     for(float t:{0.f,.25f,.5f,.75f,1.f}) {
         for(float side:{-1.97f,1.97f}) {
             const glm::vec3 curb{-19,officeCity::ground+.078f,-112+side};
-            const auto nearEdge=glm::mix(arrival.plinthPoint(curb,designEye),curb,t);
+            const auto nearEdge=arrival.plinthPoint(curb,designEye,t);
             const auto farEdge=arrival.wallPoint(curb,designEye,t);
             check(glm::distance(glm::normalize(nearEdge-designEye),glm::normalize(farEdge-designEye))<.00001f,
                   "painted kerb and loading ramp keep one mirror contour throughout formation");

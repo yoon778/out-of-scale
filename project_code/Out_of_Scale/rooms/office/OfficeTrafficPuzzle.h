@@ -150,10 +150,18 @@ public:
     }
     static constexpr float wallX=-23.18f;
     // Two real objects carry the straight and curved halves of the same lane.
-    static glm::vec3 plinthPoint(glm::vec3 point,glm::vec3 eye) {
-        // The painted lip stays inside the mill boundary, on the pitched loading ramp.
-        const float rampX=glm::mix(-27.15f,-25.92f,glm::clamp((point.x+25.f)/6.f,0.f,1.f));
-        return eye+(point-eye)*((rampX-eye.x)/(point.x-eye.x));
+    static constexpr float apronToeX=-27.67f,apronGrade=.18f,apronSurface=.035f;
+    static constexpr float apronFromZ=-117.40f,apronToZ=-109.46f,railCornerZ=-116.92f;
+    static float apronRise(float x,float depth) { return (x-apronToeX)*apronGrade*(1.f-depth); }
+    static glm::vec3 plinthPoint(glm::vec3 point,glm::vec3 eye,float depth=0.f) {
+        if(depth>=1.f) return point;
+        // Intersect the design ray with the sloping concrete, including the height of the paint.
+        const auto ray=point-eye;
+        const float slope=apronGrade*(1.f-depth);
+        const float paintY=officeCity::ground+apronSurface+.002f+.25f*(point.y-officeCity::ground-.055f);
+        const float y=glm::mix(paintY,point.y,depth);
+        const float t=(y+apronRise(eye.x,depth)-eye.y)/(ray.y-slope*ray.x);
+        return eye+ray*t;
     }
     static glm::vec3 wallPoint(glm::vec3 point,glm::vec3 eye,float depth) {
         if(depth>=1.f) return point;
@@ -184,7 +192,7 @@ public:
     }
     static glm::vec3 threadPoint(Carrier support,glm::vec3 target,glm::vec3 designEye,float depth) {
         if(support==Carrier::Wall) return wallPoint(target,designEye,depth);
-        if(support==Carrier::Ramp) return glm::mix(plinthPoint(target,designEye),target,depth);
+        if(support==Carrier::Ramp) return plinthPoint(target,designEye,depth);
         const float x=(support==Carrier::NearRelief?nearReliefX:middleReliefX)-.018f;
         const auto ray=target-designEye;
         return glm::mix(designEye+ray*((x-designEye.x)/ray.x),target,depth);

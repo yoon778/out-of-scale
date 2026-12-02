@@ -164,3 +164,11 @@
 - 수정 파일은 `project_code/Out_of_Scale/rooms/office/`의 `OfficeTrafficPuzzle.h`, `OfficeTrafficDraw.h`, `design/bake_alley.py`, `OfficeAlleyMesh.inc`, `tests/OfficeTrafficTests.cpp`, `README.md`, `docs/office-city-illusion-puzzles.md`, `illusion-escape-game-plan.md`, 이 기록이다.
 - Visual Studio Debug x64 도시 검사 11,037개 통과. 회전 구간 100등분에서 양쪽 연석의 연속성, 30·60·144fps에서 정렬 직후·중간·이탈·일시정지 및 후진 진행을 검사했다. 실제 렌더러에서 거울 회전 4초(24fps, 96프레임)를 캡처해 확인했다. 기본 빌드 복원 후 F5 실행과 타이틀 F6 도로 진입을 확인했다.
 - 사용자의 조작감 평가는 대기 중이다. 기능 단위 로컬 커밋. 원격 푸시·main 통합 미수행.
+
+## 2026-12-03 · 실물화 전 공장 하역장과 직원 계단
+
+- 김새누 회사 구간 / Codex, `saenu`. 실물화 이전 실제 공간이 어색하다는 피드백을 받았다. 운전석 캡처에서 높은 갈색 단의 수직면과 벽에서 튀어나온 금속 조각을 확인했다.
+- 전면을 도로 높이에서 시작하는 콘크리트 경사로로 바꿨다. 경사에 맞춘 배수구 덮개와 줄눈을 놓고, 반사 시선과 경사면의 교점에 금빛 획을 칠했다. 옆에는 직원용 측면 출입문, 세 단의 계단, 계단참을 감싸는 강철 난간을 배치했다. 서로 다른 깊이에 있던 단서가 난간 두 면의 도색으로 읽힌다. 맞춘 거울에서는 광학적 노면이 난간과 담 위를 함께 덮는다.
+- 수정 파일은 `project_code/Out_of_Scale/rooms/office/` 아래 `OfficeTrafficDraw.h`, `OfficeTrafficPuzzle.h`, `tests/OfficeTrafficTests.cpp`, `README.md`와 `docs/office-city-illusion-puzzles.md`, `illusion-escape-game-plan.md`, 이 기록이다.
+- Visual Studio Debug x64 도시 검사 11,120개 통과. 경사면 양쪽 도색 위치 82곳이 콘크리트 표면에서 1cm 이내이고, 301개 후진 자세에서 차체가 난간과 계단을 포함한 범위 밖에 있는지 검사했다. 같은 운전석에서 수정 전후 화면과 백미러 실물화 과정을 확인했다. 기본 실행 파일을 다시 빌드하고 F5 실행·타이틀 F6 도로 진입을 확인했다.
+- 사용자의 자연스러움 평가는 대기 중이다. 기능 단위 로컬 커밋. 원격 푸시·main 통합 미수행.

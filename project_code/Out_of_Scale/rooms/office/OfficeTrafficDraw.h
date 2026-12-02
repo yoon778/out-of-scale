@@ -38,7 +38,7 @@ inline void alley(school::Renderer& hud,const OfficeTrafficPuzzle& state,float d
     auto roadPoint=[&](float d,float offset,float h,bool ramp) {
         auto p=state.threadTarget(d,offset);
         p.y=officeCity::ground+h;
-        return ramp?glm::mix(state.plinthPoint(p,eye),p,depth):state.wallPoint(p,eye,depth);
+        return ramp?state.plinthPoint(p,eye,depth):state.wallPoint(p,eye,depth);
     };
     for(int i=0;i<int(state.threadCuts.size())-1;++i) {
         auto strip=[&](float from,float to,float halfWidth,float h,glm::vec3 color) {
@@ -66,25 +66,9 @@ inline void alley(school::Renderer& hud,const OfficeTrafficPuzzle& state,float d
             p.y+=lift;
             return state.threadPoint(support,p,eye,depth);
         };
-        // The raised enamel ribbons are tied back to the masonry. In the solving
-        // reflection their returns and anchor rods are edge-on behind the gold tips.
-        const bool raised=support==OfficeTrafficPuzzle::Carrier::NearRelief || support==OfficeTrafficPuzzle::Carrier::MiddleRelief;
-        auto anchor=[&](float d,float offset) {
-            const auto target=state.threadTarget(d,side+offset);
-            const auto ray=target-eye;
-            const auto nail=eye+ray*((state.wallX+.01f-eye.x)/ray.x);
-            return glm::mix(nail,target,depth);
-        };
-        if(raised && depth<1.f) for(float mark:{state.threadCuts[i],state.threadCuts[i+1]})
-            hud.line(point(mark,0),anchor(mark,0),.028f*(1.f-depth),{.48f,.42f,.32f});
         for(int j=0;j<8;++j) {
             const float a=glm::mix(state.threadCuts[i],state.threadCuts[i+1],j/8.f);
             const float b=glm::mix(state.threadCuts[i],state.threadCuts[i+1],(j+1)/8.f);
-            if(raised && depth<1.f) for(float edge:{-.09f,.09f}) {
-                const auto u=point(a,edge),v=point(b,edge);
-                const auto returnInk=side<0?glm::vec3(.55f,.33f,.23f):glm::vec3(.34f,.48f,.45f);
-                quadmesh::face(hud,u,v,glm::mix(v,anchor(b,edge),.23f),glm::mix(u,anchor(a,edge),.23f),returnInk);
-            }
             if(curb>0) {
                 // Grow the vertical lip out of the gold mark before the pavement appears between the two sides.
                 const float inner=outward*glm::mix(.09f,.25f,curb);
@@ -224,20 +208,85 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTra
     hud.flush();
     hud.label(L"동 천 방 직",wallPoint(-118.94f,2.95f,fixedFace+.022f),
               {0,0,1.09f},{0,.24f,0},blue);
-    // The loading ramp belongs to the recessed mill yard. Its four corners follow
-    // the painted lip into the real road, including the pitched masonry sides.
-    std::array<glm::vec3,4> cap{};
-    constexpr float padY=officeCity::ground+.045f;
-    const glm::vec3 ends[]={{-25,padY,-114.5f},{-19,padY,-114.5f},{-19,padY,-109.5f},{-25,padY,-109.5f}};
-    for(int i=0;i<4;++i) cap[i]=glm::mix(state.plinthPoint(ends[i],designEye),ends[i],depth);
+    // A poured apron meets the street flush and climbs towards the loading bay.
+    // The grooves, drain and paint all follow the same concrete plane.
+    constexpr float toe=OfficeTrafficPuzzle::apronToeX,back=OfficeTrafficPuzzle::wallX;
+    constexpr float z0=OfficeTrafficPuzzle::apronFromZ,z1=OfficeTrafficPuzzle::apronToZ;
+    auto apron=[&](float x,float z,float h=0.f) {
+        return glm::vec3(x,ground+state.apronSurface+state.apronRise(x,depth)+h,z);
+    };
     hud.begin(vp,eye);
-    const glm::vec3 base{.48f,.41f,.34f};
-    quadmesh::face(hud,cap[0],cap[1],cap[2],cap[3],base);
-    for(int i=0;i<4;++i) {
-        const auto a=cap[i],b=cap[(i+1)%4];
-        quadmesh::face(hud,a,b,{b.x,ground,b.z},{a.x,ground,a.z},base);
+    auto paving=[&](float x0,float x1,float from,float to,float h,glm::vec3 tint) {
+        quadmesh::face(hud,apron(x0,from,h),apron(x0,to,h),apron(x1,to,h),apron(x1,from,h),tint);
+    };
+    const glm::vec3 cement{.54f,.54f,.49f},joint{.38f,.40f,.37f};
+    paving(toe,back,z0,z1,0,cement);
+    for(float z:{z0,z1}) {
+        auto a=apron(toe,z),b=apron(back,z);
+        quadmesh::face(hud,a,b,{b.x,ground+.025f,z},{a.x,ground+.025f,z},{.41f,.43f,.39f});
+    }
+    for(float z=z0+2.f;z<z1;z+=2.f) paving(toe,back,z,z+.018f,.004f,joint);
+    paving(toe+.13f,toe+.33f,z0+.10f,z1-.10f,.006f,{.23f,.28f,.28f});
+    for(float z=z0+.14f;z<z1-.14f;z+=.14f)
+        paving(toe+.14f,toe+.32f,z,z+.044f,.009f,{.47f,.49f,.45f});
+    hud.flush();
+
+    // Three treads lead up to the staff landing alongside the sloping cart entrance.
+    boxes.begin(vp);
+    constexpr float deckZ0=-120.27f,deckZ1=-117.43f,deckHeight=.49f;
+    auto tread=[&](float from,float to,float h) {
+        box({(from+to)*.5f,h*.5f,(deckZ0+deckZ1)*.5f},{to-from,h,deckZ1-deckZ0},{.48f,.49f,.45f});
+        box({from+.021f,h+.004f,(deckZ0+deckZ1)*.5f},{.039f,.010f,deckZ1-deckZ0-.07f},{.64f,.62f,.52f});
+    };
+    tread(toe,toe+.30f,.16f);
+    tread(toe+.30f,toe+.60f,.32f);
+    tread(toe+.60f,back,deckHeight);
+    // Put the service door in the return wall, opening onto this landing.
+    const float doorX=-25.36f,doorZ=-120.24f;
+    auto door=[&](float y,float forward,glm::vec3 size,glm::vec3 tint,float dx=0.f) {
+        box({doorX+dx,deckHeight+y,doorZ+forward},size,tint);
+    };
+    door(1.10f,0,{1.18f,2.20f,.09f},{.24f,.29f,.28f});
+    door(1.07f,.053f,{1.03f,2.09f,.036f},{.38f,.45f,.40f});
+    door(1.58f,.078f,{.54f,.52f,.035f},{.24f,.32f,.30f});
+    door(1.58f,.10f,{.45f,.43f,.015f},{.51f,.61f,.56f});
+    door(.23f,.080f,{.94f,.32f,.019f},{.47f,.49f,.44f});
+    door(.98f,.106f,{.15f,.035f,.066f},{.65f,.65f,.54f},.31f);
+    door(2.44f,.06f,{.44f,.14f,.24f},{.32f,.36f,.33f});
+    door(2.39f,.13f,{.32f,.055f,.15f},{.82f,.77f,.57f});
+
+    // One folded steel balustrade bounds the stair and landing. Its two returns
+    // sit at precisely the depths that carry the scattered chips of ochre paint.
+    const float nearX=state.nearReliefX-.018f,midX=state.middleReliefX-.018f;
+    const std::array<glm::vec3,5> rim{{
+        {nearX,ground+1.73f,-118.87f},{nearX,ground+1.65f,state.railCornerZ},
+        {midX,ground+1.56f,state.railCornerZ},{midX,ground+1.56f,-117.70f},
+        {back-.06f,ground+1.53f,-117.70f}
+    }};
+    hud.begin(vp,eye);
+    const glm::vec3 metal{.39f,.45f,.41f},cap{.56f,.58f,.53f};
+    // In the stopped mirror the road is ink spread across the visible surfaces,
+    // including the rail. Only that optical pass can paint over its silhouette.
+    if(reflection && state.stage==OfficeTrafficPuzzle::Stage::Stopped) glDepthMask(GL_FALSE);
+    for(size_t i=0;i+1<rim.size();++i) {
+        const auto a=rim[i],b=rim[i+1];
+        const float skirt=(i==0?.20f:i==2?.13f:.075f);
+        const glm::vec3 drop{0,skirt,0},inset{.006f,0,0};
+        quadmesh::face(hud,a+inset,b+inset,b+inset-drop,a+inset-drop,metal);
+        hud.line(a+inset,b+inset,.046f,cap);
+        if(i>0) hud.line(a+glm::vec3(.046f,-.54f,0),b+glm::vec3(.046f,-.54f,0),.031f,metal);
+    }
+    for(int i:{0,1,3,4}) {
+        const auto top=rim[i]+glm::vec3(.046f,-.085f,0);
+        // Seat the feet on the tread or on the apron alongside the landing.
+        float h=(top.z<deckZ1)?(top.x<toe+.30f?.16f:top.x<toe+.60f?.32f:deckHeight):
+                                state.apronSurface+state.apronRise(top.x,depth);
+        auto foot=top;foot.y=ground+h;
+        hud.line(foot,top,.052f,metal);
+        hud.box(foot+glm::vec3(0,.014f,0),{.14f,.028f,.14f},metal);
     }
     hud.flush();
+    glDepthMask(GL_TRUE);
     alley(hud,state,depth,reflection);
     boxes.begin(vp);
     box({-12,1.6f,-131},{.3f,3.2f,20},wall);
