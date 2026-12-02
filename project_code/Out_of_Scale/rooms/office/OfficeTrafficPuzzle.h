@@ -8,12 +8,13 @@ public:
     enum class Stage { Approach, Stopped, Reversing, Departing, Done };
     static constexpr float brakeAt=45.f,stopAt=47.f,reverseLength=18.f,departureSeconds=18.f;
     Stage stage=Stage::Approach;
-    float mirrorAngle=-.34f,reverseDistance=0,departure=0,lookYaw=0,lookPitch=0;
-    bool adjusting=false,connected=false;
+    static constexpr float targetLean=.24f, recognitionTime=.25f;
+    float lean=0, recognition=0, formation=0;
+    float reverseDistance=0,departure=0,lookYaw=0,lookPitch=0;
+    bool connected=false;
     static glm::vec3 stopEye() { return officeCar::seat(brakeAt)+glm::vec3(0,0,-6); }
-    static glm::vec3 gate() { return {-23,-40.3f,-112}; }
+    static glm::vec3 gate() { return {-23,-41.57f,-112}; }
     bool active(float time) const { return time>=brakeAt; }
-    bool aligned() const { return std::abs(mirrorAngle)<.085f; }
     bool finished() const { return stage==Stage::Done; }
     static glm::vec3 reverseAt(float t) {
         return officeCar::bezier(stopEye(),stopEye()+glm::vec3(0,0,7),{-25,-40,-112},{-16,-40,-112},t);
@@ -43,7 +44,7 @@ public:
         const float local=(distance-distances[index-1])/(distances[index]-distances[index-1]);
         return departurePath((float(index-1)+local)/600.f);
     }
-    glm::vec3 eye(float time) const {
+    glm::vec3 seatEye(float time) const {
         if(time<brakeAt) return officeCar::seat(time);
         if(stage==Stage::Approach) {
             const float t=glm::clamp(time-brakeAt,0.f,2.f);
@@ -52,6 +53,9 @@ public:
         if(stage==Stage::Stopped) return stopEye();
         if(stage==Stage::Reversing) return reverseAt(reverseDistance/reverseLength);
         return departAt(glm::clamp(departure/departureSeconds,0.f,1.f));
+    }
+    glm::vec3 eye(float time) const {
+        return seatEye(time)+glm::vec3(lean,0,0);
     }
     glm::vec3 heading(float time) const {
         if(time<brakeAt) return officeCar::heading(time);
@@ -66,41 +70,61 @@ public:
     glm::mat4 model(float time) const {
         const auto f=heading(time),r=glm::cross(f,glm::vec3(0,1,0));
         glm::mat4 m(1);m[0]=glm::vec4(r,0);m[2]=glm::vec4(f,0);
-        m[3]=glm::vec4(eye(time)+r*.35f-glm::vec3(0,1.65f,0),1);return m;
+        m[3]=glm::vec4(seatEye(time)+r*.35f-glm::vec3(0,1.65f,0),1);return m;
     }
     glm::vec3 mirrorCenter(float time) const {
         const auto f=heading(time),r=glm::cross(f,glm::vec3(0,1,0));
-        return eye(time)+f*1.04f+r*.27f+glm::vec3(0,.455f,0);
+        return seatEye(time)+f*1.04f+r*.27f+glm::vec3(0,.455f,0);
     }
     glm::vec3 direction(float time) const {
-        if(adjusting) return glm::normalize(mirrorCenter(time)-eye(time));
         const auto f=heading(time),r=glm::cross(f,glm::vec3(0,1,0));
         return glm::normalize((f*std::cos(lookYaw)+r*std::sin(lookYaw))*std::cos(lookPitch)+glm::vec3(0,std::sin(lookPitch),0));
     }
     glm::vec3 mirrorNormal(float time) const {
-        const auto base=glm::normalize(glm::normalize(stopEye()-mirrorCenter(stopAt))+glm::normalize(gate()-mirrorCenter(stopAt)));
-        const auto rotation=glm::rotate(glm::mat4(1),mirrorAngle,glm::vec3(0,1,0));
-        // Rotate with the vehicle after the selected connection is latched.
-        const auto f=heading(time);const float yaw=std::atan2(-f.x,-f.z);
-        return glm::vec3(glm::rotate(glm::mat4(1),yaw,glm::vec3(0,1,0))*rotation*glm::vec4(base,0));
+        const auto center=stopEye()+glm::vec3(.27f,.455f,-1.04f);
+        const auto base=glm::normalize(glm::normalize(stopEye()+glm::vec3(targetLean,0,0)-center)+glm::normalize(gate()-center));
+        const auto f=heading(time);
+        return glm::vec3(glm::rotate(glm::mat4(1),std::atan2(-f.x,-f.z),glm::vec3(0,1,0))*glm::vec4(base,0));
+    }
+    glm::vec3 virtualEye(float shift) const {
+        const auto center=stopEye()+glm::vec3(.27f,.455f,-1.04f);
+        const auto normal=glm::normalize(glm::normalize(stopEye()+glm::vec3(targetLean,0,0)-center)+glm::normalize(gate()-center));
+        const auto point=stopEye()+glm::vec3(shift,0,0);
+        return point-2.f*glm::dot(point-center,normal)*normal;
+    }
+    glm::vec3 nearStripe(glm::vec3 end) const {
+        return glm::mix(virtualEye(targetLean),end,.34f);
+    }
+    bool aligned() const {
+        const auto origin=virtualEye(lean);
+        const auto nearRay=glm::normalize(nearStripe(gate())-origin);
+        const auto farRay=glm::normalize(gate()-origin);
+        return glm::distance(nearRay,farRay)<.008f;
     }
     bool aimed(float time) const {
         return glm::dot(direction(time),glm::normalize(mirrorCenter(time)-eye(time)))>.978f;
     }
     void interact(float time) {
-        if(stage!=Stage::Stopped) return;
-        if(adjusting) { adjusting=false;return; }
-        if(aimed(time)) adjusting=true;
+        if(stage==Stage::Stopped && !connected && aimed(time) && aligned() && recognition>=recognitionTime)
+            connected=true;
     }
     void look(float dx,float dy) {
-        if(adjusting) mirrorAngle=glm::clamp(mirrorAngle+dx*.0025f,-.65f,.65f);
-        else {lookYaw=std::remainder(lookYaw+dx*.0025f,glm::two_pi<float>());lookPitch=glm::clamp(lookPitch-dy*.0025f,-1.15f,1.15f);}
+        lookYaw=std::remainder(lookYaw+dx*.0025f,glm::two_pi<float>());
+        lookPitch=glm::clamp(lookPitch-dy*.0025f,-1.15f,1.15f);
     }
-    void update(float dt,float time,float drive) {
+    void update(float dt,float time,float drive,float side=0) {
         dt=std::clamp(dt,0.f,.1f);
         if(stage==Stage::Approach && time>=stopAt) stage=Stage::Stopped;
         if(dt<=0) return;
-        if(stage==Stage::Stopped && !adjusting && aligned() && drive<-.5f) {connected=true;stage=Stage::Reversing;}
+        if(stage==Stage::Stopped && !connected) {
+            lean=glm::clamp(lean+side*.44f*dt,-.36f,.36f);
+            recognition=aimed(time) && aligned()?std::min(recognitionTime,recognition+dt):0.f;
+        }
+        if(connected) {
+            formation=std::min(1.f,formation+dt/.65f);
+            lean*=std::max(0.f,1.f-6.f*dt);
+            if(stage==Stage::Stopped && formation>=1.f && drive<-.5f) stage=Stage::Reversing;
+        }
         if(stage==Stage::Reversing) {
             reverseDistance=glm::clamp(reverseDistance-drive*2.5f*dt,0.f,reverseLength);
             if(reverseDistance>=reverseLength) {stage=Stage::Departing;departure=0;}
@@ -110,9 +134,9 @@ public:
         }
     }
     const wchar_t* prompt(float time) const {
-        if(adjusting) return L"마우스 좌우 · 룸미러 조절     E · 놓기";
-        if(stage==Stage::Stopped && aimed(time)) return L"E · 룸미러 조절";
-        if(stage==Stage::Stopped && aligned()) return L"S · 거울 속 골목으로 후진";
+        if(stage==Stage::Stopped && !connected)
+            return recognition>=recognitionTime?L"E · 골목 실물화":L"A / D · 몸 옮기기     룸미러를 살펴보세요";
+        if(stage==Stage::Stopped && formation>=1.f) return L"S · 골목으로 후진";
         if(stage==Stage::Reversing) return L"S · 후진     W · 앞으로     놓으면 정지";
         return L"";
     }

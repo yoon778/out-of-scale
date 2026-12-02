@@ -1223,8 +1223,12 @@ void officePoll() {
                 auto aimCar=[&](glm::vec3 target){const auto d=glm::normalize(target-c.carEye());const auto view=c.carDirection();
                     mouse(std::remainder(std::atan2(d.x,-d.z)-std::atan2(view.x,-view.z),glm::two_pi<float>())/.0025f,(std::asin(view.y)-std::asin(d.y))/.0025f);};
                 if(!r.started) {
-                    if(t.stage==OfficeTrafficPuzzle::Stage::Stopped){aimCar(t.mirrorCenter(c.carTime()));press(GLFW_KEY_E);mouse(-t.mirrorAngle/.0025f,0);press(GLFW_KEY_E);}
-                    if(t.stage==OfficeTrafficPuzzle::Stage::Stopped || t.stage==OfficeTrafficPuzzle::Stage::Reversing)carKey=GLFW_KEY_S;
+                    if(t.stage==OfficeTrafficPuzzle::Stage::Stopped) {
+                        aimCar(t.mirrorCenter(c.carTime()));
+                        if(!t.connected && t.lean<t.targetLean) carKey=GLFW_KEY_D;
+                        else if(!t.connected) press(GLFW_KEY_E);
+                        else carKey=GLFW_KEY_S;
+                    } else if(t.stage==OfficeTrafficPuzzle::Stage::Reversing) carKey=GLFW_KEY_S;
                 } else if(r.parked() && r.boarding<=0) {
                     static int step=0;static bool board=false;
                     if(r.stage==OfficeRoadPuzzles::Stage::Billboard && !board){board=true;step=0;}

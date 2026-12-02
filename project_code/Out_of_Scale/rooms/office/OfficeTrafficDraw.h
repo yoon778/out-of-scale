@@ -15,12 +15,32 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,const OfficeTrafficPuzzle&
     box({-23,2.2f,-117.4f},{.7f,4.4f,1.f},wall);
     box({-23,2.2f,-106.6f},{.7f,4.4f,1.f},wall);
     box({-23,4.5f,-112},{.7f,.6f,11.8f},dark);
-    const bool open=reflection || state.connected;
-    if(!open) {
-        box({-23,2.1f,-112},{.22f,4.2f,9.8f},{.37f,.43f,.43f});
-        for(float h=.25f;h<4.2f;h+=.25f) box({-23.13f,h,-112},{.025f,.035f,9.7f},dark);
-        box({-23.16f,1.2f,-112},{.035f,.07f,1.f},{.66f,.66f,.58f});
-    } else box({-23,4.1f,-112},{.32f,.45f,9.8f},{.37f,.43f,.43f});
+    const float opening=reflection?1.f:glm::smoothstep(0.f,1.f,state.formation);
+    const float bottom=4.f*opening, top=4.3f;
+    box({-23,(top+bottom)*.5f,-112},{.22f,top-bottom,9.8f},{.37f,.43f,.43f});
+    for(float h=bottom+.12f;h<top;h+=.25f)
+        box({-23.13f,h,-112},{.025f,.035f,9.7f},dark);
+    const auto joint=state.gate();
+    const auto start=joint-glm::vec3(0,0,2);
+    const auto stripeStart=glm::mix(state.nearStripe(start),start,state.formation);
+    const auto stripeEnd=glm::mix(state.nearStripe(joint),joint,state.formation);
+    const auto marker=(stripeStart+stripeEnd)*.5f;
+    const glm::vec3 stripe(1.f,.82f,.28f);
+    if(state.formation<1.f) {
+        boxes.drawBox({marker.x+.09f,(marker.y+ground)*.5f,marker.z},{.06f,marker.y-ground,.06f},dark);
+    }
+    hud.begin(vp,eye);
+    hud.line(stripeStart,stripeEnd,.085f,stripe);
+    if(reflection || opening>0)
+        hud.line(joint,joint+glm::vec3(0,0,2),.25f,stripe);
+    hud.flush();
+    boxes.begin(vp);
+    if(state.formation>0) {
+        const float length=12.f*glm::smoothstep(0.f,1.f,state.formation);
+        box({-28.f+length*.5f,.012f,-112},{length,.024f,4.2f},road);
+        for(float z:{-113.9f,-110.1f})
+            box({-28.f+length*.5f,.036f,z},{length,.025f,.10f},stripe);
+    }
     box({-15,3.5f,-112},{.5f,.08f,1.6f},{.95f,.85f,.56f});
     box({-12,2.4f,-112},{.3f,4.8f,10.5f},{.29f,.44f,.41f});
     box({-12.18f,3.6f,-112},{.03f,.12f,7.5f},{.98f,.85f,.51f});
@@ -86,14 +106,6 @@ inline void draw(const glm::mat4& projection,float time,const OfficeTrafficPuzzl
     hud.line(center,mount,.035f,{.12f,.16f,.17f});
     hud.quad(center,right*mirrorHalfSize.x,up*mirrorHalfSize.y,{.09f,.13f,.14f});hud.flush();
     hud.mirror(center+normal*.008f,right*.33f,up*.128f,reflectionVP);
-    // A hand touches the mirror while adjusting rather than a floating cursor UI.
-    if(state.adjusting) {
-        hud.begin(vp,eye);
-        const auto finger=center-right*.35f-up*.06f+normal*.025f;
-        const auto wrist=glm::vec3(model*glm::vec4(.03f,1.13f,.34f,1));
-        hud.line(wrist,finger,.065f,{.34f,.39f,.41f});
-        hud.box(finger,{.09f,.07f,.045f},{.7f,.53f,.4f});hud.flush();
-    }
     const auto prompt=state.prompt(time);
     if(showUI && prompt[0]) {hud.overlay(width,height);const float size=std::max(16.f,height*.026f);
         hud.text(prompt,(width-hud.textWidth(prompt,size))*.5f,height*.9f,size);hud.flush();glEnable(GL_DEPTH_TEST);}

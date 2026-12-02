@@ -51,12 +51,17 @@ int main(int argc,char** argv) {
         check(!p.connected && glm::distance(start,p.eye(47))<.0001f,"wrong mirror cannot reverse or finish on timer");
         const auto delta=glm::normalize(p.mirrorCenter(47)-start);
         p.look(std::atan2(delta.x,-delta.z)/.0025f,-std::asin(delta.y)/.0025f);
-        check(p.aimed(47),"mouse can aim at mirror");p.interact(47);check(p.adjusting,"E grabs mirror");
-        p.look(.34f/.0025f,0);check(p.aligned(),"mouse aligns mirror");
-        p.update(1.f/fps,47,-1);check(!p.connected,"adjusting prevents movement");
-        p.interact(47);check(!p.adjusting,"E releases mirror");
-        p.update(0,47,-1);check(!p.connected,"paused S cannot latch route");
-        p.update(1.f/fps,47,-1);check(p.connected,"S latches selected route");
+        p.interact(47);
+        check(!p.connected,"unmatched view rejects E");
+        while(p.lean<p.targetLean) p.update(1.f/fps,47,0,1);
+        auto direction=glm::normalize(p.mirrorCenter(47)-p.eye(47));
+        p.lookYaw=std::atan2(direction.x,-direction.z);p.lookPitch=std::asin(direction.y);
+        check(p.aligned(),"different depth stripes meet in reflection");
+        p.interact(47);check(!p.connected,"brief alignment requires holding the view");
+        for(int i=0;i<fps;++i) p.update(1.f/fps,47,-1);
+        check(!p.connected,"holding S cannot materialize the route");
+        p.interact(47);check(p.connected,"E materializes the aligned alley");
+        for(int i=0;i<fps;++i)p.update(1.f/fps,47,-1);
         const float d=p.reverseDistance;p.look(800,0);p.update(0,47,-1);
         check(p.reverseDistance==d && p.connected,"pause and looking away preserve route");
         for(int i=0;i<fps*3;++i) p.update(1.f/fps,47,0);
@@ -79,7 +84,7 @@ int main(int argc,char** argv) {
         check(p.finished() && continuous,"complete continuous bypass");
         check(clear,"car swept corners clear city buildings gate and lane walls");
         check(glm::distance(p.eye(47),glm::vec3(-31,-40,-174))<.001f,"same destination across fps");
-        p=OfficeTrafficPuzzle{};check(!p.connected && !p.adjusting && !p.finished(),"reset clears puzzle");
+        p=OfficeTrafficPuzzle{};check(!p.connected && !p.finished(),"reset clears puzzle");
     }
     for(int fps:{30,60,144}) {
         OfficeRoadPuzzles p;p.begin();
@@ -150,7 +155,11 @@ int main(int argc,char** argv) {
         const auto mirrorDirection=glm::normalize(p.mirrorCenter(47)-p.eye(47));
         p.lookYaw=std::atan2(mirrorDirection.x,-mirrorDirection.z);p.lookPitch=std::asin(mirrorDirection.y);
         shot("03-mirror-wrong.ppm");
-        p.interact(47);p.look(.34f/.0025f,0);shot("04-mirror-open.ppm");
+        p.lean=p.targetLean;
+        const auto alignedView=glm::normalize(p.mirrorCenter(47)-p.eye(47));
+        p.lookYaw=std::atan2(alignedView.x,-alignedView.z);p.lookPitch=std::asin(alignedView.y);
+        for(int i=0;i<20;++i)p.update(.02f,47,0);
+        shot("04-mirror-open.ppm");
         {
             auto eye=p.eye(47),c=p.mirrorCenter(47),n=p.mirrorNormal(47),d=p.direction(47),u=glm::vec3(0,1,0);
             auto re=school::Renderer::reflectPoint(eye,c,n);
@@ -160,11 +169,11 @@ int main(int argc,char** argv) {
             int x=int((ndc.x*.5f+.5f)*viewport[2]),y=int((ndc.y*.5f+.5f)*viewport[3]);float depth=1;
             glReadPixels(x,y,1,1,GL_DEPTH_COMPONENT,GL_FLOAT,&depth);
             auto hit=glm::inverse(rv)*glm::vec4(ndc.x,ndc.y,depth*2-1,1);hit/=hit.w;
-            std::cout<<"mirror center hit "<<hit.x<<","<<hit.y<<","<<hit.z<<" angle "<<p.mirrorAngle<<'\n';
+            std::cout<<"mirror center hit "<<hit.x<<","<<hit.y<<","<<hit.z<<" angle "<<p.lean<<'\n';
             hud.saveFrame((output/"09-reflection.ppm").string(),viewport[2],viewport[3]);hud.endReflection(1280,800);
         }
         p.interact(47);
-        p.update(.05f,47,-1);p.lookYaw=std::atan2(8.f,-3.f);shot("05-route-latched.ppm");
+        for(int i=0;i<15;++i)p.update(.05f,47,-1);p.lookYaw=std::atan2(8.f,-3.f);shot("05-route-latched.ppm");
         p.reverseDistance=12;shot("06-reversing.ppm");
         p.stage=OfficeTrafficPuzzle::Stage::Departing;p.departure=10;p.lookYaw=1.4f;p.lookPitch=0;shot("07-bypassed.ppm");
         p.lookYaw=0;p.departure=18;shot("08-exit.ppm");

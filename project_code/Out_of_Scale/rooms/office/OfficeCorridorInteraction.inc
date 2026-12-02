@@ -73,7 +73,7 @@ inline void OfficeCorridor::update(float dt,glm::vec3 eye,glm::vec3 direction) {
             }
             roads_.update(dt,drive_,strafe_);
         }
-        else traffic_.update(dt,carTime_,drive_);
+        else traffic_.update(dt,carTime_,drive_,strafe_);
         escaped_=roads_.finished();return;
     }
     if(doorRequested_) {
