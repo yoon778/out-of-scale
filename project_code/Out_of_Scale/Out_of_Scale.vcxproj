@@ -24,6 +24,7 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries>true</UseDebugLibraries>
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
     <PlatformToolset>v145</PlatformToolset>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
@@ -49,6 +50,7 @@
     <LocalDebuggerCommand>$(ProjectDir)x64\$(Configuration)\$(ProjectName).exe</LocalDebuggerCommand>
     <LocalDebuggerWorkingDirectory>$(ProjectDir)x64\$(Configuration)\</LocalDebuggerWorkingDirectory>
     <IntDir>$([System.Environment]::GetFolderPath(SpecialFolder.LocalApplicationData))\out-of-scale\build\$([MSBuild]::StableStringHash('$(MSBuildProjectFullPath)'))\$(Platform)\$(Configuration)\</IntDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">$(UserProfile)\.out-of-scale\build\$([MSBuild]::StableStringHash('$(MSBuildProjectFullPath)'))\$(Platform)\$(Configuration)\</IntDir>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
