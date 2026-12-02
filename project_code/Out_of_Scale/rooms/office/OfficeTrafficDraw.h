@@ -5,7 +5,7 @@
 namespace officeTrafficDraw {
 inline constexpr glm::vec2 mirrorHalfSize{.36f,.16f};
 // The near slab and the repair paint are fixed world geometry, seen by both cameras.
-inline void alley(school::Renderer& hud,const OfficeTrafficPuzzle& state,float depth) {
+inline void alley(school::Renderer& hud,const OfficeTrafficPuzzle& state,float depth,float wash) {
     enum Layer { Yard, Plinth, WallPaint, Entrance, Workshop };
     static const struct {int layer;glm::vec3 a,b,c,d,color;} surfaces[]={
 #include "OfficeAlleyMesh.inc"
@@ -13,10 +13,15 @@ inline void alley(school::Renderer& hud,const OfficeTrafficPuzzle& state,float d
     const auto eye=state.virtualEye(0,0);
     // The asphalt forecourt and the ramp stay mineral surfaces. Mortar belongs only
     // to the workshop elevation and the part of the road actually painted on it.
+    for(const auto& face:surfaces) if(face.layer==Yard)
+        quadmesh::face(hud,face.a,face.b,face.c,face.d,face.color);
+    hud.flush();
     for(bool onWall:{false,true}) {
         hud.masonryPaint(eye,state.wallX,onWall?1.f-depth:0.f);
+        hud.opacity(wash);
         for(const auto& face:surfaces) {
             if((face.layer==Workshop || face.layer==WallPaint)!=onWall) continue;
+            if(face.layer==Yard || wash<=0.f) continue;
             auto point=[&](glm::vec3 p) {
                 if(face.layer==Entrance) {
                     const glm::vec3 lip{-25.f,p.y,glm::clamp(p.z,-114.35f,-109.65f)};
@@ -32,8 +37,39 @@ inline void alley(school::Renderer& hud,const OfficeTrafficPuzzle& state,float d
                                           glm::clamp((face.color.r-face.color.g)*2.2f,0.f,.65f)) :
                            face.color.r>.65f ? glm::vec3(.88f,.79f,.58f) :
                            face.color.g>.47f ? glm::vec3(.48f,.63f,.59f) : glm::vec3(.33f,.43f,.42f);
-            const auto color=face.layer==Yard?face.color:glm::mix(ink,face.color,depth);
+            const auto color=glm::mix(ink,face.color,depth);
             quadmesh::face(hud,point(face.a),point(face.b),point(face.c),point(face.d),color);
+        }
+    }
+    hud.opacity(1);
+    hud.masonryPaint(eye,state.wallX,0);
+    // These strips exist in both cameras at every mirror angle. Only perspective joins them.
+    for(float side:{-1.97f,1.97f}) for(int i=0;i<int(state.threadCuts.size())-1;++i) {
+        const auto support=state.carrier(i,side);
+        const auto pigment=glm::mix(glm::vec3(.95f,.75f,.40f),glm::vec3(.93f,.81f,.55f),depth);
+        auto point=[&](float d,float offset) {
+            return state.threadPoint(support,state.threadTarget(d,side+offset),eye,depth);
+        };
+        // The raised enamel ribbons are tied back to the masonry. In the solving
+        // reflection their returns and anchor rods are edge-on behind the gold tips.
+        const bool raised=support==OfficeTrafficPuzzle::Carrier::NearRelief || support==OfficeTrafficPuzzle::Carrier::MiddleRelief;
+        auto anchor=[&](float d,float offset) {
+            const auto target=state.threadTarget(d,side+offset);
+            const auto ray=target-eye;
+            const auto nail=eye+ray*((state.wallX+.01f-eye.x)/ray.x);
+            return glm::mix(nail,target,depth);
+        };
+        if(raised && depth<1.f) for(float mark:{state.threadCuts[i],state.threadCuts[i+1]})
+            hud.line(point(mark,0),anchor(mark,0),.028f*(1.f-depth),{.48f,.42f,.32f});
+        for(int j=0;j<8;++j) {
+            const float a=glm::mix(state.threadCuts[i],state.threadCuts[i+1],j/8.f);
+            const float b=glm::mix(state.threadCuts[i],state.threadCuts[i+1],(j+1)/8.f);
+            if(raised && depth<1.f) for(float edge:{-.09f,.09f}) {
+                const auto u=point(a,edge),v=point(b,edge);
+                const auto returnInk=side<0?glm::vec3(.55f,.33f,.23f):glm::vec3(.34f,.48f,.45f);
+                quadmesh::face(hud,u,v,glm::mix(v,anchor(b,edge),.23f),glm::mix(u,anchor(a,edge),.23f),returnInk);
+            }
+            quadmesh::face(hud,point(a,-.09f),point(b,-.09f),point(b,.09f),point(a,.09f),pigment);
         }
     }
     hud.flush();
@@ -129,6 +165,20 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTra
         auto p=[&](glm::vec2 v){return wallPoint(v.x,v.y,fixedFace+.012f);};
         quadmesh::face(hud,p(a-n),p(b-n),p(b+n),p(a+n),color);
     };
+    // A shuttle and three strands continue the mill emblem across the bare brick.
+    // They belong to the moving masonry, behind the separate raised enamel tips.
+    auto weave=[&](glm::vec2 a,glm::vec2 b,float width,glm::vec3 color) {
+        const auto n=glm::normalize(glm::vec2(a.y-b.y,b.x-a.x))*width*.5f;
+        auto p=[&](glm::vec2 v){return state.wallBacking(wallPoint(v.x,v.y,.012f),designEye,depth);};
+        quadmesh::face(hud,p(a-n),p(b-n),p(b+n),p(a+n),color);
+    };
+    for(int strand=0;strand<3;++strand) {
+        auto at=[&](float t){return glm::vec2(-117.4f+9.7f*t,2.46f+.21f*std::sin(8.f*t+strand*.74f)+strand*.11f);};
+        for(int step=0;step<32;++step) weave(at(step/32.f),at((step+1)/32.f),.046f,strand==1?oxide:blue);
+    }
+    const glm::vec2 tip{-113.8f,2.45f},shuttleEnd{-110.8f,2.85f},upper{-112.05f,2.94f},lower{-112.58f,2.40f};
+    weave(tip,upper,.085f,oxide);weave(upper,shuttleEnd,.085f,oxide);
+    weave(shuttleEnd,lower,.085f,oxide);weave(lower,tip,.085f,oxide);
     // A yarn spool and loose thread, painted on the brick itself. Leave the sky bare.
     stroke({-119.65f,1.13f},{-119.64f,2.48f},.065f,oxide);
     stroke({-118.66f,1.08f},{-118.66f,2.42f},.065f,oxide);
@@ -164,7 +214,9 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTra
         quadmesh::face(hud,a,b,{b.x,ground,b.z},{a.x,ground,a.z},base);
     }
     hud.flush();
-    alley(hud,state,depth);
+    const float error=state.threadError(eye,designEye);
+    const float wash=std::max(depth,state.inkWash(error));
+    alley(hud,state,depth,wash);
     boxes.begin(vp);
     box({-12,1.6f,-131},{.3f,3.2f,20},wall);
     box({-22,1.6f,-135},{.3f,3.2f,22},wall);

@@ -103,8 +103,7 @@ def alley():
             edge=side+(.13 if side<0 else -.13)
             yield (PLINTH if a<9 else WALL_PAINT),[pavement(a,edge,.055),pavement(b,edge,.055),
                         pavement(b,edge,.23),pavement(a,edge,.23)],(.32,.34,.31)
-        for l,r in [(-2.06,-1.88),(1.88,2.06)]:
-            yield strip(a,b,l,r,.078,(.93,.81,.55))
+        # The edge lines are split between physical carriers by OfficeTrafficPuzzle.
     for a in (3.4,5.8,9.4,12.9,16.4):
         yield strip(a,a+1.15,-.065,.065,.069,(.88,.81,.62))
 

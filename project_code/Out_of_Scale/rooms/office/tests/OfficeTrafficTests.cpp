@@ -11,6 +11,32 @@ void check(bool ok,const char* name) { ++checks;if(!ok){++failures;std::cerr<<"F
 int main(int argc,char** argv) {
     OfficeTrafficPuzzle arrival;
     const auto designEye=arrival.virtualEye(0,0);
+    const auto direct=arrival.stopEye(),wrong=arrival.virtualEye(arrival.mirrorYaw,arrival.mirrorPitch);
+    const float directError=arrival.threadError(direct,designEye),wrongError=arrival.threadError(wrong,designEye);
+    check(arrival.inkWash(directError)==0 && arrival.inkWash(wrongError)==0,
+          "naked eye and initial reflection see only the disconnected mill marks");
+    check(arrival.threadError(designEye,designEye)<.00001f && arrival.inkWash(0)==1,
+          "the two series of enamel fragments meet from the solving reflected eye");
+    check(arrival.inkWash(arrival.threadError(arrival.virtualEye(-.032f,.016f),designEye))==0,
+          "near miss still shows loose strokes without the filled alley");
+    std::cout<<"Ribbon seam error (degrees): direct "<<glm::degrees(directError)
+             <<", initial mirror "<<glm::degrees(wrongError)<<"\n";
+    for(float side:{-1.97f,1.97f}) {
+        bool hasSeparatedJoint=false;
+        for(int joint=1;joint<int(arrival.threadCuts.size())-1;++joint) {
+            const auto target=arrival.threadTarget(arrival.threadCuts[joint],side);
+            for(float t:{0.f,.35f,.7f,1.f}) {
+                const auto a=arrival.threadPoint(arrival.carrier(joint-1,side),target,designEye,t);
+                const auto b=arrival.threadPoint(arrival.carrier(joint,side),target,designEye,t);
+                if(t==0 && glm::distance(a,b)>3.f &&
+                   glm::distance(glm::normalize(a-direct),glm::normalize(b-direct))>.06f) hasSeparatedJoint=true;
+                check(glm::distance(glm::normalize(a-designEye),glm::normalize(b-designEye))<.00001f &&
+                      (t<1 || (glm::distance(target,a)<.0001f && glm::distance(target,b)<.0001f)),
+                      "actual ribbon ends share a mirror sightline and land on the same road edge");
+            }
+        }
+        check(hasSeparatedJoint,"each road edge has independently separated foreground and background paint");
+    }
     const glm::vec3 farCorner(-14.5f,officeCity::ground+.23f,-106.5f);
     const auto painted=OfficeTrafficPuzzle::wallPoint(farCorner,designEye,0);
     const auto forming=OfficeTrafficPuzzle::wallPoint(farCorner,designEye,.5f);
@@ -274,6 +300,7 @@ int main(int argc,char** argv) {
         for(int i=0;i<20;++i)p.update(.02f,47,0);
         shot("03-mirror-wrong.ppm");
         p.mirrorYaw=-.079f;p.mirrorPitch=.008f;shot("28-mirror-near.ppm");
+        p.mirrorYaw=-.032f;p.mirrorPitch=.016f;shot("32-thread-seams.ppm");
         p.holdingMirror=true;p.mirrorYaw=p.mirrorPitch=0;
         const auto alignedView=glm::normalize(p.mirrorCenter(47)-p.eye(47));
         p.lookYaw=std::atan2(alignedView.x,-alignedView.z);p.lookPitch=std::asin(alignedView.y);

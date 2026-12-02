@@ -148,3 +148,11 @@
 - 수정 파일은 `project_code/Out_of_Scale/rooms/office/`의 `OfficeTrafficDraw.h`, `OfficeTrafficPuzzle.h`, `OfficeAlleyMesh.inc`, `design/bake_alley.py`, `tests/OfficeTrafficTests.cpp`, `README.md`, 학교 공용 `rooms/school/SchoolRenderer.{h,cpp}`, `docs/office-city-illusion-puzzles.md`, 이 기록이다. 관광 광고판은 기존 이미지 렌더를 사용한다.
 - Visual Studio Debug x64에서 도시 검사 10,768개 통과. 변환 다섯 단계에서 양쪽 연석의 접합과 창틀·담의 투영 위치 및 가림 순서를 확인했다. 실제 렌더의 담 정면, 백미러 정렬·실물화 중간·완료, 옆에서 본 개방 상태를 확인했다. 검사 진입점 복원 후 기본 빌드 및 F5 실행, 타이틀 F6 도시 진입 성공.
 - 사용자 체감 확인 대기. 기능 단위 로컬 커밋, 원격 푸시·main 통합 미수행.
+
+## 2026-12-03 · 실타래 벽화에서 백미러로 길 찾기
+
+- 김새누 회사 구간 / Codex, `saenu`. 백미러를 맞추기 전에 골목 전체가 읽힌다는 사용자 피드백을 반영했다. 평소의 담은 방직공장 실타래·북 무늬로 채웠다. 각 연석의 금빛 획을 하역 경사면·두 깊이의 돌출 금속 띠·벽돌 면에 나눴다. 금속 띠를 지탱하는 옆면과 고정봉은 정렬 시 금빛 획 뒤로 겹친다.
+- 같은 조각을 운전석과 거울에서 렌더한다. 이웃한 획 사이의 시선 오차 중 최댓값으로 골목 음영과 E 확정 가능 여부를 판정한다. 맨눈과 틀린 반사각에서는 골목 음영이 사라지고, 맞춘 각도에서 같은 획들이 실제 도로까지 깊이를 얻는다.
+- 변경 파일은 `project_code/Out_of_Scale/rooms/office/` 아래 `OfficeTrafficPuzzle.h`, `OfficeTrafficDraw.h`, `design/bake_alley.py`, `OfficeAlleyMesh.inc`, `tests/OfficeTrafficTests.cpp`, `README.md`와 `docs/office-city-illusion-puzzles.md`, `illusion-escape-game-plan.md`, 이 기록이다. 기본 입력과 다른 퍼즐 진행은 기존 방식을 따른다.
+- Visual Studio Debug x64 도시 검사 10,815개 통과. 양쪽 연석 모두 맨눈에서 분리되는지, 오답·근접 각도에서 골목 음영이 없는지, 실물화 중 접점과 최종 도로 위치가 일치하는지 검증했다. 정차한 운전석·근접 오답·정렬 직후·실물화 완료 화면을 비교했다. 검사 진입점 복원 후 기본 빌드와 F5 실행, 타이틀 F6 진입을 확인했다.
+- 사용자 난이도 체감은 미확인. 기능 단위 로컬 커밋, 원격 푸시·main 통합 미수행.

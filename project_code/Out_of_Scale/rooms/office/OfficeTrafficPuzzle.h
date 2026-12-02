@@ -166,18 +166,53 @@ public:
         const auto ray=point-eye;
         return eye+ray*glm::mix(1.f,(-9.8f-eye.x)/ray.x,depth);
     }
+    // Metres along the two continuous edge lines of the final courtyard road.
+    static constexpr std::array<float,7> threadCuts{{-6.f,0.f,1.77f,3.98f,5.97f,7.0685835f,10.7185835f}};
+    enum class Carrier { Ramp, NearRelief, MiddleRelief, Wall };
+    static constexpr float nearReliefX=-27.48f,middleReliefX=-25.61f;
+    static Carrier carrier(int section,float side) {
+        constexpr Carrier outer[]={Carrier::Ramp,Carrier::Wall,Carrier::NearRelief,Carrier::MiddleRelief,Carrier::Wall,Carrier::Wall};
+        constexpr Carrier inner[]={Carrier::Ramp,Carrier::NearRelief,Carrier::Wall,Carrier::NearRelief,Carrier::Wall,Carrier::Wall};
+        return (side<0?outer:inner)[section];
+    }
+    static glm::vec3 threadTarget(float metres,float side) {
+        const float angle=glm::clamp(metres/alleyRadius,0.f,glm::half_pi<float>());
+        const float radius=alleyRadius-side;
+        return {-19.f+std::min(metres,0.f)+radius*std::sin(angle),officeCity::ground+.078f,
+                -107.5f-radius*std::cos(angle)+std::max(0.f,metres-threadCuts[5])};
+    }
+    static glm::vec3 threadPoint(Carrier support,glm::vec3 target,glm::vec3 designEye,float depth) {
+        if(support==Carrier::Wall) return wallPoint(target,designEye,depth);
+        if(support==Carrier::Ramp) return glm::mix(plinthPoint(target,designEye),target,depth);
+        const float x=(support==Carrier::NearRelief?nearReliefX:middleReliefX)-.018f;
+        const auto ray=target-designEye;
+        return glm::mix(designEye+ray*((x-designEye.x)/ray.x),target,depth);
+    }
+    static float threadError(glm::vec3 observer,glm::vec3 designEye) {
+        float worst=0.f;
+        for(int joint=1;joint<int(threadCuts.size())-1;++joint) for(float side:{-1.97f,1.97f}) {
+            const auto mark=threadTarget(threadCuts[joint],side);
+            const auto a=threadPoint(carrier(joint-1,side),mark,designEye,0);
+            const auto b=threadPoint(carrier(joint,side),mark,designEye,0);
+            worst=std::max(worst,glm::distance(glm::normalize(a-observer),glm::normalize(b-observer)));
+        }
+        return worst;
+    }
+    static constexpr float joinedError=.0045f;
+    static float inkWash(float error) {
+        return 1.f-glm::smoothstep(joinedError*.76f,joinedError*1.20f,error);
+    }
     bool aligned() const {
         const auto eye=virtualEye(mirrorYaw,mirrorPitch),designEye=virtualEye(0,0);
+        if(threadError(eye,designEye)>joinedError) return false;
         const auto center=mirrorCenter(stopAt),normal=glassNormal(mirrorYaw,mirrorPitch);
         const auto right=glm::normalize(glm::cross(glm::vec3(0,1,0),normal)),up=glm::cross(normal,right);
         for(float offset:{-1.97f,1.97f}) {
             const glm::vec3 seam(-19,officeCity::ground+.078f,-112+offset);
-            const auto front=glm::normalize(plinthPoint(seam,designEye)-eye);
             const auto back=glm::normalize(wallPoint(seam,designEye,0)-eye);
-            if(glm::distance(front,back)>.0045f) return false;
-            const float incidence=glm::dot(front,normal);
+            const float incidence=glm::dot(back,normal);
             if(incidence<=0.f) return false;
-            const auto hit=eye+front*(glm::dot(center-eye,normal)/incidence)-center;
+            const auto hit=eye+back*(glm::dot(center-eye,normal)/incidence)-center;
             if(std::abs(glm::dot(hit,right))>.32f || std::abs(glm::dot(hit,up))>.12f) return false;
         }
         return true;
@@ -237,7 +272,7 @@ public:
         }
     }
     const wchar_t* prompt(float time) const {
-        if(holdingMirror) return recognition>=recognitionTime?L"E · 이어진 길 실물화":L"마우스 / WASD · 콘크리트 단과 벽의 차선 맞추기     E · 놓기";
+        if(holdingMirror) return recognition>=recognitionTime?L"E · 이어진 길 실물화":L"마우스 / WASD · 흩어진 실선을 한 굽이로 잇기     E · 놓기";
         if(stage==Stage::Stopped && !connected) return aimed(time)?L"E · 룸미러 잡기":L"전방 통제 중 · 룸미러로 뒤쪽을 확인하세요";
         if(stage==Stage::Stopped && formation>=1.f) return L"S · 열린 골목으로 후진";
         if(stage==Stage::Reversing) return reverseDistance>=reverseLength?L"W · 전진 기어로 출발":L"S · 후진     키를 놓으면 정지";
