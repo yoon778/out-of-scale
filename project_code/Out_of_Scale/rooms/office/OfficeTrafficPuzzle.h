@@ -15,6 +15,14 @@ public:
     float mirrorYaw=-.10f,mirrorPitch=.060f,recognition=0,formation=0,mirrorFocus=0;
     float roadPreview=0;
     float reverseDistance=0,reverseSpeed=0,departure=0,throttle=0,lookYaw=0,lookPitch=0;
+    float crossTrafficTime=0;
+    float crossStreetX() const {
+        constexpr float duration=18.f,speed=7.f;
+        const float t=glm::clamp(crossTrafficTime,0.f,duration);
+        if(t<1.f) return -91.f+.5f*speed*t*t;
+        if(t>duration-1.f) return 28.f-.5f*speed*(duration-t)*(duration-t);
+        return -91.f+speed*(t-.5f);
+    }
     bool connected=false, holdingMirror=false,returnView=false;
     static glm::vec3 stopEye() { return {-31,-40,-119}; }
     bool active(float time) const { return time>=officeCar::sceneAt; }
@@ -282,6 +290,7 @@ public:
             }
         } else if(stage==Stage::Departing) {
             throttle+=glm::clamp((drive>.5f?1.f:0.f)-throttle,-2.5f*dt,2.f*dt);
+            crossTrafficTime=std::min(18.f,crossTrafficTime+dt);
             departure=std::min(departureSeconds,departure+dt*throttle);
             if(departure>=departureSeconds) stage=Stage::Done;
         }

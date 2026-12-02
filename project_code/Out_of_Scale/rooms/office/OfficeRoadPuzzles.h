@@ -25,6 +25,7 @@ public:
     static constexpr glm::vec3 hinge{boardCenter.x+hingeOffset,boardCenter.y,roadEndZ};
     static constexpr glm::vec3 posterCrank{hinge.x,officeCity::ground+1.15f,roadEndZ+.64f};
     static constexpr std::array<float,3> laneMarks{{-3.10f,0.f,3.20f}};
+    float deliveryTime=0;
     Stage stage=Stage::Bridge;
     bool started=false,onFoot=false,bridgeLocked=false,bridgeCrossing=false,billboardOpen=false;
     enum class Control { None, Billboard };
@@ -174,6 +175,7 @@ public:
     void update(float dt,float forward,float side) {
         if(!started || dt<=0) return;
         dt=std::min(dt,.1f);
+        if(stage!=Stage::Bridge) deliveryTime=std::min(60.f,deliveryTime+dt);
         if(bridgeLocked) bridgeForm=std::min(1.f,bridgeForm+dt/.9f);
         if(billboardOpen) roadForm=std::min(1.f,roadForm+dt/1.1f);
         if(boarding>0){

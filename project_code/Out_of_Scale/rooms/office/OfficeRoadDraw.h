@@ -28,6 +28,63 @@ inline void crank(school::Renderer& hud,glm::vec3 hub,float angle) {
     hud.line(end,end+glm::vec3(0,0,.08f),.055f,iron);
     pin(end+glm::vec3(0,0,.08f),.055f,.16f,rubber);
 }
+inline void streetCar(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,school::Renderer& hud,
+                      glm::vec2 at,float yaw,float length,float height,glm::vec3 color) {
+    const auto car=glm::rotate(glm::translate(glm::mat4(1),{at.x,officeCity::ground,at.y}),yaw,glm::vec3(0,1,0));
+    boxes.begin(vp*car);
+    auto body=[&](glm::vec3 at,glm::vec3 size,glm::vec3 tint){boxes.drawBox(at,size,tint);};
+    body({0,.65f,0},{1.9f,.75f,length},color);
+    for(float x:{-.7f,.7f}) {
+        body({x,.8f,length*.5f+.02f},{.29f,.16f,.04f},{1.f,.12f,.045f});
+        body({x,.78f,-length*.5f-.02f},{.30f,.15f,.04f},{.98f,.89f,.65f});
+    }
+    hud.begin(vp*car,glm::vec3(glm::inverse(car)*glm::vec4(eye,1)));
+    const float front=-length*.28f,back=length*.33f;
+    const glm::vec3 glass{.16f,.24f,.26f};
+    for(float side:{-1.f,1.f}) {
+        const float base=side*.88f,roof=side*.74f;
+        quadmesh::face(hud,{base,1.f,front},{base,1.f,back},{roof,height,back-.48f},{roof,height,front+.44f},glass);
+        hud.line({base,1.f,.12f},{roof,height,.12f},.08f,color);
+        hud.line({base,1.f,back},{roof,height,back-.48f},.09f,color);
+        for(float axle:{-.32f,.32f}) officeCar::tire(hud,{side*.92f,.34f,length*axle},side);
+    }
+    quadmesh::face(hud,{-.88f,1.f,back},{.88f,1.f,back},{.74f,height,back-.48f},{-.74f,height,back-.48f},glass);
+    quadmesh::face(hud,{.88f,1.f,front},{-.88f,1.f,front},{-.74f,height,front+.44f},{.74f,height,front+.44f},glass);
+    quadmesh::face(hud,{-.74f,height,front+.44f},{-.74f,height,back-.48f},
+                  {.74f,height,back-.48f},{.74f,height,front+.44f},color);
+    hud.flush();
+}
+// Vans leave landward loading yards, pass in the opposite lane and park at the next dock.
+inline glm::vec2 deliveryPosition(int index,float t) {
+    const float from=officeCity::farBankZ-102.f-index*14.f,to=officeCity::farBankZ-24.f-index*9.f;
+    const float radius=5.f,arc=radius*glm::half_pi<float>(),straight=to-from-2*radius;
+    const float length=20.f+2*arc+straight;
+    const float speed=4.8f,duration=length/speed+1.f;
+    const float seconds=glm::clamp(t-index*8.f,0.f,duration);
+    const float d=seconds<1.f?.5f*speed*seconds*seconds:
+        (seconds>duration-1.f?length-.5f*speed*(duration-seconds)*(duration-seconds):speed*(seconds-.5f));
+    float z=from,side=-18.2f+d;
+    if(d>=10.f && d<10.f+arc) {
+        const float a=(d-10.f)/radius;
+        side=-8.2f+radius*std::sin(a);z+=radius*(1-std::cos(a));
+    } else if(d>=10.f+arc && d<10.f+arc+straight) {
+        side=-3.2f;z=from+radius+d-10.f-arc;
+    } else if(d>=10.f+arc+straight) {
+        const float exit=d-10.f-arc-straight,a=std::min(exit/radius,glm::half_pi<float>());
+        side=-3.2f-radius*(1-std::cos(a))-std::max(0.f,exit-arc);
+        z=to-radius+radius*std::sin(a);
+    }
+    return {officeCity::roadX+officeCity::quayOffset(z)+side,z};
+}
+inline void deliveries(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,school::Renderer& hud,float time) {
+    const std::array<glm::vec3,3> paint{{{.64f,.42f,.25f},{.32f,.51f,.53f},{.75f,.72f,.62f}}};
+    for(int i=0;i<3;++i) {
+        const auto at=deliveryPosition(i,time);
+        auto dir=deliveryPosition(i,time+.12f)-deliveryPosition(i,time-.12f);
+        if(glm::length(dir)<.0001f) dir={time<=i*8.f?1.f:-1.f,0};
+        streetCar(vp,eye,boxes,hud,at,std::atan2(-dir.x,-dir.y),i==1?4.25f:4.9f,i==1?1.45f:1.93f,paint[i]);
+    }
+}
 // Follow the wharf around the sheds. Car, carriageway, shoreline and markings use one bend.
 inline void quay(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,school::Renderer& hud) {
     const float start=officeCity::farBankZ,end=officeCity::terminusZ;
@@ -48,7 +105,10 @@ inline void quay(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,scho
         };
         strip(-6.5f,6.5f,0,{.17f,.21f,.23f},-3.5f,3.5f);
         strip(6.5f,9.4f,.10f,{.48f,.49f,.45f},3.5f,6.4f);
-        if(z>end+10.f) strip(-8.4f,-6.5f,.10f,{.46f,.47f,.44f},-5.4f,-3.5f);
+        bool driveway=false;
+        for(int i=0;i<3;++i) for(float gate:{start-102.f-i*14.f,start-24.f-i*9.f})
+            if(std::abs((z+next)*.5f-gate)<4.f) driveway=true;
+        if(z>end+10.f && !driveway) strip(-8.4f,-6.5f,.10f,{.46f,.47f,.44f},-5.4f,-3.5f);
         const auto& marks=OfficeRoadPuzzles::laneMarks;
         strip(-5.93f,-5.83f,.012f,{.84f,.84f,.71f},marks.front()-.05f,marks.front()+.05f);
         strip(6.39f,6.49f,.012f,{.84f,.84f,.71f},marks.back()-.05f,marks.back()+.05f);
@@ -59,6 +119,9 @@ inline void quay(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,scho
             quad(hud,point(z,10.55f,-.20f),{155,ground-.20f,z},{155,ground-.20f,next},point(next,10.55f,-.20f),{.26f,.42f,.44f});
         }
     }
+    // Paved loading aprons join both ends of every delivery route to the waterfront road.
+    for(int i=0;i<3;++i) for(float z:{start-102.f-i*14.f,start-24.f-i*9.f})
+        quad(hud,point(z+3,-22,.006f),point(z+3,-5.9f,.006f),point(z-3,-5.9f,.006f),point(z-3,-22,.006f),{.33f,.34f,.32f});
     hud.flush();boxes.begin(vp);
     for(float z=start-8.f;z>end+13.f;z-=14.f) {
         auto foot=point(z,9.9f,0);
@@ -70,7 +133,7 @@ inline void quay(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,scho
         }
     }
     // A freight shed screens the distant billboard until the driver rounds the waterfront.
-    for(const auto dock:{glm::vec3(-39,8,start-69),glm::vec3(-46,6,start-102)}) {
+    for(const auto dock:{glm::vec3(-39,8,start-69),glm::vec3(-62,6,start-102)}) {
         const float x=dock.x,h=dock.y,z=dock.z;
         const glm::vec3 brick{.55f,.40f,.31f},steel{.28f,.35f,.36f};
         boxes.drawBox({x,ground+h*.5f,z},{19,h,26},brick);
@@ -79,8 +142,37 @@ inline void quay(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,scho
             boxes.drawBox({x+9.54f,ground+2.15f,z+bay},{.12f,4.3f,4.9f},steel);
             boxes.drawBox({x+9.56f,ground+h-.9f,z+bay},{.14f,.8f,5.5f},{.49f,.60f,.59f});
         }
+        const float front=z+13.06f;
+        for(float dx:{-7.4f,-3.7f,0.f,3.7f,7.4f}) {
+            boxes.drawBox({x+dx,ground+h*.5f,front},{.32f,h,.26f},brick*.81f);
+            boxes.drawBox({x+dx,ground+h-1.37f,front+.02f},{2.98f,1.16f,.14f},{.34f,.46f,.47f});
+            boxes.drawBox({x+dx,ground+h-1.37f,front+.11f},{.11f,1.17f,.10f},steel);
+        }
+        boxes.drawBox({x,ground+3.8f,front+.55f},{11,.19f,1.38f},steel);
+        boxes.drawBox({x,ground+2.f,front},{6.8f,3.65f,.19f},{.37f,.41f,.39f});
+        for(int row=0;row<7;++row)
+            boxes.drawBox({x,ground+.42f+.47f*row,front+.12f},{6.65f,.07f,.08f},steel);
+        hud.begin(vp,eye);
+        hud.quad({x,ground+h-2.83f,front+.17f},{3.65f,0,0},{0,.53f,0},{.17f,.30f,.30f});
+        hud.label(dock.y>7?L"부두 양곡창고":L"수산물 집하장",{x,ground+h-2.83f,front+.19f},
+                  {3.20f,0,0},{0,.39f,0},{.90f,.84f,.66f});
+        hud.flush();boxes.begin(vp);
     }
-    for(float z:{start-34.f,start-79.f,start-117.f}) {
+    // Paired grain silos identify the export shed from across the bend.
+    hud.begin(vp,eye);
+    for(float x:{-44.f,-51.f}) {
+        const glm::vec3 base{x,ground,start-52.f};
+        for(int i=0;i<16;++i) {
+            const float a=glm::two_pi<float>()*i/16,b=glm::two_pi<float>()*(i+1)/16;
+            const auto left=base+glm::vec3(3.f*std::cos(a),0,3.f*std::sin(a));
+            const auto right=base+glm::vec3(3.f*std::cos(b),0,3.f*std::sin(b));
+            const glm::vec3 rise{0,12,0},steel{.59f,.63f,.58f};
+            quad(hud,left,right,right+rise,left+rise,steel*(.84f+.12f*std::cos(a)));
+            hud.triangle(left+rise,right+rise,base+glm::vec3(0,13.5f,0),{.38f,.48f,.48f});
+        }
+    }
+    hud.flush();boxes.begin(vp);
+    for(float z:{start-49.f,start-79.f,start-141.f}) {
         const auto lamp=point(z,-8.25f,0);
         boxes.drawBox(lamp+glm::vec3(0,2.65f,0),{.14f,5.3f,.14f},{.28f,.33f,.32f});
         boxes.drawBox(lamp+glm::vec3(.7f,5.27f,0),{1.54f,.12f,.12f},{.32f,.39f,.38f});
@@ -369,6 +461,7 @@ inline void draw(const glm::mat4& projection,const OfficeRoadPuzzles& p,const Bo
     officeCity::draw(vp,eye,boxes,47,true);
     quay(vp,eye,boxes,hud);
     bridge(vp,eye,p,boxes,hud);
+    if(eye.z>p.roadEndZ) deliveries(vp,eye,boxes,hud,p.deliveryTime);
     hud.begin(vp,eye);
     if(!p.billboardOpen || eye.z>p.boardCenter.z) terminus(hud);
     // Railings bound safe foot areas without placing props on their walking lane.

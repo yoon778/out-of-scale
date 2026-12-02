@@ -188,3 +188,11 @@
 - 변경 파일은 `project_code/Out_of_Scale/rooms/office/`의 `OfficeRoadPuzzles.h`, `OfficeRoadDraw.h`, `OfficeCityStreet.h`, `tests/OfficeTrafficTests.cpp`, `README.md`, 공식 기획서 `illusion-escape-game-plan.md`, `docs/office-city-illusion-puzzles.md`와 이 기록이다. 다른 담당의 사무실·CCTV 변경은 기능 범위에서 제외했다.
 - Visual Studio Debug x64 도시 검사 11,167개 통과. 30·60·144fps에서 실제 입력 경로로 손잡이 잡기, 키보드·마우스 회전, 양쪽 끝과 중앙선의 접점, 차문 복귀, 프레임 통과와 주행 완료를 확인했다. 보행·운전석 렌더를 비교한 뒤 보행 중 옆에서 보아도 광고 배경이 프레임 전체를 채우게 조정했다. 기본 게임 빌드를 복원하고 F5와 타이틀 F6 진입을 확인했다.
 - 사용자 플레이 감각 검토 대기. 기능 단위 로컬 커밋. 원격 푸시와 main 통합은 미수행.
+
+## 2026-12-03 · 동천방직 주변과 주행 중 교통
+
+- 김새누 회사 구간 / Codex. 사용자의 공장 앞 화면을 기준으로 공장 창과 빗물받이, 직원 출입구 차양·환기창을 추가했다. 시내에는 점포 아케이드, 띠창 사무동, 창고 셔터, 발코니 주택의 입면을 나눴다. 부두에는 곡물 사일로와 하역장 진입로를 배치했다.
+- 우회로 교차로에서 차 한 대가, 부두에서는 하역장에서 출발한 세 대가 각자 움직인다. 부두 차량은 굽은 맞은편 차로를 따라 다음 하역장에 주차한다. 정체 행렬과 같은 차량 모델을 쓴다.
+- 수정 파일은 `project_code/Out_of_Scale/rooms/office/`의 `OfficeCityStreet.h`, `OfficeTrafficPuzzle.h`, `OfficeTrafficDraw.h`, `OfficeRoadPuzzles.h`, `OfficeRoadDraw.h`, `tests/OfficeTrafficTests.cpp`와 이 기록이다.
+- Visual Studio Debug x64 도시 검사에서 세 차량 모두 플레이어 차를 지나고 서로 겹치지 않는지 확인했다. 우회로에서 즉시 출발하거나 4초·11초 기다리는 경우 모두 교차 차량이 먼저 지나갔다. 실제 렌더러로 부두에서 마주치는 주행을 캡처했다.
+- 사용자 미리보기 검토 전. 담당 외 사무실 변경 보존. 기능 단위 로컬 커밋, 원격 푸시·통합 미수행.

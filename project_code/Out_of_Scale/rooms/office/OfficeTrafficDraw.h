@@ -94,6 +94,25 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTra
     box({shedX,2.1f,-85.f},{4.8f,4.2f,25.f},brick);
     box({-22.3f,6.2f,-93.8f},{1.48f,12.4f,1.48f},brick);
     for(float h:{8.7f,10.8f,12.4f}) box({-22.3f,h,-93.8f},{1.61f,.22f,1.61f},clay);
+    // The staff entrance is set into a rain-streaked service wing. Keep the painted
+    // threshold clear; these vents, cable runs and the canopy stay on the fixed wall.
+    const glm::vec3 zinc{.46f,.51f,.48f};
+    for(float z:{-125.f,-132.f}) {
+        box({-27.81f,2.17f,z},{.10f,1.07f,2.14f},{.26f,.32f,.30f});
+        for(int row=0;row<5;++row)
+            box({-27.91f,1.76f+row*.20f,z},{.15f,.10f,1.95f},zinc);
+    }
+    box({-27.86f,1.78f,-122.65f},{.13f,3.15f,.14f},zinc);
+    for(float h:{.64f,2.46f}) box({-27.89f,h,-122.65f},{.16f,.10f,.22f},dark);
+    box({-25.40f,3.04f,-120.01f},{1.79f,.13f,.68f},{.27f,.37f,.35f});
+    // North-light windows, brick piers and a continuous rain gutter belong to the mill.
+    for(float z=-95.f;z<-74.f;z+=5.f) {
+        box({shedX-2.42f,3.62f,z},{.10f,.78f,3.76f},{.29f,.44f,.44f});
+        for(float dz:{-1.24f,0.f,1.24f})
+            box({shedX-2.49f,3.62f,z+dz},{.07f,.80f,.09f},clay);
+        box({shedX-2.51f,2.18f,z-2.16f},{.27f,4.35f,.44f},clay);
+    }
+    box({shedX-2.53f,4.19f,-85.f},{.20f,.16f,25.2f},{.29f,.34f,.32f});
     hud.begin(vp,eye);
     for(int i=0;i<5;++i) {
         const float z=-97.5f+i*5.f;
@@ -302,30 +321,10 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTra
     for(int i=0;i<3;++i) {
         const auto& c=cars[i];
         const float yaw=i==2?std::atan2(-tailHeading.x,-tailHeading.z):0;
-        const auto car=glm::rotate(glm::translate(glm::mat4(1),{c.x,ground,c.z}),yaw,glm::vec3(0,1,0));
-        boxes.begin(vp*car);
-        auto body=[&](glm::vec3 at,glm::vec3 size,glm::vec3 tint){boxes.drawBox(at,size,tint);};
-        body({0,.65f,0},{1.9f,.75f,c.length},c.color);
-        for(float x:{-.7f,.7f}) {
-            body({x,.8f,c.length*.5f+.02f},{.29f,.16f,.04f},{1.f,.12f,.045f});
-            body({x,.78f,-c.length*.5f-.02f},{.30f,.15f,.04f},{.98f,.89f,.65f});
-        }
-        hud.begin(vp*car,glm::vec3(glm::inverse(car)*glm::vec4(eye,1)));
-        const float front=-c.length*.28f,back=c.length*.33f;
-        const glm::vec3 glass{.16f,.24f,.26f};
-        for(float side:{-1.f,1.f}) {
-            const float base=side*.88f,roof=side*.74f;
-            quadmesh::face(hud,{base,1.f,front},{base,1.f,back},{roof,c.height,back-.48f},{roof,c.height,front+.44f},glass);
-            hud.line({base,1.f,.12f},{roof,c.height,.12f},.08f,c.color);
-            hud.line({base,1.f,back},{roof,c.height,back-.48f},.09f,c.color);
-            for(float axle:{-.32f,.32f}) officeCar::tire(hud,{side*.92f,.34f,c.length*axle},side);
-        }
-        quadmesh::face(hud,{-.88f,1.f,back},{.88f,1.f,back},{.74f,c.height,back-.48f},{-.74f,c.height,back-.48f},glass);
-        quadmesh::face(hud,{.88f,1.f,front},{-.88f,1.f,front},{-.74f,c.height,front+.44f},{.74f,c.height,front+.44f},glass);
-        quadmesh::face(hud,{-.74f,c.height,front+.44f},{-.74f,c.height,back-.48f},
-                      {.74f,c.height,back-.48f},{.74f,c.height,front+.44f},c.color);
-        hud.flush();
+        officeRoadDraw::streetCar(vp,eye,boxes,hud,{c.x,c.z},yaw,c.length,c.height,c.color);
     }
+    officeRoadDraw::streetCar(vp,eye,boxes,hud,{state.crossStreetX(),-165.4f},-glm::half_pi<float>(),
+                             4.55f,1.55f,{.55f,.63f,.63f});
     boxes.begin(vp);
     // The work fence spans the live lane from dock to wall. Its sign reads above the stopped cars.
     const glm::vec3 amber{.97f,.66f,.20f},cream{.97f,.93f,.80f},red{.60f,.18f,.12f};

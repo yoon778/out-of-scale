@@ -304,6 +304,31 @@ int main(int argc,char** argv) {
         }
         p=OfficeRoadPuzzles{};check(!p.started && !p.bridgeCrossing && !p.billboardOpen,"all city stages reset");
     }
+    for(float wait:{0.f,4.f,11.f}) {
+        OfficeTrafficPuzzle bypass;bypass.stage=OfficeTrafficPuzzle::Stage::Departing;
+        bool outside=true,autonomous=false;
+        for(int i=0;i<2600 && !bypass.finished();++i) {
+            const float old=bypass.crossStreetX();
+            bypass.update(1.f/60,47,i>=wait*60?1.f:0.f);
+            if(i<wait*60 && bypass.crossStreetX()>old) autonomous=true;
+            const auto eye=bypass.eye(47);
+            outside &= glm::distance(glm::vec2(eye.x,eye.z),glm::vec2(bypass.crossStreetX(),-165.4f))>4.9f;
+        }
+        check(bypass.finished() && outside && (wait==0 || autonomous),"cross traffic clears the junction even if the player waits");
+    }
+    OfficeRoadPuzzles wharf;wharf.begin();wharf.stage=OfficeRoadPuzzles::Stage::BridgeDrive;
+    bool clearTraffic=true;std::array<bool,3> passed{};
+    for(int frame=0;frame<38*60;++frame) {
+        wharf.update(1.f/60,0,0);
+        const auto car=glm::vec2(wharf.carEye().x,wharf.carEye().z);
+        for(int i=0;i<3;++i) {
+            const auto at=officeRoadDraw::deliveryPosition(i,wharf.deliveryTime);
+            clearTraffic &= glm::distance(at,car)>3.6f;
+            if(std::abs(at.y-car.y)<1.f && car.x>at.x) passed[i]=true;
+            for(int j=0;j<i;++j) clearTraffic &= glm::distance(at,officeRoadDraw::deliveryPosition(j,wharf.deliveryTime))>4.8f;
+        }
+    }
+    check(clearTraffic && passed[0] && passed[1] && passed[2],"three moving vehicles pass in the other lane without intersecting");
     check(glfwInit()!=0,"GLFW initialize");glfwWindowHint(GLFW_VISIBLE,GLFW_FALSE);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,3);glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,3);
     glfwWindowHint(GLFW_OPENGL_PROFILE,GLFW_OPENGL_CORE_PROFILE);
@@ -342,8 +367,8 @@ int main(int argc,char** argv) {
         road.onFoot=false;road.lookYaw=road.lookPitch=0;roadShot("12-bridge-ready.ppm");
         road.stage=OfficeRoadPuzzles::Stage::BridgeDrive;road.travel=15;
         roadShot("27-bridge-crossing.ppm");
-        road.travel=68;roadShot("30-quay-front.ppm");
-        road.travel=108;road.lookYaw=.78f;roadShot("31-quay-water.ppm");
+        road.travel=68;road.deliveryTime=14.f;road.lookYaw=-.24f;roadShot("30-quay-front.ppm");
+        road.travel=108;road.deliveryTime=23.f;road.lookYaw=.78f;roadShot("31-quay-water.ppm");
         road.travel=0;road.lookYaw=0;
         road.stage=OfficeRoadPuzzles::Stage::Billboard;roadShot("13-billboard-flat.ppm");
         road.onFoot=true;road.foot={-27,-40,road.roadEndZ+2.3f};

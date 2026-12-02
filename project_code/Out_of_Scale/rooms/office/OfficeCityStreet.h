@@ -148,11 +148,44 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,floa
                 }
             }
         }
-        // Street-level shop glazing and a lit fascia distinguish low frontage
-        // from the upper office floors without repeating one tower silhouette.
-        box({b.x+face*(b.w*.5f+.04f),1.65f,b.z},{.08f,2.8f,b.d*.72f},{.16f,.32f,.37f});
-        box({b.x+face*(b.w*.5f+.3f),3.3f,b.z},{.7f,.45f,b.d*.8f},
-            b.style%2?glm::vec3(.59f,.37f,.24f):glm::vec3(.25f,.51f,.48f));
+        // Each frontage belongs to its building: shop arcade, glazed offices,
+        // loading warehouse or apartments with inset balcony doors.
+        const float street=b.x+face*b.w*.5f;
+        auto facade=[&](float out,float y,float along,glm::vec3 size,glm::vec3 tint) {
+            box({street+face*out,y,b.z+along},size,tint);
+        };
+        const glm::vec3 glass{.23f,.38f,.41f},trim{.75f,.72f,.60f};
+        if(b.style==0) {
+            for(float z=-b.d*.5f+2.f;z<b.d*.5f-1.f;z+=4.f) {
+                facade(.08f,1.55f,z,{.14f,2.5f,3.5f},glass);
+                facade(.13f,1.55f,z+.8f,{.12f,2.55f,.09f},trim);
+                facade(.65f,3.f,z,{1.4f,.18f,3.75f},{.28f,.49f,.44f});
+                facade(1.23f,2.86f,z,{.13f,.24f,3.75f},trim);
+            }
+        } else if(b.style==1) {
+            for(float y=3.8f;y<b.h;y+=3.2f) {
+                facade(.065f,y,0,{.15f,1.38f,b.d-.9f},glass);
+                facade(.14f,y-.75f,0,{.30f,.22f,b.d},trim);
+            }
+            for(float z=-b.d*.5f+1.4f;z<b.d*.5f;z+=4.8f)
+                facade(.18f,b.h*.51f,z,{.16f,b.h-.9f,.17f},c*.78f);
+        } else if(b.style==2) {
+            for(float z:{-.24f*b.d,.24f*b.d}) {
+                facade(.08f,1.7f,z,{.15f,3.25f,b.d*.35f},c*.66f);
+                for(float h=.55f;h<3.3f;h+=.48f)
+                    facade(.17f,h,z,{.08f,.065f,b.d*.34f},c*.86f);
+            }
+            facade(.8f,3.58f,0,{1.75f,.20f,b.d*.91f},{.42f,.38f,.32f});
+            for(float z:{-.29f*b.d,.29f*b.d})
+                box({b.x,b.h+.88f,b.z+z},{b.w*.64f,1.24f,2.3f},glass);
+        } else {
+            for(float y=4.5f;y<b.h-1;y+=6.4f) for(float z:{-.23f*b.d,.23f*b.d}) {
+                facade(.43f,y-.77f,z,{1.05f,.19f,3.55f},trim);
+                facade(.90f,y-.28f,z,{.11f,.86f,3.45f},c*.80f);
+                for(float side:{-1.67f,1.67f})
+                    facade(.48f,y-.28f,z+side,{.94f,.86f,.11f},c*.8f);
+            }
+        }
     }
     for(float z=-76;z>(puzzles?nearBankZ+3.f:-225.f);z-=18) {
         if(intersection(z,5)) continue;
