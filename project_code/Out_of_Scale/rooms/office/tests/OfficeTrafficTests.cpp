@@ -205,6 +205,9 @@ int main(int argc,char** argv) {
         roadShot("10-broken-bridge.ppm");road.onFoot=true;road.foot={-27.f,-40,-186};
         const auto inspectionGaze=glm::normalize(road.workView()-road.foot);
         road.lookYaw=std::atan2(inspectionGaze.x,-inspectionGaze.z);road.lookPitch=std::asin(inspectionGaze.y);roadShot("11-inspection.ppm");
+        road.foot={road.bridgeView.x,-40,road.bridgeView.z+2.1f};
+        road.lookYaw=0;road.lookPitch=-.72f;
+        roadShot("29-catwalk-floor.ppm");
         road.foot=road.bridgeView;
         const auto bridgeGaze=glm::normalize(road.workView()-road.foot);
         road.lookYaw=std::atan2(bridgeGaze.x,-bridgeGaze.z);road.lookPitch=std::asin(bridgeGaze.y);

@@ -89,11 +89,6 @@ inline void bridge(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles& p,
         const float bottom=ground-2.26f,top=at.y-.42f*scale;
         boxes.drawBox({at.x,(top+bottom)*.5f,at.z},{.91f*scale,top-bottom,1.12f*scale},concrete*.77f);
     }
-    // Worn edge paint and a change of paving mark the old inspection bay on the catwalk.
-    boxes.begin(vp);
-    boxes.drawBox({p.bridgeView.x,ground+.116f,p.bridgeView.z},{1.85f,.028f,1.26f},{.53f,.53f,.46f});
-    for(float dz:{-.68f,.68f})
-        boxes.drawBox({p.bridgeView.x-.66f,ground+.135f,p.bridgeView.z+dz},{.54f,.025f,.095f},yellow);
 }
 // The coast starts at the mouth of the off-road print and runs away from the
 // driver's observation point. The desk and the pictured avenue share this space.
