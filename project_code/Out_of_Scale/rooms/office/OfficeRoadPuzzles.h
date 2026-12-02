@@ -5,7 +5,16 @@ class OfficeRoadPuzzles {
 public:
     enum class Stage { Bridge, BridgeDrive, Billboard, BillboardDrive, Complete };
     static constexpr float openDoorAngle=.7f;
-    static constexpr glm::vec3 boardCenter{-31,officeCity::ground+3,-227};
+    static constexpr glm::vec3 boardCenter{-22.6f,officeCity::ground+3,-234};
+    static constexpr float roadEndZ=officeCity::terminusZ;
+    static constexpr float coastSlope=(boardCenter.x+31.f)/(-215.f-boardCenter.z);
+    // Cubic from the last metre of asphalt to the poster, tangent to both roads.
+    static float coastX(float z) {
+        const float span=roadEndZ-boardCenter.z;
+        if(z<=boardCenter.z) return boardCenter.x+coastSlope*(boardCenter.z-z);
+        const float t=glm::clamp((roadEndZ-z)/span,0.f,1.f);
+        return glm::mix(-31.f,boardCenter.x,t*t*(3.f-2.f*t))+span*coastSlope*t*t*(t-1.f);
+    }
     Stage stage=Stage::Bridge;
     bool started=false,onFoot=false,bridgeCrossing=false,billboardOpen=false;
     int heldControl=0;
@@ -19,12 +28,23 @@ public:
     bool parked() const { return stage==Stage::Bridge || stage==Stage::Billboard; }
     bool safeLane() const { return std::abs(laneX-rightEye)<.35f; }
     bool pictureFits() const { return std::abs(boardAngle)<.075f && std::abs(slide)<.32f; }
+    float inkReach() const {
+        const float angleFit=1.f-glm::smoothstep(.075f,.28f,std::abs(boardAngle));
+        const float distanceFit=1.f-.14f*glm::smoothstep(.32f,1.2f,std::abs(slide));
+        return billboardOpen?1.f:angleFit*distanceFit;
+    }
+    glm::mat4 boardModel() const {
+        const float remaining=std::copysign(std::max(0.f,std::abs(boardAngle)-.075f),boardAngle);
+        return glm::rotate(glm::translate(glm::mat4(1),boardCenter+glm::vec3(0,(1.f-inkReach())*.95f,0)),
+                           -std::atan(coastSlope)+remaining*3.0f,glm::vec3(0,1,0));
+    }
     void begin() { if(!started) {*this=OfficeRoadPuzzles{};started=true;} }
     glm::vec3 carEye() const {
         if(stage==Stage::Bridge) return {laneX,-40,-180-approach};
         if(stage==Stage::BridgeDrive) return {glm::mix(laneX,rightEye,glm::smoothstep(0.f,8.f,travel)),-40,-180-travel};
         if(stage==Stage::Billboard) return {-31,-40,-215-slide};
-        return {-31,-40,-215-travel};
+        const float z=-215-travel;
+        return {coastX(z),-40,z};
     }
     glm::vec3 eye() const {
         if(boarding>0) {const float u=glm::smoothstep(0.f,1.f,1.f-boarding/.65f);return glm::mix(boardingFrom,boardingTo,u);}
@@ -35,8 +55,17 @@ public:
         const float t=1.f-boarding/.65f;
         return openDoorAngle*(onFoot?glm::smoothstep(0.f,.55f,t):1.f-glm::smoothstep(.45f,1.f,t));
     }
-    glm::vec3 direction() const { return {std::sin(lookYaw)*std::cos(lookPitch),std::sin(lookPitch),-std::cos(lookYaw)*std::cos(lookPitch)}; }
-    glm::mat4 model() const {auto m=glm::mat4(1);m[2]=glm::vec4(0,0,-1,0);m[3]=glm::vec4(carEye()+glm::vec3(.35f,-1.65f,0),1);return m;}
+    float coastHeading() const {
+        if(stage!=Stage::BillboardDrive && stage!=Stage::Complete) return 0;
+        const float z=-215-travel;
+        return std::atan2(coastX(z-.05f)-coastX(z+.05f),.1f);
+    }
+    glm::vec3 direction() const {const float yaw=lookYaw+coastHeading();return {std::sin(yaw)*std::cos(lookPitch),std::sin(lookPitch),-std::cos(yaw)*std::cos(lookPitch)}; }
+    glm::mat4 model() const {
+        const auto turn=glm::rotate(glm::mat4(1),-coastHeading(),glm::vec3(0,1,0));
+        auto m=glm::translate(glm::mat4(1),carEye())*turn*glm::translate(glm::mat4(1),{.35f,-1.65f,0});
+        m[2]=-m[2];return m;
+    }
     glm::vec3 control() const {
         return {-25.2f,-40.5f,-221};
     }
@@ -61,6 +90,7 @@ public:
             if(glm::distance(at,a+(b-a)*t)<.23f)return false;
         }
         if(stage==Stage::Bridge && p.z< -187.5f && p.x< -27.2f) return false;
+        if(stage==Stage::Billboard && p.z<roadEndZ+.25f && p.x< -27.6f) return false;
         if(stage==Stage::Billboard && glm::distance(glm::vec2(p.x,p.z),glm::vec2(control().x,control().z))<.45f) return false;
         return true;
     }
@@ -114,7 +144,7 @@ public:
         } else if(stage==Stage::Billboard) {
             rotateBoard(side*.48f*dt);
             slide=glm::clamp(slide+forward*1.4f*dt,-2.f,2.f);
-            if(pictureFits() && forward>.5f && glm::dot(direction(),glm::vec3(0,0,-1))>.94f){billboardOpen=true;stage=Stage::BillboardDrive;travel=slide;driveTime=0;}
+            if(pictureFits() && forward>.5f && glm::dot(direction(),glm::normalize(boardCenter-carEye()))>.84f){billboardOpen=true;stage=Stage::BillboardDrive;travel=slide;driveTime=0;}
         } else if(stage==Stage::BillboardDrive) {
             const auto distance=[](float t){return t<.8f?2.5f*t*t:4.f*(t-.4f);};
             travel=std::min(48.f,travel+distance(driveTime+dt)-distance(driveTime));
@@ -132,7 +162,7 @@ public:
         if(!onFoot && stage==Stage::Billboard) {
             if(pictureFits()) return L"전방을 보며 W · 광고 속으로 진입";
             if(std::abs(boardAngle)<.075f) return slide>0?L"각도 맞음     S · 조금 후진":L"각도 맞음     W · 천천히 전진";
-            return L"A / D · 광고판 회전     W / S · 차 위치";
+            return L"A / D · 옆 광고의 길을 도로 끝에 잇기     W / S · 차 위치";
         }
         return L"";
     }

@@ -118,6 +118,12 @@ int main(int argc,char** argv) {
         auto previous=p.eye();bool continuous=true;
         for(int i=0;i<fps*10;++i){p.update(1.f/fps,0,0);continuous &= glm::distance(previous,p.eye())<.25f;previous=p.eye();}
         check(continuous && p.stage==OfficeRoadPuzzles::Stage::Billboard,"bridge crossing joins billboard continuously");
+        check(p.inkReach()==0 && p.boardCenter.x>-27.7f && p.boardCenter.z<p.roadEndZ-8,
+              "the roadside poster is separate from the end of the asphalt");
+        auto unfolding=p;
+        unfolding.rotateBoard(.14f);
+        check(unfolding.inkReach()>0 && unfolding.inkReach()<1 && !unfolding.pictureFits(),
+              "a partial turn only unfolds part of the printed lane");
         auto seated=p;
         const auto initialView=seated.direction();
         for(int frame=0;frame<int(.6f*fps);++frame) seated.update(1.f/fps,0,1);
@@ -125,6 +131,12 @@ int main(int argc,char** argv) {
               "driver rotates the poster without turning away or moving the car");
         for(int frame=0;frame<2*fps && !seated.billboardOpen;++frame) seated.update(1.f/fps,1,0);
         check(seated.billboardOpen,"seated poster alignment and forward drive enter the printed road");
+        check(seated.inkReach()==1 && std::abs(seated.coastX(seated.roadEndZ)+31.f)<.001f,
+              "the fully extended paper meets the centre of the old lane");
+        auto entering=seated;
+        for(int frame=0;frame<fps*8 && entering.carEye().z>p.boardCenter.z;++frame) entering.update(1.f/fps,0,0);
+        check(std::abs(entering.carEye().x-p.boardCenter.x)<.3f && entering.direction().x>.30f,
+              "the car actually turns and passes through the off-road frame");
         auto crank=p;
         crank.onFoot=true;crank.foot={-27,-40,-221};
         const auto towardBoard=glm::normalize(crank.boardCenter-crank.eye());

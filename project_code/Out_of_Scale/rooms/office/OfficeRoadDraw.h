@@ -40,25 +40,31 @@ inline void bridge(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,sc
     for(const auto& f:surfaces) quad(hud,f.a,f.b,f.c,f.d,f.color);
     hud.flush();
 }
-inline glm::vec3 boardPoint(glm::vec3 point,float angle) {
+// The coast starts at the mouth of the off-road print and runs away from the
+// driver's observation point. The desk and the pictured avenue share this space.
+inline glm::mat4 coastModel() {
     const auto center=OfficeRoadPuzzles::boardCenter;
-    return center+glm::vec3(glm::rotate(glm::mat4(1),angle,glm::vec3(0,1,0))*glm::vec4(point-center,0));
-}
-// Perspective painting: project the later road onto a fixed physical sheet.
-// The projection remains fixed when the player moves. Once open, draw the source
-// geometry itself, so objects behind the frame gain real parallax.
-inline glm::vec3 painted(glm::vec3 world,float angle) {
-    const glm::vec3 origin(-31,-40,-215);
-    const float t=(-227-origin.z)/(world.z-origin.z);
-    auto p=origin+(world-origin)*t;p.z=-226.982f;return boardPoint(p,angle);
+    const auto rotation=glm::rotate(glm::mat4(1),-std::atan(OfficeRoadPuzzles::coastSlope),glm::vec3(0,1,0));
+    return glm::translate(glm::mat4(1),{center.x,0,center.z})*rotation*
+           glm::translate(glm::mat4(1),{31.f,0,227.f});
 }
 inline void beyond(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles& p,const BoxRenderer& boxes,school::Renderer& hud,bool paint) {
-    hud.begin(vp,eye);
+    const auto coast=coastModel(),board=p.boardModel();
+    const auto coastVP=vp*coast;
+    const auto coastEye=glm::vec3(glm::inverse(coast)*glm::vec4(eye,1));
+    if(paint) hud.begin(vp*board,glm::vec3(glm::inverse(board)*glm::vec4(eye,1)));
+    else hud.begin(coastVP,coastEye);
+    const auto origin=glm::vec3(glm::inverse(coast)*glm::vec4(-31,-40,-215,1));
+    auto printed=[&](glm::vec3 point) {
+        const auto ray=point-origin;
+        const auto local=origin+ray*((-227.f-origin.z)/ray.z)-glm::vec3(-31,ground+3,-227);
+        return glm::vec3(local.x,local.y,.018f);
+    };
     GLboolean depthWrites;glGetBooleanv(GL_DEPTH_WRITEMASK,&depthWrites);
     if(paint)glDepthMask(GL_FALSE);
     auto face=[&](glm::vec3 a,glm::vec3 b,glm::vec3 c,glm::vec3 d,glm::vec3 color){
         if(paint){
-            a=painted(a,p.boardAngle);b=painted(b,p.boardAngle);c=painted(c,p.boardAngle);d=painted(d,p.boardAngle);
+            a=printed(a);b=printed(b);c=printed(c);d=printed(d);
         }
         quad(hud,a,b,c,d,color);
     };
@@ -81,7 +87,7 @@ inline void beyond(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles& p,
     }
     hud.flush();glDepthMask(depthWrites);
     if(!paint) {
-        boxes.begin(vp);
+        boxes.begin(coastVP);
         for(float z:{-233.f,-241.f,-250.f,-262.f,-278.f})for(float side:{-1.f,1.f}) {
             const float x=-31+side*4.2f;
             boxes.drawBox({x,ground+1.3f,z-.08f},{.2f,2.6f,.2f},{.34f,.3f,.23f});
@@ -89,7 +95,7 @@ inline void beyond(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles& p,
         boxes.drawBox({-31,ground-.35f,-264},{80,.65f,58},{.55f,.4f,.27f});
         // Grain and a large open mug make the model scale readable after the frame.
         for(int i=0;i<22;++i)boxes.drawBox({-31,ground-.017f,-236-i*2.4f},{80,.012f,.045f},{.43f,.31f,.22f});
-        hud.begin(vp,eye);
+        hud.begin(coastVP,coastEye);
         for(int i=0;i<48;++i) {
             const float a=i*glm::two_pi<float>()/48,b=(i+1)*glm::two_pi<float>()/48;
             auto at=[&](float r,float h,float t){return glm::vec3(-19+r*std::cos(t),ground+h,-264+r*std::sin(t));};
@@ -103,23 +109,8 @@ inline void beyond(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles& p,
     }
 }
 inline void coastArtwork(school::Renderer& hud,float spread) {
-    const glm::vec3 ink{.035f,.19f,.23f},paper{1.f,.94f,.76f},coral{.98f,.34f,.20f};
-    hud.quad({0,0,-.08f},{5.72f+spread,0,0},{0,3.04f+spread,0},{.98f,.76f,.56f});
-    const glm::vec3 sun{3.94f,.22f,-.06f};
-    for(int i=0;i<48;++i) {
-        const float a=glm::two_pi<float>()*i/48,b=glm::two_pi<float>()*(i+1)/48;
-        hud.triangle(sun,sun+glm::vec3(std::cos(a),std::sin(a),0)*1.13f,
-                         sun+glm::vec3(std::cos(b),std::sin(b),0)*1.13f,coral);
-    }
-    hud.quad({0,-2.f-spread*.5f,-.05f},{5.72f+spread,0,0},{0,1.02f+spread*.5f,0},{.12f,.56f,.58f});
-    const glm::vec3 island{.17f,.42f,.45f};
-    hud.triangle({-5.72f,-.98f,-.04f},{-5.72f,.11f,-.04f},{-2.9f,-.98f,-.04f},island);
-    hud.triangle({-5.5f,-.98f,-.04f},{-3.75f,-.31f,-.04f},{-1.3f,-.98f,-.04f},island);
-    for(int i=0;i<5;++i)
-        hud.quad({sun.x+.12f*std::sin(float(i)*2),-1.08f-i*.15f,-.03f},{.81f-i*.13f,0,0},{0,.022f,0},paper);
-    hud.triangle({-3.93f,-1.40f,-.02f},{-3.28f,-1.40f,-.02f},{-3.28f,-.49f,-.02f},paper);
-    hud.triangle({-3.22f,-1.4f,-.02f},{-2.89f,-1.4f,-.02f},{-3.22f,-.78f,-.02f},coral);
-    hud.triangle({-4.03f,-1.46f,-.02f},{-2.78f,-1.46f,-.02f},{-3.03f,-1.61f,-.02f},ink);
+    const float scale=1.f+spread;
+    hud.printImage(L"sunset-coast.png",{0,0,-.06f},{5.72f*scale,0,0},{0,3.04f*scale,0});
     hud.flush();
 }
 // Screen-printed seaside campaign. The artwork sits just behind the projected
@@ -129,6 +120,11 @@ inline void coastFrame(school::Renderer& hud) {
     const glm::vec3 steel{.19f,.24f,.24f};
     for(float x:{-5.78f,5.78f}) hud.box({x,.01f,-.05f},{.14f,6.24f,.23f},steel);
     for(float y:{-3.05f,3.08f}) hud.box({0,y,-.05f},{11.68f,.13f,.23f},steel);
+    for(float x:{-3.85f,0.f,3.85f}) {
+        hud.line({x,3.06f,-.10f},{x,3.32f,.38f},.065f,steel);
+        hud.box({x,3.30f,.40f},{.78f,.12f,.22f},steel);
+        hud.quad({x,3.24f,.41f},{.31f,0,0},{0,0,.08f},paper);
+    }
     hud.quad({0,2.17f,.01f},{5.72f,0,0},{0,.86f,0},ink);
     hud.quad({0,1.32f,.02f},{5.72f,0,0},{0,.035f,0},paper);
     hud.quad({3.64f,2.15f,.025f},{1.87f,0,0},{0,.59f,0},paper);
@@ -139,24 +135,112 @@ inline void coastFrame(school::Renderer& hud) {
 }
 inline void billboard(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles& p,const BoxRenderer& boxes,school::Renderer& hud) {
     const auto center=OfficeRoadPuzzles::boardCenter;
-    const auto model=glm::rotate(glm::translate(glm::mat4(1),center),p.boardAngle,glm::vec3(0,1,0));
+    const auto model=p.boardModel();
     hud.begin(vp*model,glm::vec3(glm::inverse(model)*glm::vec4(eye,1)));
     coastFrame(hud);
+    hud.begin(vp,eye);
+    wheel(hud,p.control(),p.boardAngle*8);
+    const glm::vec3 axis=glm::normalize(glm::vec3(1,0,p.coastSlope));
+    for(float side:{-1.f,1.f}) {
+        const auto footing=center+axis*(side*5.45f)+glm::vec3(0,-3.05f,-.85f);
+        hud.box(footing,{.93f,.37f,1.08f},{.49f,.48f,.41f});
+        hud.box(footing+glm::vec3(0,1.85f,0),{.26f,3.7f,.32f},{.23f,.30f,.31f});
+        hud.line(footing+glm::vec3(0,3.6f,0),glm::vec3(model*glm::vec4(0,2.0f,-.36f,1)),.17f,{.26f,.34f,.32f});
+        if(side>0) hud.line(p.control()+glm::vec3(.12f,-.9f,0),footing,.06f,{.36f,.40f,.35f});
+    }
+    hud.flush();
+    const auto localEye=glm::vec3(glm::inverse(model)*glm::vec4(eye,1));
+    hud.begin(vp*model,localEye);
+    const bool throughFrame=p.billboardOpen && localEye.z>.10f;
+    if(throughFrame) {
+        // Only the visible paper can reveal the coast. Preserve foreground rails,
+        // the masthead and the original landscape outside its silhouette.
+        auto aperture=[&] {
+            hud.quad({0,-.86f,0},{5.72f,0,0},{0,2.17f,0},{1,1,1});hud.flush();
+        };
+        glEnable(GL_STENCIL_TEST);glStencilMask(0xff);glClearStencil(0);glClear(GL_STENCIL_BUFFER_BIT);
+        glStencilFunc(GL_ALWAYS,1,0xff);glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);
+        glColorMask(GL_FALSE,GL_FALSE,GL_FALSE,GL_FALSE);glDepthMask(GL_FALSE);
+        aperture();
+        glStencilFunc(GL_EQUAL,1,0xff);glStencilOp(GL_KEEP,GL_KEEP,GL_KEEP);
+        glDepthMask(GL_TRUE);glDepthFunc(GL_ALWAYS);glDepthRange(1,1);
+        aperture();
+        glDepthRange(0,1);glDepthFunc(GL_LESS);glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+    }
     if(p.billboardOpen) {
-        // Move the print behind the trees along the rays from the entry seat.
-        // Its apparent size is continuous at entry; driving now creates parallax.
         const glm::vec3 entry{-31,-40,-215-p.slide};
-        const auto backdrop=glm::translate(glm::mat4(1),entry)*glm::scale(glm::mat4(1),glm::vec3(7.f))*
+        const float depth=2.f+5.f*glm::smoothstep(13.f,38.f,p.travel);
+        const auto backdrop=glm::translate(glm::mat4(1),entry)*glm::scale(glm::mat4(1),glm::vec3(depth))*
             glm::translate(glm::mat4(1),-entry)*model;
         hud.begin(vp*backdrop,glm::vec3(glm::inverse(backdrop)*glm::vec4(eye,1)));
     }
-    coastArtwork(hud,p.billboardOpen?22.f*glm::smoothstep(10.f,15.f,p.travel):0.f);
-    hud.begin(vp,eye);
-    wheel(hud,p.control(),p.boardAngle*8);
-    hud.line(p.control()+glm::vec3(.12f,-.5f,0),{-25.08f,ground+.1f,-227},.07f,{.31f,.36f,.35f});
-    hud.line({-25.08f,ground+.1f,-227},center-glm::vec3(0,2.9f,0),.07f,{.31f,.36f,.35f});
-    hud.flush();
+    coastArtwork(hud,p.billboardOpen?4.2f*glm::smoothstep(0.f,26.f,p.travel):0.f);
     beyond(vp,eye,p,boxes,hud,!p.billboardOpen);
+    if(throughFrame) glDisable(GL_STENCIL_TEST);
+}
+inline void terminus(school::Renderer& hud) {
+    const glm::vec3 metal{.25f,.32f,.31f},cream{.91f,.85f,.69f};
+    hud.quad({-30,ground-.9f,-322},{170,0,0},{0,0,-81},{.28f,.47f,.51f});
+    // Headlands beyond the old ferry terminus give the sign a real coastline to advertise.
+    for(int layer=0;layer<2;++layer) {
+        const float z=-345.f+layer*31.f;
+        auto ridge=[&](float x) {
+            const float h=(1.f+std::sin(x*.034f+layer*2.3f))*(5.f+2.f*std::cos(x*.083f));
+            return glm::vec3(x,ground+h*(1.f-.34f*layer),z);
+        };
+        for(float x=-178.f;x<135.f;x+=7.f)
+            quad(hud,{x,ground-1,z},{x+7,ground-1,z},ridge(x+7),ridge(x),
+                 layer?glm::vec3(.31f,.43f,.43f):glm::vec3(.43f,.52f,.52f));
+    }
+    hud.box({-42.3f,ground-.03f,-223.5f},{6.6f,.38f,2.8f},{.49f,.50f,.45f});
+    for(float x:{-44.8f,-39.8f}) {
+        hud.box({x,ground+1.25f,-222.8f},{.12f,2.6f,.12f},metal);
+        hud.box({x,ground+.92f,-224.2f},{.12f,1.9f,.12f},metal);
+    }
+    hud.box({-42.3f,ground+2.58f,-223.45f},{5.45f,.18f,2.05f},{.27f,.43f,.43f});
+    hud.box({-42.3f,ground+.62f,-223.6f},{3.9f,.16f,.52f},cream);
+    hud.box({-42.3f,ground+1.04f,-223.85f},{3.9f,.68f,.12f},{.37f,.48f,.44f});
+    for(float x:{-43.8f,-40.8f}) hud.box({x,ground+.21f,-223.6f},{.18f,.70f,.36f},metal);
+    const glm::vec3 stop{-34.7f,ground+1.90f,-225.35f};
+    hud.box(stop-glm::vec3(0,1.04f,0),{.10f,2.15f,.10f},metal);
+    hud.box(stop,{2.4f,.63f,.10f},{.14f,.30f,.31f});
+    hud.label(L"해안선  ·  종점",stop+glm::vec3(0,0,.057f),{1.04f,0,0},{0,.235f,0},cream);
+    // The meadow continues underneath the emerging road.
+    for(int i=0;i<88;++i) {
+        const float x=-46.f+float((i*43)%97)*.35f,z=-223.4f-float((i*37)%83)*.16f;
+        if(std::abs(x-OfficeRoadPuzzles::coastX(z))<4.2f) continue;
+        const glm::vec3 root{x,ground-.22f,z};
+        for(int blade=0;blade<3;++blade) {
+            const float dx=(blade-1)*.13f,h=.16f+.07f*((i+blade)%4);
+            hud.triangle(root+glm::vec3(dx-.055f,0,0),root+glm::vec3(dx+.055f,0,0),
+                         root+glm::vec3(dx*1.8f,h,-.03f),{.34f,.40f,.23f});
+        }
+    }
+    hud.flush();
+}
+inline void emergingRoad(const OfficeRoadPuzzles& p,school::Renderer& hud) {
+    const float reach=p.inkReach();
+    if(reach<=0.f) return;
+    const float mouth=p.boardCenter.z,end=glm::mix(mouth,p.roadEndZ,reach);
+    const auto sheetRight=glm::vec3(p.boardModel()[0]);
+    auto point=[&](float z,float offset,float height) {
+        const float slope=(p.coastX(z-.05f)-p.coastX(z+.05f))/.1f;
+        const auto tangentRight=glm::normalize(glm::vec3(1,0,slope));
+        const auto right=glm::normalize(glm::mix(sheetRight,tangentRight,glm::smoothstep(0.f,3.f,z-mouth)));
+        // The leading edge curls down onto the verge as the picture unrolls.
+        const float curl=(1.f-reach)*.55f*glm::smoothstep(end-1.3f,end,z)*glm::smoothstep(0.f,1.f,z-mouth);
+        return glm::vec3(p.coastX(z),ground+height+curl+(1.f-reach)*.95f,z)+right*offset;
+    };
+    for(float z=mouth;z<end;z+=.35f) {
+        const float next=std::min(end,z+.35f);
+        auto strip=[&](float l,float r,float y,glm::vec3 color) {
+            quad(hud,point(z,l,y),point(next,l,y),point(next,r,y),point(z,r,y),color);
+        };
+        strip(-3.5f,3.5f,.003f,{.19f,.25f,.27f});
+        for(float x:{-3.15f,3.15f}) strip(x,x+.10f,.018f,{.84f,.84f,.71f});
+        if(std::fmod(z-mouth+2.f,6.f)<3.f) strip(-.06f,.06f,.025f,{.87f,.73f,.42f});
+    }
+    hud.flush();
 }
 inline void draw(const glm::mat4& projection,const OfficeRoadPuzzles& p,const BoxRenderer& boxes,school::Renderer& hud,int width,int height) {
     const auto eye=p.eye();
@@ -165,17 +249,19 @@ inline void draw(const glm::mat4& projection,const OfficeRoadPuzzles& p,const Bo
     glClearColor(.43f,.5f,.53f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);glEnable(GL_DEPTH_TEST);
     officeCity::draw(vp,eye,boxes,47,true);
     bridge(vp,eye,boxes,hud);
-    billboard(vp,eye,p,boxes,hud);
     hud.begin(vp,eye);
+    if(!p.billboardOpen || eye.z>p.boardCenter.z) terminus(hud);
+    emergingRoad(p,hud);
     // Railings bound safe foot areas without placing props on their walking lane.
-    for(auto range:std::array<glm::vec2,2>{{{-170,-187},{-211,-225}}}) {
-        for(float x:{range.x==-170?-39.2f:-33.15f,-25.35f}) {
+    for(auto range:std::array<glm::vec2,2>{{{-170,-187},{-211,-220}}}) {
+        for(float x:{-39.2f,-25.35f}) {
             hud.line({x,ground+1,range.x},{x,ground+1,range.y},.07f,{.72f,.61f,.34f});
             for(float z=range.x;z>=range.y;z-=3)hud.line({x,ground,z},{x,ground+1.15f,z},.07f,{.29f,.34f,.34f});
         }
         hud.line({-28.f,ground+1,range.x+.4f},{-25.35f,ground+1,range.x+.4f},.07f,{.72f,.61f,.34f});
     }
     hud.flush();
+    billboard(vp,eye,p,boxes,hud);
     const auto model=p.model();officeCar::drawCar(vp,eye,47,boxes,hud,&model,p.doorAngle(),framing);
     if(p.heldControl) {
         const auto target=p.control()-glm::vec3(.2f,0,0);

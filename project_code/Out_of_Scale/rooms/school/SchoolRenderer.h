@@ -42,6 +42,7 @@ class Renderer {
     void label(const std::wstring& text, glm::vec3 center, glm::vec3 right, glm::vec3 up,
                glm::vec3 color = {1, 1, 1});
     void sign(const std::wstring& text, glm::vec3 center, glm::vec3 right, glm::vec3 up);
+    void printImage(const std::wstring& asset, glm::vec3 center, glm::vec3 right, glm::vec3 up);
     void mirror(glm::vec3 center, glm::vec3 right, glm::vec3 up, const glm::mat4& reflectedViewProjection);
     void beginReflection();
     void drawReflectionShell(void (*build)(Renderer&));
@@ -69,6 +70,7 @@ class Renderer {
     GLsizei reflectionShellVertices_ = 0;
     GLuint projectionMask_ = 0;
     GLuint artworkTexture_ = 0;
+    std::map<std::wstring, GLuint> printTextures_;
     std::array<glm::vec4, 7> viewPlanes_{};
     std::vector<Vertex> vertices_;
     std::map<std::wstring, TextTexture> textTextures_;

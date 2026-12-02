@@ -79,6 +79,7 @@ void main() {
         return;
     }
     if(mode==3) { pixel=vec4(tint,1); return; }
+    if(mode==8) { pixel=vec4(texture(image,texCoord).rgb,1); return; }
     if(mode==7) {
         float radius=length(texCoord*2.0-1.0);
         float alpha=0.215*(1.0-smoothstep(0.12,1.0,radius));
@@ -158,11 +159,11 @@ GLuint compile(GLenum type, const char* source) {
     }
     return shader;
 }
-GLuint loadArtwork() {
+GLuint loadArtwork(const std::wstring& filename) {
     wchar_t module[32768]{};
     if (!GetModuleFileNameW(nullptr, module, 32768))
         return 0;
-    auto path = std::filesystem::path(module).parent_path() / "assets" / "art-class-still-life-v2.png";
+    auto path = std::filesystem::path(module).parent_path() / "assets" / filename;
     Gdiplus::GdiplusStartupInput startup;
     ULONG_PTR token = 0;
     if (Gdiplus::GdiplusStartup(&token, &startup, nullptr) != Gdiplus::Ok)
@@ -204,7 +205,7 @@ GLuint loadArtwork() {
     }
     Gdiplus::GdiplusShutdown(token);
     if (!texture)
-        std::cerr << "Could not load art-class still life: " << path << '\n';
+        std::cerr << "Could not load artwork: " << path << '\n';
     return texture;
 }
 void createVertexArray(GLuint& array, GLuint& buffer) {
@@ -224,6 +225,7 @@ void createVertexArray(GLuint& array, GLuint& buffer) {
 } // namespace
 
 Renderer::~Renderer() {
+    for(auto& item:printTextures_) glDeleteTextures(1,&item.second);
     if (artworkTexture_)
         glDeleteTextures(1, &artworkTexture_);
     if (projectionMask_)
@@ -293,7 +295,7 @@ bool Renderer::initialize() {
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, reflectionDepth_);
     bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    artworkTexture_ = loadArtwork();
+    artworkTexture_ = loadArtwork(L"art-class-still-life-v2.png");
     return complete && artworkTexture_ != 0;
 }
 void Renderer::begin(const glm::mat4& vp, glm::vec3 eye, glm::vec4 plane) {
@@ -524,6 +526,12 @@ void Renderer::label(const std::wstring& text, glm::vec3 c, glm::vec3 r, glm::ve
         return;
     auto& texture = textureFor(text);
     drawTexture(texture.id, 1, c, r, u, color, glm::mat4(1));
+}
+void Renderer::printImage(const std::wstring& asset, glm::vec3 c, glm::vec3 r, glm::vec3 u) {
+    if(!visible(c,glm::abs(r)+glm::abs(u))) return;
+    auto [it,added]=printTextures_.try_emplace(asset,0);
+    if(added) it->second=loadArtwork(asset);
+    if(it->second) drawTexture(it->second,8,c,r,u,{1,1,1},glm::mat4(1));
 }
 void Renderer::sign(const std::wstring& text, glm::vec3 c, glm::vec3 r, glm::vec3 u) {
     if (!visible(c, glm::abs(r) + glm::abs(u) + glm::vec3(.01f)))
