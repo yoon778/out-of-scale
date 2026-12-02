@@ -11,6 +11,8 @@ public:
     Player();
     Player(const glm::vec3& spawnEye, float spawnYaw);
 
+    Player(const glm::vec3& spawnEye, float spawnYaw, float spawnPitch);
+
     void look(double x, double y);
     void resetMouseSample();
     void resetLookSample() { hasMouseSample = false; }

@@ -871,7 +871,7 @@ void officePoll() {
     }
     if(frames>25000) { check(false,"team loop timeout"); glfwSetWindowShouldClose(window,1); return; }
     if(inHome) {
-        check(glm::distance(sceneFor<HomeRoom>(window).player.eyePosition(),HomeRoom::spawnEye)<.05f,"Home spawn after automatic transition");
+        check(glm::distance(sceneFor<HomeRoom>(window).player.eyePosition(),HomeRoom::spawnEye)<.18f,"Home entry at the model doorway");
         check(p1Verified && p2Verified && p3Verified,"actual callbacks solve all three city puzzles before Home");
         homeTransitionVerified=true;press(GLFW_KEY_F9);
         return;
@@ -1086,7 +1086,10 @@ void officePoll() {
                     const bool bridge=r.stage==OfficeRoadPuzzles::Stage::Bridge;
                     const bool done=bridge?r.bridgeLocked:r.billboardOpen;
                     auto walkTo=[&](glm::vec3 target){if(glm::distance(r.foot,target)<.15f)return true;aimCar(target);carKey=GLFW_KEY_W;return false;};
-                    if(!r.onFoot) {
+                    if(r.stage==OfficeRoadPuzzles::Stage::Desk) {
+                        if(!r.onFoot) press(GLFW_KEY_E);
+                        else {aimCar(r.homeThreshold);carKey=GLFW_KEY_W;}
+                    } else if(!r.onFoot) {
                         if(done) carKey=GLFW_KEY_W;else press(GLFW_KEY_E);
                     } else if(r.heldControl!=OfficeRoadPuzzles::Control::None) {
                         if(r.alignedControl()) press(GLFW_KEY_E);else mouse(-r.boardAngle/.0025f,0);

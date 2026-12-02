@@ -211,6 +211,15 @@ public:
         }
         if(phase_==Phase::ExitOpening && timer_>=1) phase_=Phase::ExitReady;
     }
+    bool seesHomeEntrance() const {
+        const auto& road=corridor_.roadPuzzles();
+        return carControls() && road.homeDoorAngle()>0;
+    }
+    template<class Room>
+    void drawHomeEntrance(int width,int height,const Room& room) const {
+        const auto projection=glm::perspective(glm::radians(68.f),float(width)/height,.05f,600.f);
+        officeRoadDraw::homePreview(projection,corridor_.roadPuzzles(),hudRenderer_,room);
+    }
     void draw(const glm::mat4&,const glm::vec3&,const glm::vec3&,int=0,int=0) const;
     glm::vec3 resolveMovement(const glm::vec3&,const glm::vec3&,bool*);
 private:

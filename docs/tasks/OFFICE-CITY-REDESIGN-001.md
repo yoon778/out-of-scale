@@ -196,3 +196,11 @@
 - 수정 파일은 `project_code/Out_of_Scale/rooms/office/`의 `OfficeCityStreet.h`, `OfficeTrafficPuzzle.h`, `OfficeTrafficDraw.h`, `OfficeRoadPuzzles.h`, `OfficeRoadDraw.h`, `tests/OfficeTrafficTests.cpp`와 이 기록이다.
 - Visual Studio Debug x64 도시 검사에서 세 차량 모두 플레이어 차를 지나고 서로 겹치지 않는지 확인했다. 우회로에서 즉시 출발하거나 4초·11초 기다리는 경우 모두 교차 차량이 먼저 지나갔다. 실제 렌더러로 부두에서 마주치는 주행을 캡처했다.
 - 사용자 미리보기 검토 전. 담당 외 사무실 변경 보존. 기능 단위 로컬 커밋, 원격 푸시·통합 미수행.
+
+## 2026-12-03 · 광고 속 해안길에서 내 방 문턱까지
+
+- 김새누 회사 구간 / Codex. 사용자가 요청한 광고판 진입과 다음 방 연결을 구현했다. 해안길 가장자리가 좁아지며 책상 나뭇결이 드러난다. 모형 집에 접근하면 문이 열리고 차가 2.2초간 감속해 멈춘다. E로 내려 열린 문을 걸어 통과한다.
+- 문 안에는 현재 Home 장면을 문턱에서 잘라 실시간 렌더한다. 통과할 때 좌우 위치·눈높이·시선 방향을 같은 좌표계로 넘긴다. 기존 내 방 퍼즐과 직접 방 선택이 사용하는 시작 위치를 유지했다.
+- 수정 파일은 `project_code/Out_of_Scale/`의 `main.cpp`, `src/core/Player.h`, `src/core/Player.cpp`, `rooms/office/OfficeRoadPuzzles.h`, `OfficeRoadDraw.h`, `OfficeRoom.h`, `tests/OfficeTrafficTests.cpp`, `tests/OfficeBlockoutTests.cpp`, `README.md`다. 공식 기획서와 `docs/office-city-illusion-puzzles.md`, `docs/office-desk-model-design.md`, 이 기록에 현행 동선을 반영했다.
+- Visual Studio Debug x64에서 도시·화면 검사 11,197개 통과. 마지막 주행과 자발적 하차, 문 옆 벽과 열린 문 통과를 30·60·144fps로 검사했다. 같은 시점에서 문턱 13.5cm 전과 실제 Home 렌더 1,024,000픽셀 중 1,023,960픽셀이 RGB 채널 차이 3 이내였다.
+- 기본 게임을 재빌드해 F5 실행과 타이틀 F6 진입을 확인했다. 디버거로 책상 정차 상태를 지정한 뒤 실제 게임 창에서 E로 하차하고 W로 걸어, 이미 렌더 중이던 Home 인스턴스가 플레이어를 인계받는 것까지 확인했다. 사용자 직접 플레이 검토 대기. 기능 단위 로컬 커밋, 원격 푸시·통합 미수행.

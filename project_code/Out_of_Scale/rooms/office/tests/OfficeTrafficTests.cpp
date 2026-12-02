@@ -300,8 +300,13 @@ int main(int argc,char** argv) {
                 p.update(1.f/fps,0,0);smooth &= glm::distance(previous,p.eye())<.26f;previous=p.eye();
                 if(bridge && p.travel>8.f && p.travel<23.f) smooth &= std::abs(p.carEye().x-p.leftEye)<.001f;
             }
-            check(smooth && (bridge?p.stage==OfficeRoadPuzzles::Stage::Billboard:p.finished()),"car crosses repaired route continuously");
+            check(smooth && (bridge?p.stage==OfficeRoadPuzzles::Stage::Billboard:p.stage==OfficeRoadPuzzles::Stage::Desk),"car crosses repaired route continuously");
         }
+        tick(2,1);check(!p.finished() && !p.onFoot,"the car stops on the desktop and waits for a passenger exit");
+        p.interact();tick(1);
+        check(!p.footClear(p.homeThreshold+glm::vec3(2,0,0)),"front wall blocks walking beside the doorway");
+        aim(p.homeThreshold);tick(3,1);
+        check(p.finished() && glm::distance(p.foot,p.homeThreshold)<.15f,"crossing the visible bedroom doorway hands off at the same eye position");
         p=OfficeRoadPuzzles{};check(!p.started && !p.bridgeCrossing && !p.billboardOpen,"all city stages reset");
     }
     for(float wait:{0.f,4.f,11.f}) {
@@ -383,6 +388,7 @@ int main(int argc,char** argv) {
         road.onFoot=false;road.lookYaw=0;road.boardAngle=0;roadShot("15-painting-aligned.ppm");
         road.billboardOpen=true;road.roadForm=1;road.stage=OfficeRoadPuzzles::Stage::BillboardDrive;road.travel=9;roadShot("16-painting-open.ppm");
         road.travel=42;road.lookYaw=.55f;roadShot("17-model-desk.ppm");
+        road.stage=OfficeRoadPuzzles::Stage::Desk;road.travel=road.deskStop;road.lookYaw=0;roadShot("40-model-arrival.ppm");
         const auto mirrorCenter=p.mirrorCenter(47),mirrorNormal=p.mirrorNormal(47);
         const auto mirrorRight=glm::normalize(glm::cross(glm::vec3(0,1,0),mirrorNormal));
         const auto mirrorUp=glm::normalize(glm::cross(mirrorNormal,mirrorRight));

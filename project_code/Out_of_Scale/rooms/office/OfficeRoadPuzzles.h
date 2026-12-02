@@ -3,7 +3,7 @@
 
 class OfficeRoadPuzzles {
 public:
-    enum class Stage { Bridge, BridgeDrive, Billboard, BillboardDrive, Complete };
+    enum class Stage { Bridge, BridgeDrive, Billboard, BillboardDrive, Desk, Complete };
     static constexpr float openDoorAngle=.7f;
     static constexpr float roadEndZ=officeCity::terminusZ,posterOriginZ=roadEndZ+7.f;
     static constexpr float bridgeStopZ=officeCity::bridgeStopZ,bankZ=officeCity::nearBankZ;
@@ -25,6 +25,10 @@ public:
     static constexpr glm::vec3 hinge{boardCenter.x+hingeOffset,boardCenter.y,roadEndZ};
     static constexpr glm::vec3 posterCrank{hinge.x,officeCity::ground+1.15f,roadEndZ+.64f};
     static constexpr std::array<float,3> laneMarks{{-3.10f,0.f,3.20f}};
+    static constexpr float deskStop=48.f;
+    // At the final stop the open bedroom model is a short walk from the passenger door.
+    static constexpr glm::vec3 homeThreshold{-28.5f,-40.f,posterOriginZ-deskStop-7.f};
+    static constexpr float homeHalfDoor=1.05f,homeDoorHeight=2.65f;
     float deliveryTime=0;
     Stage stage=Stage::Bridge;
     bool started=false,onFoot=false,bridgeLocked=false,bridgeCrossing=false,billboardOpen=false;
@@ -38,8 +42,12 @@ public:
     float travel=0,lookYaw=0,lookPitch=0,boarding=0,driveTime=0;
     glm::vec3 boardingFrom{0},boardingTo{0};
     glm::vec3 foot{-28.5f,-40,bridgeStopZ+6.f};
+    float homeDoorAngle() const {
+        if(stage!=Stage::BillboardDrive && stage!=Stage::Desk && stage!=Stage::Complete) return 0;
+        return glm::half_pi<float>()*glm::smoothstep(29.f,43.f,travel);
+    }
     bool finished() const { return started && stage==Stage::Complete; }
-    bool parked() const { return stage==Stage::Bridge || stage==Stage::Billboard; }
+    bool parked() const { return stage==Stage::Bridge || stage==Stage::Billboard || stage==Stage::Desk; }
     static constexpr std::array<float,3> spanScales{{.62f,1.42f,.82f}};
     static float seamZ(int cut,float x) {
         const float z=bankZ-5.f*cut;
@@ -136,8 +144,15 @@ public:
     }
     bool aims(glm::vec3 at,float reach=2.6f) const {auto d=at-eye();return glm::length(d)<reach && glm::dot(glm::normalize(d),direction())>.94f;}
     bool footClear(glm::vec3 p) const {
-        const float front=stage==Stage::Bridge?catwalkEnd(p.x)+footMargin:roadEndZ+.90f,back=stage==Stage::Bridge?bridgeStopZ+10.f:roadEndZ+11.f;
-        if(p.x< (stage==Stage::Bridge?-38.f:-32.8f) || p.x> -25.7f || p.z<front || p.z>back) return false;
+        if(stage==Stage::Desk) {
+            if(p.x<boardCenter.x-4.f || p.x>homeThreshold.x+4.f || p.z>carEye().z+3.5f) return false;
+            const auto offset=p-homeThreshold;
+            if(offset.z<2.12f && std::abs(offset.x-homeHalfDoor)<footMargin+.06f) return false;
+            if(p.z<homeThreshold.z+.32f && std::abs(p.x-homeThreshold.x)>homeHalfDoor-footMargin) return false;
+        } else {
+            const float front=stage==Stage::Bridge?catwalkEnd(p.x)+footMargin:roadEndZ+.90f,back=stage==Stage::Bridge?bridgeStopZ+10.f:roadEndZ+11.f;
+            if(p.x< (stage==Stage::Bridge?-38.f:-32.8f) || p.x> -25.7f || p.z<front || p.z>back) return false;
+        }
         const auto c=carEye();if(std::abs(p.x-(c.x+.35f))<1.28f && std::abs(p.z-c.z)<2.5f) return false;
         if(onFoot) {
             const glm::vec2 a(c.x+1.25f,c.z-1.2f),b=a+glm::vec2(std::sin(openDoorAngle)*2.6f,std::cos(openDoorAngle)*2.6f),at(p.x,p.z);
@@ -200,6 +215,7 @@ public:
             if(glm::length(move)>1)move=glm::normalize(move);
             move*=3.2f*dt;
             for(int axis:{0,2}){auto next=foot;next[axis]+=move[axis];if(footClear(next))foot=next;}
+            if(stage==Stage::Desk && foot.z<=homeThreshold.z+.06f) stage=Stage::Complete;
             return;
         }
         if(stage==Stage::Bridge) {
@@ -222,10 +238,13 @@ public:
                 stage=Stage::BillboardDrive;travel=parkingOffset;driveTime=0;
             }
         } else if(stage==Stage::BillboardDrive) {
-            const auto distance=[](float t){return t<.8f?2.5f*t*t:4.f*(t-.4f);};
-            travel=std::min(48.f,travel+distance(driveTime+dt)-distance(driveTime));
-            driveTime+=dt;
-            if(travel>=48)stage=Stage::Complete;
+            constexpr float speed=4.f,ramp=.8f,brake=2.2f;
+            constexpr float duration=(deskStop-parkingOffset)/speed+(ramp+brake)*.5f;
+            driveTime=std::min(duration,driveTime+dt);
+            if(driveTime<ramp) travel=parkingOffset+.5f*speed*driveTime*driveTime/ramp;
+            else if(driveTime>duration-brake) travel=deskStop-.5f*speed*(duration-driveTime)*(duration-driveTime)/brake;
+            else travel=parkingOffset+speed*(driveTime-.5f*ramp);
+            if(driveTime>=duration) stage=Stage::Desk;
         }
     }
     const wchar_t* prompt() const {
@@ -233,6 +252,10 @@ public:
         if(heldControl!=Control::None) {
             if(alignedControl()) return L"E · 이어진 차선 고정하기";
             return L"A/D 또는 마우스 좌우 · 손잡이 돌리기     E · 놓기";
+        }
+        if(stage==Stage::Desk) {
+            if(!onFoot) return L"E · 책상 위에 내리기";
+            return aims(door(),3.f)?L"E · 탑승":L"열린 문으로 걸어 들어가세요";
         }
         if(!parked()) return L"";
         const bool ready=stage==Stage::Bridge?bridgeLocked:billboardOpen;

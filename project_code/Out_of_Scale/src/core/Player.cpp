@@ -17,7 +17,10 @@ constexpr glm::vec3 worldUp{0.0f, 1.0f, 0.0f};
 Player::Player() : Player({0.0f, eyeHeight, 0.0f}, 0.0f) {}
 
 Player::Player(const glm::vec3& spawnEye, float spawnYaw)
-    : eye{spawnEye}, yaw{spawnYaw}, pitch{glm::radians(-12.0f)} {}
+    : Player(spawnEye, spawnYaw, glm::radians(-12.0f)) {}
+
+Player::Player(const glm::vec3& spawnEye, float spawnYaw, float spawnPitch)
+    : eye{spawnEye}, yaw{spawnYaw}, pitch{spawnPitch} {}
 
 void Player::look(double x, double y) {
     if (hasMouseSample) {

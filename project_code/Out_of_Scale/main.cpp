@@ -251,7 +251,7 @@ void drawFrame(const Player& player, const Room& room, int width, int height, bo
 }
 
 template<class Room>
-int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause, bool& remotePlay) {
+int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause, bool& remotePlay, Scene<HomeRoom>* nextHome = nullptr) {
     if (!scene.initialized) {
         if (!scene.room.initialize()) {
             return 1;
@@ -454,6 +454,15 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
         if (width > 0 && height > 0) {
             drawFrame(scene.player, scene.room, width, height,
                       !pause.isPaused() && glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE);
+            if constexpr (std::is_same_v<Room, OfficeRoom>) {
+                if (nextHome && scene.room.carControls() && scene.room.corridor().roadPuzzles().billboardOpen) {
+                    if (!nextHome->initialized) {
+                        if (!nextHome->room.initialize()) return 1;
+                        nextHome->initialized = true;
+                    }
+                    if (scene.room.seesHomeEntrance()) scene.room.drawHomeEntrance(width, height, nextHome->room);
+                }
+            }
             if (pause.isPaused()) {
                 pause.draw(window, width, height);
             }
@@ -564,9 +573,11 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false, bool remo
             activeMap = Map::Office;
             [[fallthrough]];
         case Map::Office:
-            result = run(window, office, activeMap, pause, remotePlay);
-            if (activeMap == Map::Home && !office.destination && office.room.escaped())
-                home.player = Player{HomeRoom::spawnEye, HomeRoom::spawnYaw};
+            result = run(window, office, activeMap, pause, remotePlay, &home);
+            if (activeMap == Map::Home && !office.destination && office.room.escaped()) {
+                const auto& road = office.room.corridor().roadPuzzles();
+                home.player = Player{HomeRoom::spawnEye + (road.eye() - road.homeThreshold), road.lookYaw, road.lookPitch};
+            }
             break;
         case Map::Home: result = run(window, home, activeMap, pause, remotePlay); break;
         case Map::Test: result = run(window, test, activeMap, pause, remotePlay); break;

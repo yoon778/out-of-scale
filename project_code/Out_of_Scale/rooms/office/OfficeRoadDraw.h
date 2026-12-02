@@ -299,13 +299,26 @@ inline void beyond(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles& p,
         };
         quad(hud,vertex(a),vertex(b),vertex(c),vertex(d),color);
     };
-    face({-34.5f,ground,-227},{-27.5f,ground,-227},{-27.5f,ground,-290},{-34.5f,ground,-290},{.19f,.25f,.27f});
+    // The printed headland has a paper edge. It narrows beneath the last trees
+    // until the model road and the desk share the same surface at the car stop.
+    for(int i=0;i<16;++i) for(float side:{-1.f,1.f}) {
+        auto verge=[&](int row,bool outer) {
+            const float t=row/16.f;
+            const float width=4.9f+2.9f*glm::smoothstep(0.f,.22f,t)-4.3f*glm::smoothstep(.42f,1.f,t);
+            const float ripple=.55f*std::sin(row*.84f+side)*(1.f-t);
+            return glm::vec3(-31.f+side*(outer?width+ripple:3.5f),ground-.012f,-227.f-36.f*t);
+        };
+        const auto a=verge(i,false),b=verge(i,true),c=verge(i+1,true),d=verge(i+1,false);
+        face(a,b,c,d,{.61f,.61f,.43f});
+        face(b,b-glm::vec3(0,.08f,0),c-glm::vec3(0,.08f,0),c,{.76f,.69f,.51f});
+    }
+    face({-34.5f,ground,-227},{-27.5f,ground,-227},{-27.5f,ground,-263},{-34.5f,ground,-263},{.19f,.25f,.27f});
     for(float offset:{p.laneMarks.front(),p.laneMarks.back()}) {
         const float x=-31.f+offset-.05f;
-        face({x,ground+.012f,-227},{x+.1f,ground+.012f,-227},{x+.1f,ground+.012f,-290},{x,ground+.012f,-290},{.84f,.84f,.71f});
+        face({x,ground+.012f,-227},{x+.1f,ground+.012f,-227},{x+.1f,ground+.012f,-263},{x,ground+.012f,-263},{.84f,.84f,.71f});
     }
-    for(float z=-227;z> -289;z-=6)face({-31.06f,ground+.018f,z},{-30.94f,ground+.018f,z},{-30.94f,ground+.018f,z-3},{-31.06f,ground+.018f,z-3},{.87f,.73f,.42f});
-    for(float z:{-233.f,-241.f,-250.f,-262.f,-278.f})for(float side:{-1.f,1.f}) {
+    for(float z=-227;z> -261;z-=6)face({-31.06f,ground+.018f,z},{-30.94f,ground+.018f,z},{-30.94f,ground+.018f,z-3},{-31.06f,ground+.018f,z-3},{.87f,.73f,.42f});
+    for(float z:{-233.f,-241.f,-250.f,-258.f})for(float side:{-1.f,1.f}) {
         const float x=-31+side*4.2f;
         face({x-.1f,ground,z},{x+.1f,ground,z},{x+.1f,ground+2.6f,z},{x-.1f,ground+2.6f,z},{.34f,.3f,.23f});
         // The same faceted cypresses make up the print and the drive-through avenue.
@@ -320,22 +333,53 @@ inline void beyond(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles& p,
         }
     }
     hud.flush();glDepthMask(depthWrites);
-    if(!paint && p.roadForm>=1.f) {
+    if(!paint) {
         boxes.begin(coastVP);
-        for(float z:{-233.f,-241.f,-250.f,-262.f,-278.f})for(float side:{-1.f,1.f}) {
+        for(float z:{-233.f,-241.f,-250.f,-258.f})for(float side:{-1.f,1.f}) {
             const float x=-31+side*4.2f;
             boxes.drawBox({x,ground+1.3f,z-.08f},{.2f,2.6f,.2f},{.34f,.3f,.23f});
         }
-        boxes.drawBox({-31,ground-.35f,-264},{80,.65f,58},{.55f,.4f,.27f});
+        const float doorZ=-227.f+p.homeThreshold.z-p.roadEndZ;
+        const float doorX=p.homeThreshold.x;
+        const glm::vec3 plaster{.78f,.72f,.60f},timber{.42f,.30f,.21f};
+        auto roomPart=[&](float x,float y,float z,glm::vec3 size,glm::vec3 color) {
+            boxes.drawBox({doorX+x,ground+y,doorZ+z},size,color);
+        };
+        for(float side:{-1.f,1.f}) {
+            roomPart(side*(p.homeHalfDoor+1.55f),2.05f,-.15f,{3.10f,4.1f,.30f},plaster);
+            roomPart(side*(p.homeHalfDoor+.07f),p.homeDoorHeight*.5f,.035f,{.14f,p.homeDoorHeight,.18f},timber);
+            roomPart(side*4.07f,2.05f,-2.65f,{.24f,4.1f,5.3f},plaster*.88f);
+            roomPart(side*2.62f,.17f,.026f,{3.08f,.32f,.07f},timber);
+        }
+        roomPart(0,(4.1f+p.homeDoorHeight)*.5f,-.15f,{2.12f,4.1f-p.homeDoorHeight,.30f},plaster);
+        roomPart(0,p.homeDoorHeight+.08f,.04f,{2.38f,.16f,.18f},timber);
+        roomPart(0,4.17f,-2.63f,{8.65f,.18f,5.68f},timber);
+        roomPart(-2.64f,2.05f,.04f,{1.68f,1.55f,.11f},timber);
+        roomPart(-2.64f,2.05f,.11f,{1.45f,1.31f,.05f},{.50f,.62f,.63f});
+        roomPart(-2.64f,2.05f,.15f,{.07f,1.34f,.055f},timber);
+        roomPart(-2.64f,2.05f,.15f,{1.46f,.07f,.055f},timber);
+        roomPart(2.72f,1.54f,.07f,{.24f,.18f,.14f},{.52f,.44f,.32f});
+        roomPart(2.72f,1.77f,.11f,{.19f,.32f,.18f},{.94f,.79f,.51f});
+        // The front door swings out onto the desk as the car slows. Its leaf
+        // masks the live bedroom until the corresponding part of the opening is clear.
+        const auto pivot=glm::translate(glm::mat4(1),{doorX+p.homeHalfDoor,ground,doorZ+.07f});
+        boxes.begin(coastVP*glm::rotate(pivot,p.homeDoorAngle(),glm::vec3(0,1,0)));
+        boxes.drawBox({-p.homeHalfDoor,1.31f,0},{p.homeHalfDoor*2,2.62f,.10f},timber);
+        for(float h:{.68f,1.90f})
+            boxes.drawBox({-p.homeHalfDoor,h,.058f},{1.74f,.92f,.025f},timber*1.14f);
+        boxes.drawBox({-1.89f,1.03f,.115f},{.20f,.065f,.13f},{.76f,.62f,.36f});
+        boxes.begin(coastVP);
+        roomPart(0,.018f,.40f,{2.28f,.036f,.82f},{.65f,.53f,.39f});
+        boxes.drawBox({-31,ground-.40f,-260},{80,.65f,66},{.55f,.4f,.27f});
         // Grain and a large open mug make the model scale readable after the frame.
-        for(int i=0;i<22;++i)boxes.drawBox({-31,ground-.017f,-236-i*2.4f},{80,.012f,.045f},{.43f,.31f,.22f});
+        for(int i=0;i<22;++i)boxes.drawBox({-31,ground-.070f,-236-i*2.4f},{80,.012f,.045f},{.43f,.31f,.22f});
         hud.begin(coastVP,coastEye);
         for(int i=0;i<48;++i) {
             const float a=i*glm::two_pi<float>()/48,b=(i+1)*glm::two_pi<float>()/48;
             auto at=[&](float r,float h,float t){return glm::vec3(-19+r*std::cos(t),ground+h,-264+r*std::sin(t));};
-            face(at(6,0,a),at(6,0,b),at(6,13,b),at(6,13,a),{.69f,.74f,.71f});
-            face(at(5.5f,12.5f,a),at(5.5f,12.5f,b),at(5.5f,2,b),at(5.5f,2,a),{.4f,.46f,.44f});
-            face(at(6,13,a),at(6,13,b),at(5.5f,12.5f,b),at(5.5f,12.5f,a),{.81f,.83f,.76f});
+            quad(hud,at(6,0,a),at(6,0,b),at(6,13,b),at(6,13,a),{.69f,.74f,.71f});
+            quad(hud,at(5.5f,12.5f,a),at(5.5f,12.5f,b),at(5.5f,2,b),at(5.5f,2,a),{.4f,.46f,.44f});
+            quad(hud,at(6,13,a),at(6,13,b),at(5.5f,12.5f,b),at(5.5f,12.5f,a),{.81f,.83f,.76f});
         }
         for(int i=0;i<24;++i){const float a=i*glm::two_pi<float>()/24,b=(i+1)*glm::two_pi<float>()/24;
             hud.line({-12+std::cos(a)*4,ground+7+std::sin(a)*4.5f,-264},{-12+std::cos(b)*4,ground+7+std::sin(b)*4.5f,-264},.8f,{.68f,.73f,.71f});}
@@ -367,6 +411,18 @@ inline void coastFrame(school::Renderer& hud) {
     hud.label(L"노을해안 관광청",{3.64f,1.95f,.045f},{1.09f,0,0},{0,.23f,0},ink);
     hud.flush();
 }
+// Mark only visible aperture pixels, then clear their depth for the scene behind it.
+template<class Aperture>
+inline void maskOpening(Aperture aperture) {
+    glEnable(GL_STENCIL_TEST);glStencilMask(0xff);glClearStencil(0);glClear(GL_STENCIL_BUFFER_BIT);
+    glStencilFunc(GL_ALWAYS,1,0xff);glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);
+    glColorMask(GL_FALSE,GL_FALSE,GL_FALSE,GL_FALSE);glDepthMask(GL_FALSE);
+    aperture();
+    glStencilFunc(GL_EQUAL,1,0xff);glStencilOp(GL_KEEP,GL_KEEP,GL_KEEP);
+    glDepthMask(GL_TRUE);glDepthFunc(GL_ALWAYS);glDepthRange(1,1);
+    aperture();
+    glDepthRange(0,1);glDepthFunc(GL_LESS);glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+}
 inline void billboard(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles& p,const BoxRenderer& boxes,school::Renderer& hud) {
     const auto model=p.boardModel();
     hud.begin(vp*model,glm::vec3(glm::inverse(model)*glm::vec4(eye,1)));
@@ -392,17 +448,10 @@ inline void billboard(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles&
         auto aperture=[&] {
             hud.quad({0,-.86f,0},{5.72f,0,0},{0,2.17f,0},{1,1,1});hud.flush();
         };
-        glEnable(GL_STENCIL_TEST);glStencilMask(0xff);glClearStencil(0);glClear(GL_STENCIL_BUFFER_BIT);
-        glStencilFunc(GL_ALWAYS,1,0xff);glStencilOp(GL_KEEP,GL_KEEP,GL_REPLACE);
-        glColorMask(GL_FALSE,GL_FALSE,GL_FALSE,GL_FALSE);glDepthMask(GL_FALSE);
-        aperture();
-        glStencilFunc(GL_EQUAL,1,0xff);glStencilOp(GL_KEEP,GL_KEEP,GL_KEEP);
-        glDepthMask(GL_TRUE);glDepthFunc(GL_ALWAYS);glDepthRange(1,1);
-        aperture();
-        glDepthRange(0,1);glDepthFunc(GL_LESS);glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+        maskOpening(aperture);
     }
     if(p.billboardOpen) {
-        const auto entry=p.parked()?eye:glm::vec3(p.boardCenter.x,-40,p.billboardStopZ);
+        const auto entry=p.stage==OfficeRoadPuzzles::Stage::Billboard?eye:glm::vec3(p.boardCenter.x,-40,p.billboardStopZ);
         const float depth=glm::mix(1.f,11.f,p.inkReach());
         const auto backdrop=glm::translate(glm::mat4(1),entry)*glm::scale(glm::mat4(1),glm::vec3(depth))*
             glm::translate(glm::mat4(1),-entry)*model;
@@ -452,6 +501,31 @@ inline void terminus(school::Renderer& hud) {
         }
     }
     hud.flush();
+}
+// Draw the actual next room through the model door. Translate the viewpoint into
+// bedroom coordinates and clip at the threshold, so its rear wall cannot hide the interior.
+template<class Room>
+inline void homePreview(const glm::mat4& projection,const OfficeRoadPuzzles& p,school::Renderer& hud,const Room& room) {
+    const auto eye=p.eye(),dir=p.direction();
+    const auto view=glm::lookAt(eye,eye+dir,glm::vec3(0,1,0));
+    const float framing=1.f-glm::smoothstep(.35f,1.4f,glm::distance(eye,p.carEye()));
+    auto proj=officeCar::driverProjection(projection,framing);
+    const glm::vec3 origin=p.homeThreshold;
+    const auto nextEye=Room::spawnEye+(eye-origin);
+    const auto nextView=glm::lookAt(nextEye,nextEye+dir,glm::vec3(0,1,0));
+    const auto plane=glm::transpose(glm::inverse(nextView))*glm::vec4(0,0,-1,Room::spawnEye.z);
+    const auto corner=glm::inverse(proj)*glm::vec4(plane.x<0?-1:1,plane.y<0?-1:1,1,1);
+    const float divisor=glm::dot(plane,corner);
+    if(divisor<=.0001f) return;
+    const auto clip=plane*(2.f/divisor);
+    hud.begin(proj*view,eye);
+    maskOpening([&] {
+        hud.quad({origin.x,ground+p.homeDoorHeight*.5f,origin.z},{p.homeHalfDoor,0,0},
+                 {0,p.homeDoorHeight*.5f,0},{1,1,1});hud.flush();
+    });
+    for(int i=0;i<4;++i) proj[i][2]=clip[i]-proj[i][3];
+    room.draw(proj*nextView,nextEye,dir);
+    glDisable(GL_STENCIL_TEST);
 }
 inline void draw(const glm::mat4& projection,const OfficeRoadPuzzles& p,const BoxRenderer& boxes,school::Renderer& hud,int width,int height) {
     const auto eye=p.eye();
