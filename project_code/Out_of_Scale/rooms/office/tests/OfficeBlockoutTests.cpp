@@ -1077,7 +1077,7 @@ void officePoll() {
                     if(t.stage==OfficeTrafficPuzzle::Stage::Stopped) {
                         if(t.connected) carKey=GLFW_KEY_S;
                         else if(!t.holdingMirror){aimCar(t.mirrorCenter(c.carTime()));press(GLFW_KEY_E);}
-                        else if(!t.aligned()) mouse(-t.mirrorYaw/.0025f,0);
+                        else if(!t.aligned()) mouse(-t.mirrorYaw/.0025f,t.mirrorPitch/.0025f);
                         else if(t.recognition>=t.recognitionTime) press(GLFW_KEY_E);
                     } else if(t.stage==OfficeTrafficPuzzle::Stage::Reversing)
                         carKey=t.reverseDistance>=t.reverseLength?GLFW_KEY_W:GLFW_KEY_S;

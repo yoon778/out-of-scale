@@ -56,7 +56,33 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,floa
         box({-34,-.7f,-145},{145,1,230},{.21f,.27f,.27f});
         box({roadX,-.1f,-143},{13,.2f,174},asphalt);
     }
-    for(float j:junctions) box({-34,-.09f,j},{135,.18f,12},asphalt);
+    for(float j:junctions) {
+        if(puzzles && j==-112.f) {
+            // Only a recessed loading door interrupts this street frontage.
+            box({-25.3f,-.09f,j},{5.2f,.18f,10},asphalt);
+        } else box({-34,-.09f,j},{135,.18f,12},asphalt);
+    }
+    if(puzzles) {
+        // The old west carriageway is a raised loading platform. Only one vehicle fits beside it.
+        box({-37.15f,.34f,-101.5f},{7.1f,.68f,91.f},paving);
+        box({-33.72f,1.04f,-101.5f},{.24f,.76f,91.f},{.49f,.51f,.48f});
+        for(float z=-60;z>=-147;z-=5.5f)
+            box({-33.58f,1.12f,z},{.035f,.14f,.32f},{.91f,.75f,.40f});
+        // Yard walls flank the closed roller shutter. The recess clears the reversing car.
+        for(const auto ends:{glm::vec2(-56,-104.5f),glm::vec2(-120.4f,-147)}) {
+            const float z=(ends.x+ends.y)*.5f,len=ends.x-ends.y;
+            box({-27.6f,1.65f,z},{.36f,3.3f,len},{.42f,.47f,.45f});
+            box({-27.6f,3.31f,z},{.48f,.14f,len},{.29f,.34f,.33f});
+            for(float post=ends.x-.45f;post>ends.y;post-=4.5f)
+                box({-27.78f,1.65f,post},{.16f,3.32f,.20f},{.35f,.40f,.39f});
+        }
+        for(float z:{-104.5f,-120.4f})
+            box({-25.25f,1.65f,z},{4.7f,3.3f,.28f},{.42f,.47f,.45f});
+        for(float z:{-105.55f,-119.15f})
+            box({-23,2.15f,z},{.36f,4.3f,2.45f},{.42f,.47f,.45f});
+        for(float x:{-33.3f,-27.98f})
+            box({x,.018f,-101.5f},{.1f,.023f,91.f},white);
+    }
     for(float side:{-1.f,1.f}) {
         const float x=roadX+side*8.2f;
         for(const auto span:std::array<glm::vec2,3>{{{-67,-106},{-118,-162},{-174,-230}}}) {
@@ -74,6 +100,7 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,floa
         }
     }
     for(float z=-67;z> -230;z-=6) if(!intersection(z,3) && (!puzzles || z> -185)) {
+        if(puzzles && z>=-147.f) continue;
         for(float x:{roadX-.14f,roadX+.14f}) box({x,.012f,z},{.09f,.022f,3},{.9f,.71f,.32f});
         for(float side:{-1.f,1.f}) box({roadX+side*5.9f,.012f,z},{.1f,.022f,5.8f},white);
     }
@@ -85,6 +112,7 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,floa
             box({-31,.018f,z},{.12f,.018f,3.f},{.87f,.73f,.42f});
     }
     for(float j:junctions) {
+        if(puzzles && j==-112.f) continue;
         for(float end:{-1.f,1.f}) for(int n=0;n<11;++n)
             box({roadX-5.8f+n*1.15f,.025f,j+end*8.3f},{.6f,.03f,3.4f},white);
         for(float side:{-1.f,1.f}) {

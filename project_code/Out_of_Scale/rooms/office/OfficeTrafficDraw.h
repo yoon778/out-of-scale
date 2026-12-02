@@ -4,7 +4,7 @@
 #include "../shared/QuadMesh.h"
 namespace officeTrafficDraw {
 inline constexpr glm::vec2 mirrorHalfSize{.36f,.16f};
-inline void scenery(const glm::mat4& vp,glm::vec3 eye,const OfficeTrafficPuzzle& state,
+inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTrafficPuzzle& state,
                     const BoxRenderer& boxes,school::Renderer& hud,bool reflection=false) {
     boxes.begin(vp);
     const float ground=officeCity::ground;
@@ -73,14 +73,11 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,const OfficeTrafficPuzzle&
     hud.sign(L"서비스 출입",{-23.4f,ground+4.47f,-112},{0,0,1.6f},{0,.19f,0});hud.flush();
     // Different bodies, wheelbases, colours, spacing and lane offsets.
     struct Vehicle {float x,z,length,height;glm::vec3 color;};
+    const float tailZ=(state.stage==OfficeTrafficPuzzle::Stage::Approach?state.seatEye(time).z:state.stopEye().z)+14.f;
     const Vehicle cars[]{
-        {-31,-125,4.1f,1.4f,{.44f,.18f,.16f}},
-        {-31.3f,-130,5.3f,2.45f,{.72f,.7f,.59f}},
-        {-30.9f,-139,7.3f,2.7f,{.2f,.4f,.4f}},
-        {-36.7f,-125,4.5f,1.45f,{.5f,.55f,.57f}},
-        {-36.4f,-131,4.f,1.35f,{.21f,.27f,.34f}},
-        {-36.8f,-137,5.2f,2.35f,{.53f,.44f,.31f}},
-        {-36.5f,-143,4.4f,1.5f,{.52f,.55f,.47f}}};
+        {-31,-125.8f,4.1f,1.4f,{.44f,.18f,.16f}},
+        {-30.8f,-131.1f,4.6f,1.65f,{.53f,.58f,.58f}},
+        {-31.05f,tailZ,4.8f,1.85f,{.25f,.38f,.41f}}};
     boxes.begin(vp);
     for(const auto& c:cars) {
         box({c.x,.65f,c.z},{1.9f,.75f,c.length},c.color);
@@ -88,13 +85,41 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,const OfficeTrafficPuzzle&
         box({c.x,c.height-.23f,c.z+c.length*.305f},{1.48f,.45f,.025f},{.13f,.23f,.27f});
         for(float x:{-.97f,.97f}) for(float z:{-.32f,.32f})
             box({c.x+x,.36f,c.z+c.length*z},{.2f,.7f,.7f},dark);
-        for(float x:{-.7f,.7f}) box({c.x+x,.8f,c.z+c.length*.5f+.02f},{.26f,.16f,.04f},{.9f,.15f,.075f});
+        for(float x:{-.7f,.7f}) {
+            box({c.x+x,.8f,c.z+c.length*.5f+.02f},{.29f,.16f,.04f},{1.f,.12f,.045f});
+            box({c.x+x,.78f,c.z-c.length*.5f-.02f},{.30f,.15f,.04f},{.98f,.89f,.65f});
+        }
     }
-    for(float x=-39;x< -28;x+=2) {
-        box({x,.8f,-150},{1.8f,.35f,.3f},{.78f,.62f,.28f});
-        box({x,.37f,-150},{.13f,.74f,.3f},dark);
+    // The work fence spans the live lane from dock to wall. Its sign reads above the stopped cars.
+    const glm::vec3 amber{.97f,.66f,.20f},cream{.97f,.93f,.80f},red{.60f,.18f,.12f};
+    for(float x:{-33.2f,-28.f}) {
+        box({x,2.20f,-135.8f},{.14f,4.4f,.18f},dark);
+        box({x,4.52f,-135.8f},{.26f,.23f,.26f},amber);
     }
-    hud.begin(vp,eye);hud.sign(L"도로 공사",{-34,ground+2.6f,-150},{2.1f,0,0},{0,.36f,0});hud.flush();
+    box({-30.60f,1.0f,-135.8f},{5.55f,.64f,.22f},amber);
+    box({-30.60f,3.9f,-135.8f},{5.55f,1.14f,.20f},red);
+    for(int i=0;i<4;++i)
+        box({-32.9f+1.45f*i,1.6f,-139},{1.3f,3.2f,.4f},{.52f,.42f,.31f});
+    hud.begin(vp,eye);
+    for(int i=0;i<8;++i) {
+        const glm::vec3 c{-33.02f+i*.65f,ground+1.f,-135.68f};
+        hud.quad(c,{.13f,0,0},{.17f,.31f,0},dark);
+    }
+    hud.label(L"전 방 통 제",{-30.6f,ground+4.10f,-135.68f},{1.62f,0,0},{0,.26f,0},cream);
+    hud.label(L"상수도 관로 공사",{-30.6f,ground+3.59f,-135.68f},{1.24f,0,0},{0,.17f,0},cream);
+    for(float z:{-69.f,-96.f,-127.4f}) {
+        const glm::vec3 sign{-33.7f,ground+2.83f,z};
+        hud.line(sign-glm::vec3(0,1.5f,.06f),sign-glm::vec3(0,.48f,.06f),.08f,dark);
+        hud.quad(sign,{.68f,0,0},{0,.58f,0},{.13f,.29f,.43f});
+        hud.label(L"↑",sign+glm::vec3(0,.20f,.014f),{.21f,0,0},{0,.27f,0},cream);
+        hud.label(L"일방통행",sign+glm::vec3(0,-.30f,.014f),{.54f,0,0},{0,.14f,0},cream);
+    }
+    for(float z:{-66.f,-85.f,-102.f,-118.f}) {
+        const glm::vec3 c{-30.8f,ground+.036f,z};
+        hud.quad(c,{.13f,0,0},{0,0,-.80f},cream);
+        hud.triangle(c+glm::vec3(-.47f,0,-.78f),c+glm::vec3(.47f,0,-.78f),c+glm::vec3(0,0,-1.68f),cream);
+    }
+    hud.flush();
 }
 inline void draw(const glm::mat4& projection,float time,const OfficeTrafficPuzzle& state,
                  const BoxRenderer& boxes,school::Renderer& hud,int width,int height) {
@@ -113,12 +138,12 @@ inline void draw(const glm::mat4& projection,float time,const OfficeTrafficPuzzl
     const auto reflectionVP=driverProjection*glm::lookAt(reflectedEye,reflectedEye+reflectedDirection,reflectedUp);
     hud.beginReflection();
     officeCar::drawRoad(reflectionVP,reflectedEye,boxes,hud,time,true);
-    scenery(reflectionVP,reflectedEye,state,boxes,hud,true);
+    scenery(reflectionVP,reflectedEye,time,state,boxes,hud,true);
     hud.endReflection(width,height);
     glBindFramebuffer(GL_FRAMEBUFFER,framebuffer);
     glClearColor(.43f,.5f,.53f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     officeCar::drawRoad(vp,eye,boxes,hud,time,true);
-    scenery(vp,eye,state,boxes,hud);
+    scenery(vp,eye,time,state,boxes,hud);
     if(state.stage==OfficeTrafficPuzzle::Stage::Departing && eye.z < -153.f)
         officeRoadDraw::bridge(vp,eye,OfficeRoadPuzzles{},boxes,hud);
     const auto model=state.model(time);officeCar::drawCar(vp,eye,time,boxes,hud,&model,0,1);

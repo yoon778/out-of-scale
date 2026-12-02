@@ -39,6 +39,12 @@ def alley():
         y=G+.16+i*.24
         yield rear(-115.8,-110.8,y,y+.029,-12.51),(.34,.40,.38),2
     yield rear(-116.05,-110.55,G+3.35,G+3.56,-12.58),(.48,.46,.37),2
+    # The bend beyond the shutter is marked with the same colours as the road stripe.
+    yield rear(-111.8,-105.9,G+.62,G+1.84,-12.61),(.08,.46,.42),3
+    for z in (-110.9,-109.4,-107.9):
+        for y0,y1,dz0,dz1 in [(.79,1.23,0,-.46),(1.23,1.67,-.46,0)]:
+            yield [(-12.64,G+y0,z+dz0),(-12.64,G+y0,z+dz0+.35),
+                   (-12.64,G+y1,z+dz1+.35),(-12.64,G+y1,z+dz1)],(.99,.92,.71),4
     yield ground(-28,-12.46,-120,-104,G+.027),(.21,.25,.25),1
     # Follow the service lane around the loading bay and into the side street.
     bend_end = 8+2*pi
@@ -64,6 +70,14 @@ def alley():
     for i in range(12):
         a=i*1.65
         yield strip(a,a+.77,-.044,.044,G+.046),(.71,.64,.43),2
+    # A turquoise dispatch stripe bends around the loading dock. Project its cream
+    # chevrons from the same road as the curbs so they survive opening the gate.
+    for a,b in zip(samples,samples[1:]):
+        yield strip(a,b,.25,1.14,G+.051),(.12,.53,.48),2
+    for a in [3,6,9,12,15,18]:
+        for inner,outer,start,end in [(.32,.695,a,a+.40),(.695,1.07,a+.40,a)]:
+            yield [path(start,inner,G+.06),path(start+.25,inner,G+.06),
+                   path(end+.25,outer,G+.06),path(end,outer,G+.06)],(.96,.88,.63),3
     for i in range(7):
         x=-22.1+i*1.15
         yield [(x,G+.042,-115.4),(x+.14,G+.042,-115.4),

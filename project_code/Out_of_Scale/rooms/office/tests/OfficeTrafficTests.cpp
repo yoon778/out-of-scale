@@ -59,10 +59,15 @@ int main(int argc,char** argv) {
         check(!p.connected,"unmatched view rejects E");
         check(p.holdingMirror,"aimed E grips the mirror");
         for(int i=0;i<fps && p.mirrorYaw<0;++i) p.update(1.f/fps,47,0,1);
+        check(!p.aligned(),"horizontal aim alone cannot align a tilted mirror");
+        const auto gaze=p.direction(47),beforeTilt=p.mirrorNormal(47);
+        for(int i=0;i<fps && p.mirrorPitch>0;++i) p.update(1.f/fps,47,-1,0);
+        check(glm::distance(beforeTilt,p.mirrorNormal(47))>.08f && glm::distance(p.direction(47),gaze)<.0001f,
+              "keyboard pitch tilts the glass without moving the camera or reversing");
         check(p.aligned() && p.eye(47)==start,"rotating the mirror aligns the curb without shifting the seat");
         const auto center=p.mirrorCenter(47),normal=p.mirrorNormal(47);
         const auto right=glm::normalize(glm::cross(glm::vec3(0,1,0),normal));
-        const auto up=glm::cross(normal,right),origin=p.virtualEye(p.mirrorYaw);
+        const auto up=glm::cross(normal,right),origin=p.virtualEye(p.mirrorYaw,p.mirrorPitch);
         for(float z:{-113.85f,-110.15f}) {
             const auto ray=glm::vec3(-19,officeCity::ground+.16f,z)-origin;
             const auto hit=origin+ray*(glm::dot(center-origin,normal)/glm::dot(ray,normal))-center;
@@ -70,8 +75,10 @@ int main(int argc,char** argv) {
                   "both curb joints fit inside the usable mirror glass with margin");
         }
         check(!p.connected,"rotation alone cannot materialize the alley");
-        for(int i=0;i<fps;++i) p.update(1.f/fps,47,-1);
-        check(!p.connected,"holding S cannot materialize the route");
+        p.look(0,-800);check(!p.aligned() && p.mirrorPitch>0,"mouse up tips the reflection away from the matching view");
+        p.look(0,p.mirrorPitch/.0025f);
+        for(int i=0;i<fps;++i) p.update(1.f/fps,47,0);
+        check(!p.connected,"holding the aligned reflection does not confirm the route");
         p.interact(47);check(p.connected,"E materializes the aligned alley");
         const float finalYaw=p.mirrorYaw;
         for(int i=0;i<fps;++i)p.update(1.f/fps,47,0);
@@ -90,6 +97,9 @@ int main(int argc,char** argv) {
             const auto car=p.model(47);
             for(float x:{-1.1f,0.f,1.1f})for(float z:{-2.3f,0.f,2.3f}) {
                 const auto q=glm::vec3(car*glm::vec4(x,0,z,1));
+                if(q.z>=-147 && q.z<=-56 && q.x>=-40.7f && q.x<=-33.6f) clear=false;
+                if(std::abs(q.x+27.6f)<.27f && q.z>=-147 && (q.z<=-120.4f || q.z>=-104.5f)) clear=false;
+                if(std::abs(q.x+31.05f)<1.05f && std::abs(q.z-(p.stopEye().z+14.f))<2.5f) clear=false;
                 for(const auto& building:officeCity::buildings)
                     if(std::abs(q.x-building.x)<building.w*.5f+.1f && std::abs(q.z-building.z)<building.d*.5f+.1f)clear=false;
                 for(float post:{-117.4f,-106.6f})if(std::abs(q.x+23)<.45f && std::abs(q.z-post)<.6f)clear=false;
@@ -180,7 +190,7 @@ int main(int argc,char** argv) {
         const auto mirrorDirection=glm::normalize(p.mirrorCenter(47)-p.eye(47));
         p.lookYaw=std::atan2(mirrorDirection.x,-mirrorDirection.z);p.lookPitch=std::asin(mirrorDirection.y);
         shot("03-mirror-wrong.ppm");
-        p.holdingMirror=true;p.mirrorYaw=0;
+        p.holdingMirror=true;p.mirrorYaw=p.mirrorPitch=0;
         const auto alignedView=glm::normalize(p.mirrorCenter(47)-p.eye(47));
         p.lookYaw=std::atan2(alignedView.x,-alignedView.z);p.lookPitch=std::asin(alignedView.y);
         for(int i=0;i<20;++i)p.update(.02f,47,0);
@@ -189,7 +199,7 @@ int main(int argc,char** argv) {
             auto eye=p.eye(47),c=p.mirrorCenter(47),n=p.mirrorNormal(47),d=p.direction(47),u=glm::vec3(0,1,0);
             auto re=school::Renderer::reflectPoint(eye,c,n);
             auto rv=driverProjection*glm::lookAt(re,re+d-2.f*glm::dot(d,n)*n,u-2.f*glm::dot(u,n)*n);
-            hud.beginReflection();officeCar::drawRoad(rv,re,boxes,hud,47);officeTrafficDraw::scenery(rv,re,p,boxes,hud,true);
+            hud.beginReflection();officeCar::drawRoad(rv,re,boxes,hud,47);officeTrafficDraw::scenery(rv,re,47,p,boxes,hud,true);
             GLint viewport[4];glGetIntegerv(GL_VIEWPORT,viewport);auto clip=rv*glm::vec4(c,1);auto ndc=clip/clip.w;
             int x=int((ndc.x*.5f+.5f)*viewport[2]),y=int((ndc.y*.5f+.5f)*viewport[3]);float depth=1;
             glReadPixels(x,y,1,1,GL_DEPTH_COMPONENT,GL_FLOAT,&depth);

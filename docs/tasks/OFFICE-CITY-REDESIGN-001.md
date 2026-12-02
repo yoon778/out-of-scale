@@ -81,3 +81,12 @@
 - 수정 파일은 `project_code/Out_of_Scale/main.cpp`, `rooms/office/OfficeRoom.h`, `rooms/office/OfficeCorridor.h`, `rooms/school/SchoolPreview.cpp`, `rooms/office/README.md`(모두 같은 프로젝트 아래)와 이 기록이다.
 - 기본 솔루션을 Visual Studio Debug x64에서 빌드·실행했다. 실제 게임 창에 F6 키 입력을 보내 타이틀 진입, 진행 표시를 변경한 도로에서 재시작, F1로 들어간 학교에서 도로 진입을 확인했다. 세 경우 모두 첫 주행 시점이며 룸미러 길과 후속 퍼즐 진행이 초기화됨을 디버거에서 확인했다.
 - 인계 가능. 사용자 직접 조작은 미확인. 변경 및 기록은 로컬 커밋에 포함했고 원격 푸시와 main 통합은 미수행이다.
+
+## 2026-12-03 · 일방통행로에서 룸미러로 우회로 찾기
+
+- 담당 김새누 회사 구간 / Codex. 브랜치 `saenu`, 기준 `ee7f62e`. 정차한 곳에 다른 길이 많아 거울을 볼 이유가 없고 위아래 각도를 조절할 수 없다는 사용자 피드백을 반영했다.
+- 첫 교차로와 양방향 중앙선을 걷어내고 한 차로만 남겼다. 노면 진행 화살표, 일방통행 표지, 왼쪽의 높은 하역대, 오른쪽 담장과 후방의 닫힌 하역장으로 경계를 구성했다. 앞에는 정체 차량과 차로 전체를 막은 상수도 공사 차단대를 두었다. 뒤따라온 차는 플레이어가 정차한 뒤에도 대기하며 하역장으로 후진할 공간을 남긴다.
+- 룸미러의 수평 회전과 수직 기울기가 실제 반사와 정렬 판정에 함께 반영된다. E로 잡은 상태에서 마우스와 WASD를 모두 사용할 수 있다. 두 철문에 투영한 청록색 유도선과 진행 표식은 골목이 열리면 실제 하역장의 표시로 이어진다.
+- 변경 파일은 `project_code/Out_of_Scale/rooms/office/` 아래 `OfficeTrafficPuzzle.h`, `OfficeTrafficDraw.h`, `OfficeCityStreet.h`, `design/bake_alley.py`, `OfficeAlleyMesh.inc`, `tests/OfficeTrafficTests.cpp`, `tests/OfficeBlockoutTests.cpp`, `README.md` 및 `docs/office-city-illusion-puzzles.md`, `illusion-escape-game-plan.md`, 이 기록이다.
+- Visual Studio Debug x64 기본 솔루션에서 도시 검사 9,557개 확인, 실패 0개. 30·60·144fps에서 수평만 맞춘 상태 거부, 키보드·마우스 수직 회전, 고정된 운전자 시선, 양쪽 연석 정렬, 후진·전진 차체 경로와 새 경계 간격을 확인했다. 실제 렌더러의 정차 화면, 닫힌 셔터와 정렬된 룸미러를 확인했다. 임시 검사 연결을 제거한 뒤 기본 게임을 다시 빌드·실행하고 타이틀·도로·학교에서 F6 진입을 확인했다.
+- 인계 가능. 수동 전체 완주 및 사용자 조작감 평가는 미확인. 기존 경비실·계단 작업은 보존했다. 도로 변경과 기록만 로컬 커밋에 포함하며 원격 푸시와 main 통합은 미수행이다.

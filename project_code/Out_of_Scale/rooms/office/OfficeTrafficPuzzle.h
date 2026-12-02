@@ -11,7 +11,7 @@ public:
         turnRadius=5.5f,reverseLength=1.5f+turnRadius*glm::half_pi<float>()+9.5f,departureSeconds=18.f;
     Stage stage=Stage::Approach;
     static constexpr float recognitionTime=.25f;
-    float mirrorYaw=-.24f, recognition=0, formation=0;
+    float mirrorYaw=-.24f,mirrorPitch=.10f,recognition=0,formation=0;
     float reverseDistance=0,reverseSpeed=0,departure=0,throttle=0,lookYaw=0,lookPitch=0;
     bool connected=false, holdingMirror=false,returnView=false;
     static glm::vec3 stopEye() { return {-31,-40,-119}; }
@@ -89,17 +89,18 @@ public:
         const auto f=heading(time),r=glm::cross(f,glm::vec3(0,1,0));
         return glm::normalize((f*std::cos(lookYaw)+r*std::sin(lookYaw))*std::cos(lookPitch)+glm::vec3(0,std::sin(lookPitch),0));
     }
-    glm::vec3 glassNormal(float yaw) const {
+    glm::vec3 glassNormal(float yaw,float pitch) const {
         const auto center=stopEye()+glm::vec3(.27f,.455f,-1.04f);
         const auto base=glm::normalize(glm::normalize(stopEye()-center)+glm::normalize(curbCenter()-center));
-        return glm::vec3(glm::rotate(glm::mat4(1),yaw,glm::vec3(0,1,0))*glm::vec4(base,0));
+        const float azimuth=std::atan2(base.x,base.z)+yaw,elevation=std::asin(base.y)+pitch;
+        return {std::sin(azimuth)*std::cos(elevation),std::sin(elevation),std::cos(azimuth)*std::cos(elevation)};
     }
     glm::vec3 mirrorNormal(float time) const {
         const auto f=heading(time);
-        return glassNormal(mirrorYaw+std::atan2(-f.x,-f.z));
+        return glassNormal(mirrorYaw+std::atan2(-f.x,-f.z),mirrorPitch);
     }
-    glm::vec3 virtualEye(float yaw) const {
-        const auto normal=glassNormal(yaw);
+    glm::vec3 virtualEye(float yaw,float pitch) const {
+        const auto normal=glassNormal(yaw,pitch);
         const auto center=stopEye()+glm::vec3(.27f,.455f,-1.04f);
         return stopEye()-2.f*glm::dot(stopEye()-center,normal)*normal;
     }
@@ -108,11 +109,11 @@ public:
         return eye+(point-eye)*((x-eye.x)/(point.x-eye.x));
     }
     float gateTop() const {
-        return onGate(virtualEye(0),{-19,officeCity::ground+.16f,-112},nearGateX).y;
+        return onGate(virtualEye(0,0),curbCenter(),nearGateX).y;
     }
     bool aligned() const {
-        const auto eye=virtualEye(mirrorYaw), authorEye=virtualEye(0);
-        if(std::abs(mirrorYaw)>.04f) return false;
+        if(std::abs(mirrorYaw)>.04f || std::abs(mirrorPitch)>.035f) return false;
+        const auto eye=virtualEye(mirrorYaw,mirrorPitch),authorEye=virtualEye(0,0);
         for(float curbZ:{-113.85f,-110.15f}) {
             const glm::vec3 curb(-19,officeCity::ground+.16f,curbZ);
             const auto front=glm::normalize(onGate(authorEye,curb,nearGateX)-eye);
@@ -130,9 +131,12 @@ public:
         holdingMirror=!holdingMirror && !connected;
         recognition=0;
     }
-    void swivel(float amount) { mirrorYaw=glm::clamp(mirrorYaw+amount,-.42f,.42f); }
+    void swivel(float yaw,float pitch) {
+        mirrorYaw=glm::clamp(mirrorYaw+yaw,-.56f,.56f);
+        mirrorPitch=glm::clamp(mirrorPitch+pitch,-.32f,.32f);
+    }
     void look(float dx,float dy) {
-        if(holdingMirror) { swivel(dx*.0025f);return; }
+        if(holdingMirror) { swivel(dx*.0025f,-dy*.0025f);return; }
         if(dx || dy) returnView=false;
         lookYaw=std::remainder(lookYaw+dx*.0025f,glm::two_pi<float>());
         lookPitch=glm::clamp(lookPitch-dy*.0025f,-1.15f,1.15f);
@@ -142,7 +146,7 @@ public:
         if(stage==Stage::Approach && time>=stopAt) stage=Stage::Stopped;
         if(dt<=0) return;
         if(holdingMirror) {
-            swivel(side*.42f*dt);
+            swivel(side*.42f*dt,drive*.36f*dt);
             recognition=aimed(time) && aligned()?std::min(recognitionTime,recognition+dt):0.f;
         }
         if(connected) {
@@ -169,8 +173,8 @@ public:
         }
     }
     const wchar_t* prompt(float time) const {
-        if(holdingMirror) return recognition>=recognitionTime?L"E · 골목 실물화":L"마우스 좌우 또는 A/D · 거울 돌리기     E · 놓기";
-        if(stage==Stage::Stopped && !connected) return aimed(time)?L"E · 룸미러 잡기":L"룸미러를 보고 E로 잡으세요";
+        if(holdingMirror) return recognition>=recognitionTime?L"E · 골목 실물화":L"마우스 또는 WASD · 룸미러 상하좌우 조절     E · 놓기";
+        if(stage==Stage::Stopped && !connected) return aimed(time)?L"E · 룸미러 잡기":L"전방 통제 중 · 룸미러로 뒤쪽을 확인하세요";
         if(stage==Stage::Stopped && formation>=1.f) return L"S · 열린 골목으로 후진";
         if(stage==Stage::Reversing) return reverseDistance>=reverseLength?L"W · 전진 기어로 출발":L"S · 후진     키를 놓으면 정지";
         if(stage==Stage::Departing) return L"W · 우회로 주행";
