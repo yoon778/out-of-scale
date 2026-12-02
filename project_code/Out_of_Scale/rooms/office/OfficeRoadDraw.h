@@ -24,8 +24,8 @@ inline void wheel(school::Renderer& hud,glm::vec3 p,float angle) {
 inline void bridge(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,school::Renderer& hud) {
     boxes.begin(vp);
     boxes.drawBox({-34.2f,ground-2.125f,-195.5f},{14.f,.24f,15.f},{.16f,.36f,.40f});
-    boxes.drawBox({-34.2f,ground-1.f,-203.19f},{14.f,2.f,.36f},{.34f,.38f,.37f});
-    boxes.drawBox({-34.2f,ground-1.f,-187.81f},{14.f,2.f,.36f},{.28f,.32f,.32f});
+    boxes.drawBox({-34.2f,ground-1.11f,-203.19f},{14.f,1.78f,.36f},{.34f,.38f,.37f});
+    boxes.drawBox({-34.2f,ground-1.11f,-187.81f},{14.f,1.78f,.36f},{.28f,.32f,.32f});
     boxes.drawBox({-31,ground-.22f,-195.5f},{4.6f,.44f,15.f},{.26f,.30f,.31f});
     boxes.drawBox({-26.4f,ground-.12f,-195.5f},{2.2f,.46f,15.2f},{.48f,.48f,.44f});
     for(float z=-188;z>=-203;z-=3.f) {
