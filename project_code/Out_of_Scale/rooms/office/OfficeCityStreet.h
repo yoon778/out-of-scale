@@ -141,6 +141,19 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,floa
             for(float x=-b.w*.5f+1.5f;x<b.w*.5f-1;x+=3)
                 box({b.x+x,y,b.z+b.d*.5f+.025f},{1.4f,1.25f,.05f},{.37f,.46f,.48f});
         }
+        // These rear elevations face the mural yard. Give them floor lines and windows
+        // so the plain tower sides above the low workshops read as occupied buildings.
+        if(puzzles && (b.z==-98 || b.z==-92)) {
+            const float rear=b.z-b.d*.5f;
+            box({b.x,-.06f,b.z},{b.w,.54f,b.d},{.34f,.36f,.34f});
+            for(float h=4.7f;h<b.h-1.f;h+=3.2f) {
+                box({b.x,h-.82f,rear-.025f},{b.w,.12f,.065f},c*.88f);
+                for(float x=b.x-b.w*.5f+2.f;x<b.x+b.w*.5f-1.f;x+=3.75f) {
+                    box({x,h,rear-.042f},{1.88f,1.33f,.09f},c*.63f);
+                    box({x,h,rear-.10f},{1.66f,1.12f,.035f},{.39f,.48f,.48f});
+                }
+            }
+        }
         // Street-level shop glazing and a lit fascia distinguish low frontage
         // from the upper office floors without repeating one tower silhouette.
         box({b.x+face*(b.w*.5f+.04f),1.65f,b.z},{.08f,2.8f,b.d*.72f},{.16f,.32f,.37f});

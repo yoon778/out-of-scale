@@ -36,6 +36,10 @@ def alley():
     for z in (-119.8,-118.6,-117.4):
         yield end_wall(-23.025,z,z+.86,1.0,2.22,shadow)
         yield end_wall(-23.04,z+.08,z+.78,1.13,2.13,(.42,.55,.54))
+    yield end_wall(-23.04,-120.4,-115.6,2.88,3.07,(.32,.41,.40))
+    yield end_wall(-23.04,-120.4,-115.6,.02,.28,(.39,.37,.31))
+    for z in (-119.8,-118.6,-117.4):
+        yield end_wall(-23.065,z-.07,z+.93,.92,1.02,stone)
     yield end_wall(-23,-108.9,-102.9,0,4.25,brick)
     yield end_wall(-23.03,-108.7,-103.1,3.99,4.24,(.31,.42,.43))
     yield side_wall(-108.9,-23,-18.9,0,4.25,brick)
@@ -51,10 +55,10 @@ def alley():
     yield end_wall(-10.2,-120,-101.9,0,5.9,(.64,.52,.40))
     yield end_wall(-10.23,-120,-101.9,0,.57,(.37,.36,.32))
     for z in (-116.4,-112.9,-109.4,-105.9):
-        yield end_wall(-10.25,z,z+1.8,2.65,4.65,shadow)
-        yield end_wall(-10.28,z+.11,z+1.69,2.81,4.48,(.48,.62,.64))
-        yield end_wall(-10.31,z+.84,z+.96,2.8,4.5,lintel)
-        yield end_wall(-10.33,z-.10,z+1.9,2.54,2.7,stone)
+        yield end_wall(-10.25,z,z+1.8,4.58,5.57,shadow)
+        yield end_wall(-10.28,z+.11,z+1.69,4.68,5.48,(.48,.62,.64))
+        yield end_wall(-10.31,z+.84,z+.96,4.66,5.50,lintel)
+        yield end_wall(-10.33,z-.10,z+1.9,4.49,4.61,stone)
     # The loading door is set back behind a second frame at the far end of the bend.
     yield side_wall(-103.2,-18.9,-10.2,0,5.1,(.85,.66,.46))
     yield side_wall(-103.24,-16.9,-12.0,.04,3.65,(.21,.27,.27))
