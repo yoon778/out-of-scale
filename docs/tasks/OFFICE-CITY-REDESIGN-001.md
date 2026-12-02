@@ -49,3 +49,9 @@
 - 변경 파일 — 회사 모듈의 OfficeTrafficPuzzle.h, OfficeTrafficDraw.h, OfficeAlleyMesh.inc, design/bake_alley.py, design/projection_mesh.py, tests/OfficeTrafficTests.cpp, README.md. 공식 기획서와 회사 상세·도시 기획 및 이 기록을 갱신했다.
 - 수식 검증 — 초기 두 접점의 단위 방향 오차는 0.0241과 0.0258로 허용치 0.004를 넘는다. 목표 위치에서 둘 다 1.3e-15 미만이며 30·60·144Hz 입력 간격에서도 정렬 가능하다. 골목 519면 재생성 결과가 저장된 메시와 일치했다.
 - 인계 — TEST 원격 호스트가 연결되지 않아 Visual Studio 빌드, C++ 테스트와 실제 게임에서 본 정렬 감각은 미확인이다. saenu 로컬 커밋 대상이며 원격 공유와 사용자 재검토는 대기 상태다.
+
+### 룸미러 유리 안에서의 정렬 확인
+
+- 실제 유리 사각형에 반사 광선을 교차시키자 한쪽 연석 접점이 윗변 바깥으로 0.27mm 나갔다. 거울의 기준 방향을 두 연석의 중앙으로 맞추고 C++ 검사에 유리 가장자리 여유를 추가했다.
+- 30·60·144Hz 입력 간격에서 양쪽 접점이 가로 ±0.315m, 세로 ±0.113m 안에 들어온다. 정차 초기 정렬 오차는 0.0239·0.0255, 목표 위치는 0.004 미만이다. 생성 메시와 거울 유리의 투영 범위로 [정렬·실물화 장면](../images/office-alley-materialization.gif)을 렌더링했다. 운전석 시점 이동과 문이 열리는 모습을 비교할 수 있는 오프라인 재구성이다.
+- 수정 파일은 OfficeTrafficPuzzle.h, tests/OfficeTrafficTests.cpp, design/bake_alley.py, OfficeAlleyMesh.inc, 비교 GIF 및 이 기록이다. 실제 게임 플레이와 최종 체감은 TEST 연결 후 확인할 항목이다.

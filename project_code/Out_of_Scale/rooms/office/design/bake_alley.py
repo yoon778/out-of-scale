@@ -5,7 +5,7 @@ from projection_mesh import paint, painted_color, project, save
 G = -41.65
 SEAT=(-31.,-40.,-109.)
 MIRROR=(-30.73,-39.545,-110.04)
-FOCUS=(-23.,-41.57,-112.)
+FOCUS=(-19.,G+.16,-112.)
 NEAR_X, FAR_X=-27.35,-23.16
 
 

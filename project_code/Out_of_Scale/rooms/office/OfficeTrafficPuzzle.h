@@ -13,7 +13,7 @@ public:
     float reverseDistance=0,departure=0,lookYaw=0,lookPitch=0;
     bool connected=false;
     static glm::vec3 stopEye() { return officeCar::seat(brakeAt)+glm::vec3(0,0,-6); }
-    static glm::vec3 gate() { return {-23,-41.57f,-112}; }
+    static glm::vec3 curbCenter() { return {-19,officeCity::ground+.16f,-112}; }
     bool active(float time) const { return time>=brakeAt; }
     bool finished() const { return stage==Stage::Done; }
     static glm::vec3 reverseAt(float t) {
@@ -82,13 +82,13 @@ public:
     }
     glm::vec3 mirrorNormal(float time) const {
         const auto center=stopEye()+glm::vec3(.27f,.455f,-1.04f);
-        const auto base=glm::normalize(glm::normalize(stopEye()+glm::vec3(targetLean,0,0)-center)+glm::normalize(gate()-center));
+        const auto base=glm::normalize(glm::normalize(stopEye()+glm::vec3(targetLean,0,0)-center)+glm::normalize(curbCenter()-center));
         const auto f=heading(time);
         return glm::vec3(glm::rotate(glm::mat4(1),std::atan2(-f.x,-f.z),glm::vec3(0,1,0))*glm::vec4(base,0));
     }
     glm::vec3 virtualEye(float shift) const {
         const auto center=stopEye()+glm::vec3(.27f,.455f,-1.04f);
-        const auto normal=glm::normalize(glm::normalize(stopEye()+glm::vec3(targetLean,0,0)-center)+glm::normalize(gate()-center));
+        const auto normal=glm::normalize(glm::normalize(stopEye()+glm::vec3(targetLean,0,0)-center)+glm::normalize(curbCenter()-center));
         const auto point=stopEye()+glm::vec3(shift,0,0);
         return point-2.f*glm::dot(point-center,normal)*normal;
     }

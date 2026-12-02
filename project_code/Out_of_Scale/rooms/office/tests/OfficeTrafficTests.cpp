@@ -57,6 +57,15 @@ int main(int argc,char** argv) {
         auto direction=glm::normalize(p.mirrorCenter(47)-p.eye(47));
         p.lookYaw=std::atan2(direction.x,-direction.z);p.lookPitch=std::asin(direction.y);
         check(p.aligned(),"both projected curb edges meet across the two gates");
+        const auto center=p.mirrorCenter(47),normal=p.mirrorNormal(47);
+        const auto right=glm::normalize(glm::cross(glm::vec3(0,1,0),normal));
+        const auto up=glm::cross(normal,right),origin=p.virtualEye(p.lean);
+        for(float z:{-113.85f,-110.15f}) {
+            const auto ray=glm::vec3(-19,officeCity::ground+.16f,z)-origin;
+            const auto hit=origin+ray*(glm::dot(center-origin,normal)/glm::dot(ray,normal))-center;
+            check(std::abs(glm::dot(hit,right))<.315f && std::abs(glm::dot(hit,up))<.113f,
+                  "both curb joints fit inside the usable mirror glass with margin");
+        }
         p.interact(47);check(!p.connected,"brief alignment requires holding the view");
         for(int i=0;i<fps;++i) p.update(1.f/fps,47,-1);
         check(!p.connected,"holding S cannot materialize the route");
