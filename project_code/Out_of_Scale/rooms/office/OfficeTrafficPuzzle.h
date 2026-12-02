@@ -8,10 +8,11 @@ public:
     enum class Stage { Approach, Stopped, Reversing, Departing, Done };
     static constexpr float cruiseSpeed=4.5f, ramp=2.f, cruiseSeconds=12.f,
         brakeAt=officeCar::sceneAt+ramp+cruiseSeconds,stopAt=brakeAt+ramp,
-        turnRadius=5.5f,reverseLength=1.5f+turnRadius*glm::half_pi<float>()+9.5f,departureSeconds=18.f;
+        turnRadius=5.5f,alleyRadius=4.5f,reverseLength=1.5f+turnRadius*glm::half_pi<float>()+6.5f+
+            alleyRadius*glm::half_pi<float>()+1.f,departureSeconds=18.f;
     Stage stage=Stage::Approach;
     static constexpr float recognitionTime=.25f;
-    float mirrorYaw=-.24f,mirrorPitch=.10f,recognition=0,formation=0;
+    float mirrorYaw=-.24f,mirrorPitch=.10f,recognition=0,formation=0,mirrorFocus=0;
     float reverseDistance=0,reverseSpeed=0,departure=0,throttle=0,lookYaw=0,lookPitch=0;
     bool connected=false, holdingMirror=false,returnView=false;
     static glm::vec3 stopEye() { return {-31,-40,-119}; }
@@ -23,11 +24,15 @@ public:
         const float distance=glm::clamp(t,0.f,1.f)*reverseLength;
         const float arc=glm::clamp(distance-1.5f,0.f,turnRadius*glm::half_pi<float>());
         const float angle=arc/turnRadius;
-        return stopEye()+glm::vec3(turnRadius*(1.f-std::cos(angle))+std::max(0.f,distance-1.5f-arc),
-            0,std::min(distance,1.5f)+turnRadius*std::sin(angle));
+        const float straight=glm::clamp(distance-1.5f-arc,0.f,6.5f);
+        const float inside=std::max(0.f,distance-1.5f-arc-straight);
+        const float bend=std::min(inside/alleyRadius,glm::half_pi<float>());
+        return stopEye()+glm::vec3(turnRadius*(1.f-std::cos(angle))+straight+alleyRadius*std::sin(bend),0,
+            std::min(distance,1.5f)+turnRadius*std::sin(angle)+alleyRadius*(1.f-std::cos(bend))+
+            std::max(0.f,inside-alleyRadius*glm::half_pi<float>()));
     }
     static glm::vec3 departurePath(float t) {
-        if(t<.3f) return officeCar::bezier({-16,-40,-112},{-20,-40,-112},{-17,-40,-118},{-17,-40,-122},t/.3f);
+        if(t<.3f) return officeCar::bezier(reverseAt(1),{-14.5f,-40,-112},{-17,-40,-118},{-17,-40,-122},t/.3f);
         if(t<.7f) return glm::mix(glm::vec3(-17,-40,-122),glm::vec3(-17,-40,-145),(t-.3f)/.4f);
         return officeCar::bezier({-17,-40,-145},{-17,-40,-158},{-35.6f,-40,-158},{-35.6f,-40,-180},(t-.7f)/.3f);
     }
@@ -91,7 +96,8 @@ public:
     }
     glm::vec3 glassNormal(float yaw,float pitch) const {
         const auto center=stopEye()+glm::vec3(.27f,.455f,-1.04f);
-        const auto base=glm::normalize(glm::normalize(stopEye()-center)+glm::normalize(curbCenter()-center));
+        const glm::vec3 corner(-17.3f,officeCity::ground+.86f,-110.7f);
+        const auto base=glm::normalize(glm::normalize(stopEye()-center)+glm::normalize(corner-center));
         const float azimuth=std::atan2(base.x,base.z)+yaw,elevation=std::asin(base.y)+pitch;
         return {std::sin(azimuth)*std::cos(elevation),std::sin(elevation),std::cos(azimuth)*std::cos(elevation)};
     }
@@ -125,9 +131,15 @@ public:
     bool aimed(float time) const {
         return glm::dot(direction(time),glm::normalize(mirrorCenter(time)-eye(time)))>.978f;
     }
+    float reflectedOpening() const {
+        if(connected) return 1.f;
+        if(stage!=Stage::Stopped) return 0.f;
+        const float error=std::max(std::abs(mirrorYaw)/.04f,std::abs(mirrorPitch)/.035f);
+        return 1.f-glm::smoothstep(1.f,3.5f,error);
+    }
     void interact(float time) {
         if(stage!=Stage::Stopped || connected || (!holdingMirror && !aimed(time))) return;
-        if(holdingMirror && aligned() && recognition>=recognitionTime) {connected=true;returnView=true;}
+        if(holdingMirror && aligned() && recognition>=recognitionTime) connected=true;
         holdingMirror=!holdingMirror && !connected;
         recognition=0;
     }
@@ -145,6 +157,8 @@ public:
         dt=std::clamp(dt,0.f,.1f);
         if(stage==Stage::Approach && time>=stopAt) stage=Stage::Stopped;
         if(dt<=0) return;
+        const bool inspecting=holdingMirror || (connected && stage==Stage::Stopped && aimed(time));
+        mirrorFocus+=((inspecting?1.f:0.f)-mirrorFocus)*(1.f-std::exp(-7.f*dt));
         if(holdingMirror) {
             swivel(side*.42f*dt,drive*.36f*dt);
             recognition=aimed(time) && aligned()?std::min(recognitionTime,recognition+dt):0.f;
@@ -155,7 +169,9 @@ public:
                 const float fade=std::exp(-4.f*dt);
                 lookYaw*=fade;lookPitch*=fade;
             }
-            if(stage==Stage::Stopped && formation>=1.f && drive<-.5f) stage=Stage::Reversing;
+            if(stage==Stage::Stopped && formation>=1.f && drive<-.5f) {
+                stage=Stage::Reversing;returnView=aimed(time);
+            }
         }
         if(stage==Stage::Reversing) {
             if(reverseDistance>=reverseLength && drive>.5f) {stage=Stage::Departing;departure=0;}

@@ -90,3 +90,11 @@
 - 변경 파일은 `project_code/Out_of_Scale/rooms/office/` 아래 `OfficeTrafficPuzzle.h`, `OfficeTrafficDraw.h`, `OfficeCityStreet.h`, `design/bake_alley.py`, `OfficeAlleyMesh.inc`, `tests/OfficeTrafficTests.cpp`, `tests/OfficeBlockoutTests.cpp`, `README.md` 및 `docs/office-city-illusion-puzzles.md`, `illusion-escape-game-plan.md`, 이 기록이다.
 - Visual Studio Debug x64 기본 솔루션에서 도시 검사 9,557개 확인, 실패 0개. 30·60·144fps에서 수평만 맞춘 상태 거부, 키보드·마우스 수직 회전, 고정된 운전자 시선, 양쪽 연석 정렬, 후진·전진 차체 경로와 새 경계 간격을 확인했다. 실제 렌더러의 정차 화면, 닫힌 셔터와 정렬된 룸미러를 확인했다. 임시 검사 연결을 제거한 뒤 기본 게임을 다시 빌드·실행하고 타이틀·도로·학교에서 F6 진입을 확인했다.
 - 인계 가능. 수동 전체 완주 및 사용자 조작감 평가는 미확인. 기존 경비실·계단 작업은 보존했다. 도로 변경과 기록만 로컬 커밋에 포함하며 원격 푸시와 main 통합은 미수행이다.
+
+## 2026-12-03 · 셔터에 비친 굽은 골목 실물화
+
+- 담당 김새누 회사 구간 / Codex. 브랜치 `saenu`, 기준 `af65593`. 룸미러에 화살표만 보여 길을 발견하는 느낌이 약하다는 피드백을 반영했다.
+- 닫힌 하역장 셔터에 각도를 맞추면 거울에 벽돌 모퉁이와 그 안쪽으로 굽은 연석, 창문과 하역문이 나타난다. E를 누르기 전에는 운전석에서 직접 돌아봐도 셔터는 닫혀 있다. 확정하면 셔터가 올라가고 각 꼭짓점이 거울의 같은 시선 위에서 원래 깊이까지 이동한다. 후진을 시작할 때까지 거울을 계속 볼 수 있다. 차량 후진 경로도 모퉁이 안쪽까지 연장했다.
+- 변경 파일은 `project_code/Out_of_Scale/rooms/office/` 아래 `OfficeTrafficDraw.h`, `OfficeTrafficPuzzle.h`, `design/bake_alley.py`, `OfficeAlleyMesh.inc`, `tests/OfficeTrafficTests.cpp`, `README.md`와 `docs/office-city-illusion-puzzles.md`, `illusion-escape-game-plan.md`, 이 기록이다.
+- 기본 솔루션 Visual Studio Debug x64에서 도시 검사 9,563개 통과. 실제 렌더러로 닫힌 셔터, 정렬된 룸미러, 실물화 중간·완료 장면을 캡처했다. 첫 캡처에서 바닥이 연석을 가려 셔터 앞 고정 노면과 투영할 노면을 나누고 역깊이 보간을 적용했다. 두 번째 캡처에서 실물화 전후 모퉁이의 윤곽이 같은 자리에 보이는 것을 확인했다. 30·60·144fps 조작·주행 검사를 통과했다.
+- 검사 연결을 제거한 기본 게임을 다시 빌드·실행하고 타이틀·도로·학교에서 F6으로 첫 주행 진입을 확인했다. 처음부터 끝까지의 수동 완주와 사용자 체감은 미확인이다. 경비실·계단 담당 변경과 겹치는 공식 기획서는 도로 문장만 커밋한다. 인계 가능. 기능과 기록은 로컬 커밋에 포함하며 원격 푸시와 main 통합은 미수행이다.

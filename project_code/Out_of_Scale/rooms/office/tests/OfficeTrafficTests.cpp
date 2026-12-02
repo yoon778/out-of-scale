@@ -10,6 +10,18 @@ int checks=0,failures=0;
 void check(bool ok,const char* name) { ++checks;if(!ok){++failures;std::cerr<<"FAIL "<<name<<'\n';} }
 int main(int argc,char** argv) {
     OfficeTrafficPuzzle arrival;
+    const auto designEye=arrival.virtualEye(0,0);
+    const glm::vec3 farCorner(-14.5f,officeCity::ground+.23f,-106.5f);
+    const auto painted=officeTrafficDraw::formingPoint(farCorner,designEye,0);
+    const auto forming=officeTrafficDraw::formingPoint(farCorner,designEye,.5f);
+    const auto sight=glm::normalize(farCorner-designEye);
+    check(painted.x<forming.x && forming.x<farCorner.x &&
+          glm::distance(glm::normalize(painted-designEye),sight)<.0001f &&
+          glm::distance(glm::normalize(forming-designEye),sight)<.0001f &&
+          officeTrafficDraw::formingPoint(farCorner,designEye,1)==farCorner,
+          "the painted corner gains depth along its mirror sightline and lands on the driveable bend");
+    check(glm::distance(arrival.reverseAt(1),glm::vec3(-14.5f,-40,-106.5f))<.001f &&
+          arrival.departAt(0)==arrival.reverseAt(1),"the reversing car follows the inner bend into its turning bay");
     check(arrival.seatEye(officeCar::sceneAt)==officeCar::cityApproachEye &&
           glm::distance(arrival.seatEye(arrival.stopAt),arrival.stopEye())<.001f &&
           arrival.stopAt-officeCar::sceneAt>=16.f,"city approach covers 63 metres before the queue");
@@ -74,15 +86,16 @@ int main(int argc,char** argv) {
             check(std::abs(glm::dot(hit,right))<.315f && std::abs(glm::dot(hit,up))<.113f,
                   "both curb joints fit inside the usable mirror glass with margin");
         }
-        check(!p.connected,"rotation alone cannot materialize the alley");
-        p.look(0,-800);check(!p.aligned() && p.mirrorPitch>0,"mouse up tips the reflection away from the matching view");
+        check(!p.connected && p.reflectedOpening()==1 && p.formation==0,"matching previews the alley behind a physically closed shutter");
+        p.look(0,-800);check(!p.aligned() && p.mirrorPitch>0 && p.reflectedOpening()==0,"tilting away restores the shutter in reflection");
         p.look(0,p.mirrorPitch/.0025f);
         for(int i=0;i<fps;++i) p.update(1.f/fps,47,0);
         check(!p.connected,"holding the aligned reflection does not confirm the route");
         p.interact(47);check(p.connected,"E materializes the aligned alley");
         const float finalYaw=p.mirrorYaw;
         for(int i=0;i<fps;++i)p.update(1.f/fps,47,0);
-        check(p.formation==1.f && p.mirrorYaw==finalYaw,"materialization keeps the selected eye position");
+        check(p.formation==1.f && p.mirrorYaw==finalYaw && glm::distance(p.direction(47),gaze)<.0001f,
+              "materialization keeps the driver watching the same mirror image until reversing");
         for(int i=0;i<fps;++i)p.update(1.f/fps,47,-1);
         const float d=p.reverseDistance;p.look(800,0);p.update(0,47,-1);
         check(p.reverseDistance==d && p.connected,"pause and looking away preserve route");
@@ -208,7 +221,14 @@ int main(int argc,char** argv) {
             hud.saveFrame((output/"09-reflection.ppm").string(),viewport[2],viewport[3]);hud.endReflection(1280,800);
         }
         p.interact(47);
-        for(int i=0;i<15;++i)p.update(.05f,47,-1);p.lookYaw=std::atan2(8.f,-3.f);shot("05-route-latched.ppm");
+        for(int i=0;i<7;++i)p.update(.05f,47,0);
+        shot("22-mirror-forming.ppm");
+        for(int i=0;i<8;++i)p.update(.05f,47,0);
+        shot("23-mirror-solid.ppm");
+        p.lookYaw=std::atan2(8.f,-3.f);p.lookPitch=0;
+        for(int i=0;i<20;++i)p.update(.05f,47,0);
+        shot("05-route-latched.ppm");
+        p.update(.05f,47,-1);
         p.reverseDistance=12;shot("06-reversing.ppm");
         p.stage=OfficeTrafficPuzzle::Stage::Departing;p.departure=10;p.lookYaw=1.4f;p.lookPitch=0;shot("07-bypassed.ppm");
         p.lookYaw=0;p.departure=18;shot("08-exit.ppm");

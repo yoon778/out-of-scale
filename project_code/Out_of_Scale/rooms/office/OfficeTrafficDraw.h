@@ -4,6 +4,26 @@
 #include "../shared/QuadMesh.h"
 namespace officeTrafficDraw {
 inline constexpr glm::vec2 mirrorHalfSize{.36f,.16f};
+// As in the school corridor, each point leaves the picture along its original sight ray.
+inline glm::vec3 formingPoint(glm::vec3 point,glm::vec3 designEye,float depth) {
+    constexpr float plane=-23.f; // Alley surfaces share an edge here with the fixed apron.
+    if(point.x<=plane || depth>=1.f) return point;
+    const auto ray=point-designEye;
+    const float distance=plane-designEye.x;
+    // Interpolate inverse depth so straight edges stay straight and overlapping faces keep their order.
+    return designEye+ray*(distance/glm::mix(ray.x,distance,.16f+.84f*depth));
+}
+inline void alley(school::Renderer& hud,const OfficeTrafficPuzzle& state,float depth) {
+    struct Surface {glm::vec3 a,b,c,d,color;};
+    static const Surface surfaces[]={
+#include "OfficeAlleyMesh.inc"
+    };
+    const auto eye=state.virtualEye(0,0);
+    for(const auto& face:surfaces)
+        quadmesh::face(hud,formingPoint(face.a,eye,depth),formingPoint(face.b,eye,depth),
+                       formingPoint(face.c,eye,depth),formingPoint(face.d,eye,depth),face.color);
+    hud.flush();
+}
 inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTrafficPuzzle& state,
                     const BoxRenderer& boxes,school::Renderer& hud,bool reflection=false) {
     boxes.begin(vp);
@@ -18,58 +38,31 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTra
     box({-23,2.2f,-106.6f},{.7f,4.4f,1.f},wall);
     box({-23,4.5f,-112},{.7f,.6f,11.8f},dark);
     const float opening=glm::smoothstep(0.f,1.f,state.formation);
-    const float bottom=4.f*opening, top=4.3f;
-    box({-23,(top+bottom)*.5f,-112},{.22f,top-bottom,9.8f},{.37f,.43f,.43f});
-    for(float h=bottom+.12f;h<top;h+=.25f)
-        box({-23.13f,h,-112},{.025f,.035f,9.7f},dark);
-
-    const float height=state.gateTop()-ground, slide=-6.4f*opening;
-    box({state.nearGateX+.075f,height*.5f,-117.2f+slide},{.15f,height,4.8f},{.34f,.39f,.38f});
-    for(float z=-119.48f;z< -114.8f;z+=.30f)
-        box({state.nearGateX+.007f,height*.5f,z+slide},{.018f,height-.09f,.035f},{.28f,.34f,.34f});
-
-    // The two paintings share the curb, grate and loading bay geometry behind the gates.
-    struct Surface {int gate; glm::vec3 a,b,c,d,color;};
-    static const Surface surfaces[]={
-#include "OfficeAlleyMesh.inc"
-    };
-    hud.begin(vp,eye);
-    for(const auto& face:surfaces) {
-        if(face.gate && (!reflection || opening>=1.f)) continue;
-        if(!face.gate || opening<=0) {
-            quadmesh::face(hud,face.a,face.b,face.c,face.d,face.color);
-            continue;
-        }
-        // Keep the picture on its sight rays. As each gate retracts, uncover
-        // the matching physical curb behind its moving edge, as in the school room.
-        const auto distance=[&](glm::vec3 p) {
-            return face.gate==1 ? -114.8f+slide-p.z : p.y-(ground+bottom);
-        };
-        const std::array<glm::vec3,4> polygon{face.a,face.b,face.c,face.d};
-        std::array<glm::vec3,6> clipped;
-        int count=0;
-        glm::vec3 previous=polygon.back();
-        float before=distance(previous);
-        for(const auto point:polygon) {
-            const float after=distance(point);
-            if((before>=0)!=(after>=0))
-                clipped[count++]=glm::mix(previous,point,before/(before-after));
-            if(after>=0) clipped[count++]=point;
-            previous=point;
-            before=after;
-        }
-        for(int i=1;i+1<count;++i)
-            hud.triangle(clipped[0],clipped[i],clipped[i+1],face.color);
+    // Through the glass, horizontal slats blend into a picture at the matched angle.
+    // Only confirmation rolls up the physical shutter and moves that picture into the yard.
+    const float reveal=reflection?state.reflectedOpening():0.f;
+    const float bottom=4.28f*opening,top=4.3f;
+    for(int i=0;i<18 && reveal<1.f;++i) {
+        const float y0=glm::mix(bottom,top,i/18.f),y1=glm::mix(bottom,top,(i+1)/18.f);
+        const float height=(y1-y0)*(1.f-reveal);
+        const float y=(y0+y1)*.5f;
+        box({-23,y,-112},{.22f,height,9.8f},{.37f,.43f,.43f});
+        box({-23.13f,y+height*.40f,-112},{.025f,height*.13f,9.7f},dark);
     }
-    hud.flush();
+    const float height=state.gateTop()-ground;
+    const float covered=1.f-std::max(opening,reveal);
+    if(covered>0) {
+        const float width=4.8f*covered,z=-119.6f+width*.5f-1.6f*opening;
+        box({state.nearGateX+.075f,height*.5f,z},{.15f,height,width},{.34f,.39f,.38f});
+        for(float post=z-width*.5f+.12f;post<z+width*.5f;post+=.30f)
+            box({state.nearGateX+.007f,height*.5f,post},{.018f,height-.09f,.035f},{.28f,.34f,.34f});
+    }
+    hud.begin(vp,eye);
+    alley(hud,state,(reflection || state.connected)?opening:1.f);
     boxes.begin(vp);
-    box({-15,3.5f,-112},{.5f,.08f,1.6f},{.95f,.85f,.56f});
-    box({-12,2.4f,-112},{.3f,4.8f,10.5f},{.29f,.44f,.41f});
-    box({-12.18f,3.6f,-112},{.03f,.12f,7.5f},{.98f,.85f,.51f});
     box({-12,1.6f,-131},{.3f,3.2f,20},wall);
     box({-22,1.6f,-135},{.3f,3.2f,22},wall);
     hud.begin(vp,eye);
-    hud.sign(L"우회 ↶",{-12.2f,ground+1.7f,-112},{0,0,2.5f},{0,.6f,0});
     hud.sign(L"서비스 출입",{-23.4f,ground+4.47f,-112},{0,0,1.6f},{0,.19f,0});hud.flush();
     // Different bodies, wheelbases, colours, spacing and lane offsets.
     struct Vehicle {float x,z,length,height;glm::vec3 color;};
@@ -128,7 +121,9 @@ inline void draw(const glm::mat4& projection,float time,const OfficeTrafficPuzzl
     if(width<=0) width=viewport[2];
     if(height<=0) height=viewport[3];
     const auto eye=state.eye(time),direction=state.direction(time);
-    const auto driverProjection=officeCar::driverProjection(projection);
+    auto driverProjection=officeCar::driverProjection(projection);
+    const float focus=1.f+.60f*state.mirrorFocus;
+    driverProjection[0][0]*=focus;driverProjection[1][1]*=focus;
     const auto vp=driverProjection*glm::lookAt(eye,eye+direction,glm::vec3(0,1,0));
     const auto center=state.mirrorCenter(time),normal=state.mirrorNormal(time);
     const auto right=glm::normalize(glm::cross(glm::vec3(0,1,0),normal)),up=glm::normalize(glm::cross(normal,right));
