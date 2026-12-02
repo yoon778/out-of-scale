@@ -11,16 +11,38 @@ void check(bool ok,const char* name) { ++checks;if(!ok){++failures;std::cerr<<"F
 int main(int argc,char** argv) {
     OfficeTrafficPuzzle arrival;
     const auto designEye=arrival.virtualEye(0,0);
-    const auto direct=arrival.stopEye(),wrong=arrival.virtualEye(arrival.mirrorYaw,arrival.mirrorPitch);
-    const float directError=arrival.threadError(direct,designEye),wrongError=arrival.threadError(wrong,designEye);
-    check(arrival.inkWash(directError)==0 && arrival.inkWash(wrongError)==0,
-          "naked eye and initial reflection see only the disconnected mill marks");
-    check(arrival.threadError(designEye,designEye)<.00001f && arrival.inkWash(0)==1,
-          "the two series of enamel fragments meet from the solving reflected eye");
-    check(arrival.inkWash(arrival.threadError(arrival.virtualEye(-.032f,.016f),designEye))==0,
-          "near miss still shows loose strokes without the filled alley");
-    std::cout<<"Ribbon seam error (degrees): direct "<<glm::degrees(directError)
-             <<", initial mirror "<<glm::degrees(wrongError)<<"\n";
+    const auto direct=arrival.stopEye();
+    for(float side:{-1.97f,1.97f}) {
+        check(arrival.curbAmount(arrival.edgeError(direct,designEye,side))==0 &&
+              arrival.curbAmount(arrival.edgeError(designEye,designEye,side))==1,
+              "naked eye sees loose ink and aligned reflection sees a full kerb");
+        float last=0;int partial=0;
+        for(int step=0;step<=100;++step) {
+            const float off=1.f-step/100.f;
+            const auto eye=arrival.virtualEye(-.10f*off,.060f*off);
+            const float amount=arrival.curbAmount(arrival.edgeError(eye,designEye,side));
+            if(step>0) check(amount>=last-.0001f && amount-last<.12f,"each kerb gains relief continuously while swivelling");
+            if(amount>.05f && amount<.95f) ++partial;
+            last=amount;
+        }
+        check(partial>=25,"intermediate kerb relief spans a substantial portion of mirror travel");
+    }
+    for(int fps:{30,60,144}) {
+        OfficeTrafficPuzzle p;p.update(0,47,0);p.holdingMirror=true;
+        p.mirrorYaw=-.032f;p.mirrorPitch=.016f;
+        for(int i=0;i<fps;++i)p.update(1.f/fps,47,0);
+        check(!p.aligned() && p.roadPreview==0,"holding a near miss never reveals pavement");
+        p.look(-p.mirrorYaw/.0025f,p.mirrorPitch/.0025f);
+        p.update(1.f/fps,47,0);
+        check(p.aligned() && p.roadPreview>0 && p.roadPreview<.05f,"alignment starts from an empty road");
+        for(int i=1;i<fps/2;++i)p.update(1.f/fps,47,0);
+        check(p.roadPreview>.55f && p.roadPreview<.63f && !p.connected,"halfway reveal remains optical");
+        const float frozen=p.roadPreview;p.update(0,47,0);
+        check(p.roadPreview==frozen,"pause freezes preview");
+        p.look(-40,24);
+        for(int i=0;i<fps/2;++i)p.update(1.f/fps,47,0);
+        check(p.roadPreview==0 && !p.connected,"losing alignment withdraws the preview");
+    }
     for(float side:{-1.97f,1.97f}) {
         bool hasSeparatedJoint=false;
         for(int joint=1;joint<int(arrival.threadCuts.size())-1;++joint) {
@@ -299,18 +321,23 @@ int main(int argc,char** argv) {
         p.holdingMirror=true;
         for(int i=0;i<20;++i)p.update(.02f,47,0);
         shot("03-mirror-wrong.ppm");
-        p.mirrorYaw=-.079f;p.mirrorPitch=.008f;shot("28-mirror-near.ppm");
-        p.mirrorYaw=-.032f;p.mirrorPitch=.016f;shot("32-thread-seams.ppm");
-        p.holdingMirror=true;p.mirrorYaw=p.mirrorPitch=0;
-        const auto alignedView=glm::normalize(p.mirrorCenter(47)-p.eye(47));
-        p.lookYaw=std::atan2(alignedView.x,-alignedView.z);p.lookPitch=std::asin(alignedView.y);
-        for(int i=0;i<20;++i)p.update(.02f,47,0);
+        auto swivelTo=[&](float yaw,float pitch) {
+            p.look((yaw-p.mirrorYaw)/.0025f,(p.mirrorPitch-pitch)/.0025f);
+            p.update(1.f/60,47,0);
+        };
+        swivelTo(-.079f,.008f);shot("28-mirror-near.ppm");
+        swivelTo(-.065f,.036f);shot("33-first-kerb.ppm");
+        swivelTo(-.032f,.016f);shot("32-thread-seams.ppm");
+        swivelTo(0,0);shot("34-joined-kerbs.ppm");
+        for(int i=1;i<27;++i)p.update(1.f/60,47,0);
+        shot("35-spreading-pavement.ppm");
+        for(int i=27;i<60;++i)p.update(1.f/60,47,0);
         shot("04-mirror-open.ppm");
         {
             auto eye=p.eye(47),c=p.mirrorCenter(47),n=p.mirrorNormal(47),d=p.direction(47),u=glm::vec3(0,1,0);
             auto re=school::Renderer::reflectPoint(eye,c,n);
             auto rv=driverProjection*glm::lookAt(re,re+d-2.f*glm::dot(d,n)*n,u-2.f*glm::dot(u,n)*n);
-            hud.beginReflection();officeCar::drawRoad(rv,re,boxes,hud,47,true);officeTrafficDraw::scenery(rv,re,47,p,boxes,hud);
+            hud.beginReflection();officeCar::drawRoad(rv,re,boxes,hud,47,true);officeTrafficDraw::scenery(rv,re,47,p,boxes,hud,true);
             GLint viewport[4];glGetIntegerv(GL_VIEWPORT,viewport);auto clip=rv*glm::vec4(c,1);auto ndc=clip/clip.w;
             int x=int((ndc.x*.5f+.5f)*viewport[2]),y=int((ndc.y*.5f+.5f)*viewport[3]);float depth=1;
             glReadPixels(x,y,1,1,GL_DEPTH_COMPONENT,GL_FLOAT,&depth);

@@ -13,6 +13,7 @@ public:
     Stage stage=Stage::Approach;
     static constexpr float recognitionTime=.25f;
     float mirrorYaw=-.10f,mirrorPitch=.060f,recognition=0,formation=0,mirrorFocus=0;
+    float roadPreview=0;
     float reverseDistance=0,reverseSpeed=0,departure=0,throttle=0,lookYaw=0,lookPitch=0;
     bool connected=false, holdingMirror=false,returnView=false;
     static glm::vec3 stopEye() { return {-31,-40,-119}; }
@@ -188,9 +189,9 @@ public:
         const auto ray=target-designEye;
         return glm::mix(designEye+ray*((x-designEye.x)/ray.x),target,depth);
     }
-    static float threadError(glm::vec3 observer,glm::vec3 designEye) {
+    static float edgeError(glm::vec3 observer,glm::vec3 designEye,float side) {
         float worst=0.f;
-        for(int joint=1;joint<int(threadCuts.size())-1;++joint) for(float side:{-1.97f,1.97f}) {
+        for(int joint=1;joint<int(threadCuts.size())-1;++joint) {
             const auto mark=threadTarget(threadCuts[joint],side);
             const auto a=threadPoint(carrier(joint-1,side),mark,designEye,0);
             const auto b=threadPoint(carrier(joint,side),mark,designEye,0);
@@ -199,12 +200,13 @@ public:
         return worst;
     }
     static constexpr float joinedError=.0045f;
-    static float inkWash(float error) {
-        return 1.f-glm::smoothstep(joinedError*.76f,joinedError*1.20f,error);
+    static float curbAmount(float error) {
+        // Give the turn several degrees of mirror travel over which to acquire relief.
+        return 1.f-glm::smoothstep(joinedError,.028f,error);
     }
     bool aligned() const {
         const auto eye=virtualEye(mirrorYaw,mirrorPitch),designEye=virtualEye(0,0);
-        if(threadError(eye,designEye)>joinedError) return false;
+        for(float side:{-1.97f,1.97f}) if(edgeError(eye,designEye,side)>joinedError) return false;
         const auto center=mirrorCenter(stopAt),normal=glassNormal(mirrorYaw,mirrorPitch);
         const auto right=glm::normalize(glm::cross(glm::vec3(0,1,0),normal)),up=glm::cross(normal,right);
         for(float offset:{-1.97f,1.97f}) {
@@ -244,7 +246,12 @@ public:
         mirrorFocus+=((inspecting?1.f:0.f)-mirrorFocus)*(1.f-std::exp(-7.f*dt));
         if(holdingMirror) {
             swivel(side*.42f*dt,drive*.36f*dt);
-            recognition=aimed(time) && aligned()?std::min(recognitionTime,recognition+dt):0.f;
+        }
+        if(stage==Stage::Stopped) {
+            const bool joined=connected || aligned();
+            const float step=joined?dt/.85f:-dt/.35f;
+            roadPreview=glm::clamp(roadPreview+step,0.f,1.f);
+            recognition=holdingMirror && aimed(time) && joined?std::min(recognitionTime,recognition+dt):0.f;
         }
         if(connected) {
             formation=std::min(1.f,formation+dt/.65f);

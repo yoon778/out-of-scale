@@ -74,14 +74,6 @@ def alley():
 
     # Same centreline as the reversing car after it crosses the wall:
     # straight to x=-19, then a 4.5 metre radius bend into the pocket.
-    def pavement(distance,side,h):
-        if distance<=9:
-            return (-28+distance,G+h,-112+side)
-        angle=min((distance-9)/4.5,pi/2)
-        radius=4.5-side
-        return (-19+radius*sin(angle),G+h,-107.5-radius*cos(angle)+max(0,distance-9-4.5*pi/2))
-    def strip(a,b,l,r,h,colour):
-        return (PLINTH if a<9 else WALL_PAINT),[pavement(a,l,h),pavement(b,l,h),pavement(b,r,h),pavement(a,r,h)],colour
     # The first reverse turn flares out to meet the street. It unfolds from the plinth lip.
     def approach(angle,side):
         return (-25.5-(5.5+side)*cos(angle),G+.055,-117.5+(5.5+side)*sin(angle))
@@ -89,23 +81,9 @@ def alley():
         a=.87+(pi/2-.87)*i/6
         b=.87+(pi/2-.87)*(i+1)/6
         yield ENTRANCE,[approach(a,-2.35),approach(b,-2.35),approach(b,2.35),approach(a,2.35)],(.24,.29,.30)
-    yield ENTRANCE,[approach(pi/2,-2.35),pavement(3,-2.35,.055),
-                    pavement(3,2.35,.055),approach(pi/2,2.35)],(.24,.29,.30)
-    end=9+4.5*pi/2
-    samples=[3,5,9]+[9+4.5*pi*i/32 for i in range(1,17)]+[end+3.65]
-    for a,b in zip(samples,samples[1:]):
-        yield strip(a,b,-2.35,2.35,.055,(.24,.29,.30))
-        for side in [-2.35,2.35]:
-            # Leave the outer edge flush where the forward route rejoins the service lane.
-            if side<0 and a>=9:
-                continue
-            yield strip(a,b,side-.13,side+.13,.23,stone)
-            edge=side+(.13 if side<0 else -.13)
-            yield (PLINTH if a<9 else WALL_PAINT),[pavement(a,edge,.055),pavement(b,edge,.055),
-                        pavement(b,edge,.23),pavement(a,edge,.23)],(.32,.34,.31)
-        # The edge lines are split between physical carriers by OfficeTrafficPuzzle.
-    for a in (3.4,5.8,9.4,12.9,16.4):
-        yield strip(a,a+1.15,-.065,.065,.069,(.88,.81,.62))
+    yield ENTRANCE,[approach(pi/2,-2.35),(-25,G+.055,-114.35),
+                    (-25,G+.055,-109.65),approach(pi/2,2.35)],(.24,.29,.30)
+    # The visible road, kerbs and edge paint are swept together from threadTarget in-game.
 
 
 if __name__=='__main__':

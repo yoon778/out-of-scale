@@ -4,51 +4,67 @@
 #include "../shared/QuadMesh.h"
 namespace officeTrafficDraw {
 inline constexpr glm::vec2 mirrorHalfSize{.36f,.16f};
-// The near slab and the repair paint are fixed world geometry, seen by both cameras.
-inline void alley(school::Renderer& hud,const OfficeTrafficPuzzle& state,float depth,float wash) {
-    enum Layer { Yard, Plinth, WallPaint, Entrance, Workshop };
+// The printed surface grows along the same bend and between the same kerbs as the final road.
+inline void alley(school::Renderer& hud,const OfficeTrafficPuzzle& state,float depth,bool reflection) {
+    enum Layer { Yard=0, Entrance=3, Workshop=4 };
     static const struct {int layer;glm::vec3 a,b,c,d,color;} surfaces[]={
 #include "OfficeAlleyMesh.inc"
     };
     const auto eye=state.virtualEye(0,0);
-    // The asphalt forecourt and the ramp stay mineral surfaces. Mortar belongs only
-    // to the workshop elevation and the part of the road actually painted on it.
     for(const auto& face:surfaces) if(face.layer==Yard)
         quadmesh::face(hud,face.a,face.b,face.c,face.d,face.color);
     hud.flush();
-    for(bool onWall:{false,true}) {
-        hud.masonryPaint(eye,state.wallX,onWall?1.f-depth:0.f);
-        hud.opacity(wash);
-        for(const auto& face:surfaces) {
-            if((face.layer==Workshop || face.layer==WallPaint)!=onWall) continue;
-            if(face.layer==Yard || wash<=0.f) continue;
+
+    // Only confirming the puzzle gives the workshops depth. No facade fades up at the alignment threshold.
+    if(depth>0) for(auto layer:{Entrance,Workshop}) {
+        hud.masonryPaint(eye,state.wallX,layer==Workshop?1.f-depth:0.f);
+        hud.opacity(depth);
+        for(const auto& face:surfaces) if(face.layer==layer) {
             auto point=[&](glm::vec3 p) {
-                if(face.layer==Entrance) {
-                    const glm::vec3 lip{-25.f,p.y,glm::clamp(p.z,-114.35f,-109.65f)};
-                    return glm::mix(state.plinthPoint(lip,eye),p,depth);
-                }
-                if(face.layer==Plinth) return glm::mix(state.plinthPoint(p,eye),p,depth);
-                if(face.layer==WallPaint || face.layer==Workshop) return state.wallPoint(p,eye,depth);
-                return p;
+                if(layer==Workshop) return state.wallPoint(p,eye,depth);
+                const glm::vec3 lip{-25.f,p.y,glm::clamp(p.z,-114.35f,-109.65f)};
+                return glm::mix(state.plinthPoint(lip,eye),p,depth);
             };
-            // Lime, red oxide and faded blue-green make up the mill sign painter's palette.
-            const bool warm=face.color.r>face.color.g*1.18f;
-            const auto ink=warm ? glm::mix(glm::vec3(.65f,.60f,.49f),glm::vec3(.64f,.36f,.25f),
-                                          glm::clamp((face.color.r-face.color.g)*2.2f,0.f,.65f)) :
-                           face.color.r>.65f ? glm::vec3(.88f,.79f,.58f) :
-                           face.color.g>.47f ? glm::vec3(.48f,.63f,.59f) : glm::vec3(.33f,.43f,.42f);
-            const auto color=glm::mix(ink,face.color,depth);
-            quadmesh::face(hud,point(face.a),point(face.b),point(face.c),point(face.d),color);
+            quadmesh::face(hud,point(face.a),point(face.b),point(face.c),point(face.d),face.color);
         }
     }
     hud.opacity(1);
     hud.masonryPaint(eye,state.wallX,0);
-    // These strips exist in both cameras at every mirror angle. Only perspective joins them.
+    const auto mirrorEye=state.virtualEye(state.mirrorYaw,state.mirrorPitch);
+    const float left=reflection?state.curbAmount(state.edgeError(mirrorEye,eye,-1.97f)):0.f;
+    const float right=reflection?state.curbAmount(state.edgeError(mirrorEye,eye,1.97f)):0.f;
+    const float spread=reflection?glm::smoothstep(0.f,1.f,state.roadPreview)*std::min(left,right):0.f;
+    const float reach=glm::mix(state.threadCuts.front(),state.threadCuts.back(),std::max(depth,spread));
+    auto roadPoint=[&](float d,float offset,float h,bool ramp) {
+        auto p=state.threadTarget(d,offset);
+        p.y=officeCity::ground+h;
+        return ramp?glm::mix(state.plinthPoint(p,eye),p,depth):state.wallPoint(p,eye,depth);
+    };
+    for(int i=0;i<int(state.threadCuts.size())-1;++i) {
+        auto strip=[&](float from,float to,float halfWidth,float h,glm::vec3 color) {
+            const float end=std::min(to,reach);
+            if(end<=from) return;
+            auto p=[&](float d,float x){return roadPoint(d,x,h,i==0);};
+            quadmesh::face(hud,p(from,-halfWidth),p(end,-halfWidth),p(end,halfWidth),p(from,halfWidth),color);
+        };
+        for(int j=0;j<8;++j) {
+            const float a=glm::mix(state.threadCuts[i],state.threadCuts[i+1],j/8.f);
+            const float b=glm::mix(state.threadCuts[i],state.threadCuts[i+1],(j+1)/8.f);
+            strip(a,b,glm::mix(2.04f,2.35f,depth),.055f,{.24f,.29f,.30f});
+            for(float dash:{-5.6f,-3.2f,.4f,3.9f,7.4f})
+                strip(std::max(a,dash),std::min(b,dash+1.15f),.065f,.069f,{.88f,.81f,.62f});
+        }
+    }
     for(float side:{-1.97f,1.97f}) for(int i=0;i<int(state.threadCuts.size())-1;++i) {
         const auto support=state.carrier(i,side);
         const auto pigment=glm::mix(glm::vec3(.95f,.75f,.40f),glm::vec3(.93f,.81f,.55f),depth);
-        auto point=[&](float d,float offset) {
-            return state.threadPoint(support,state.threadTarget(d,side+offset),eye,depth);
+        const float strength=glm::mix(side<0?left:right,1.f,depth);
+        const float curb=(side<0 && i>0)?strength*(1.f-depth):strength;
+        const float outward=side<0?-1.f:1.f;
+        auto point=[&](float d,float offset,float lift=0.f) {
+            auto p=state.threadTarget(d,side+offset);
+            p.y+=lift;
+            return state.threadPoint(support,p,eye,depth);
         };
         // The raised enamel ribbons are tied back to the masonry. In the solving
         // reflection their returns and anchor rods are edge-on behind the gold tips.
@@ -69,13 +85,21 @@ inline void alley(school::Renderer& hud,const OfficeTrafficPuzzle& state,float d
                 const auto returnInk=side<0?glm::vec3(.55f,.33f,.23f):glm::vec3(.34f,.48f,.45f);
                 quadmesh::face(hud,u,v,glm::mix(v,anchor(b,edge),.23f),glm::mix(u,anchor(a,edge),.23f),returnInk);
             }
+            if(curb>0) {
+                // Grow the vertical lip out of the gold mark before the pavement appears between the two sides.
+                const float inner=outward*glm::mix(.09f,.25f,curb);
+                const float outer=inner+outward*.26f*curb;
+                const float lift=.152f*curb;
+                quadmesh::face(hud,point(a,inner),point(b,inner),point(b,inner,lift),point(a,inner,lift),{.34f,.35f,.31f});
+                quadmesh::face(hud,point(a,inner,lift),point(b,inner,lift),point(b,outer,lift),point(a,outer,lift),{.78f,.72f,.56f});
+            }
             quadmesh::face(hud,point(a,-.09f),point(b,-.09f),point(b,.09f),point(a,.09f),pigment);
         }
     }
     hud.flush();
 }
 inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTrafficPuzzle& state,
-                    const BoxRenderer& boxes,school::Renderer& hud) {
+                    const BoxRenderer& boxes,school::Renderer& hud,bool reflection=false) {
     boxes.begin(vp);
     const float ground=officeCity::ground;
     auto box=[&](glm::vec3 p,glm::vec3 size,glm::vec3 color){p.y+=ground;boxes.drawBox(p,size,color);};
@@ -214,9 +238,7 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTra
         quadmesh::face(hud,a,b,{b.x,ground,b.z},{a.x,ground,a.z},base);
     }
     hud.flush();
-    const float error=state.threadError(eye,designEye);
-    const float wash=std::max(depth,state.inkWash(error));
-    alley(hud,state,depth,wash);
+    alley(hud,state,depth,reflection);
     boxes.begin(vp);
     box({-12,1.6f,-131},{.3f,3.2f,20},wall);
     box({-22,1.6f,-135},{.3f,3.2f,22},wall);
@@ -306,7 +328,7 @@ inline void draw(const glm::mat4& projection,float time,const OfficeTrafficPuzzl
     const auto reflectionVP=driverProjection*glm::lookAt(reflectedEye,reflectedEye+reflectedDirection,reflectedUp);
     hud.beginReflection();
     officeCar::drawRoad(reflectionVP,reflectedEye,boxes,hud,time,true);
-    scenery(reflectionVP,reflectedEye,time,state,boxes,hud);
+    scenery(reflectionVP,reflectedEye,time,state,boxes,hud,true);
     hud.endReflection(width,height);
     glBindFramebuffer(GL_FRAMEBUFFER,framebuffer);
     glClearColor(.43f,.5f,.53f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);

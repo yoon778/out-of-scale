@@ -156,3 +156,11 @@
 - 변경 파일은 `project_code/Out_of_Scale/rooms/office/` 아래 `OfficeTrafficPuzzle.h`, `OfficeTrafficDraw.h`, `design/bake_alley.py`, `OfficeAlleyMesh.inc`, `tests/OfficeTrafficTests.cpp`, `README.md`와 `docs/office-city-illusion-puzzles.md`, `illusion-escape-game-plan.md`, 이 기록이다. 기본 입력과 다른 퍼즐 진행은 기존 방식을 따른다.
 - Visual Studio Debug x64 도시 검사 10,815개 통과. 양쪽 연석 모두 맨눈에서 분리되는지, 오답·근접 각도에서 골목 음영이 없는지, 실물화 중 접점과 최종 도로 위치가 일치하는지 검증했다. 정차한 운전석·근접 오답·정렬 직후·실물화 완료 화면을 비교했다. 검사 진입점 복원 후 기본 빌드와 F5 실행, 타이틀 F6 진입을 확인했다.
 - 사용자 난이도 체감은 미확인. 기능 단위 로컬 커밋, 원격 푸시·main 통합 미수행.
+
+## 2026-12-03 · 거울 회전에 따라 연석과 노면이 이어지는 과정
+
+- 김새누 회사 구간 / Codex, `saenu`. 정답 각도에 전체 골목이 갑자기 보인다는 사용자 피드백을 반영했다. 각 줄에 흩어진 획의 투영 오차를 따로 계산해 금빛 선 바깥으로 연석의 폭과 높이가 점차 생기게 했다.
+- 양쪽 정렬이 성립하면 약 0.85초에 걸쳐 입구부터 굽은 길 안쪽까지 노면과 중앙선이 이어진다. E 확정 전 각도를 틀면 노면이 걷힌다. 직접 보는 담은 원래의 벽화로 남고, E로 확정해야 작업장과 길이 실제 깊이를 얻는다.
+- 수정 파일은 `project_code/Out_of_Scale/rooms/office/`의 `OfficeTrafficPuzzle.h`, `OfficeTrafficDraw.h`, `design/bake_alley.py`, `OfficeAlleyMesh.inc`, `tests/OfficeTrafficTests.cpp`, `README.md`, `docs/office-city-illusion-puzzles.md`, `illusion-escape-game-plan.md`, 이 기록이다.
+- Visual Studio Debug x64 도시 검사 11,037개 통과. 회전 구간 100등분에서 양쪽 연석의 연속성, 30·60·144fps에서 정렬 직후·중간·이탈·일시정지 및 후진 진행을 검사했다. 실제 렌더러에서 거울 회전 4초(24fps, 96프레임)를 캡처해 확인했다. 기본 빌드 복원 후 F5 실행과 타이틀 F6 도로 진입을 확인했다.
+- 사용자의 조작감 평가는 대기 중이다. 기능 단위 로컬 커밋. 원격 푸시·main 통합 미수행.
