@@ -63,9 +63,16 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,floa
             box({roadX+side*6.6f,.17f,mid},{.22f,.34f,len},{.63f,.65f,.61f});
         }
     }
-    for(float z=-67;z> -230;z-=6) if(!intersection(z,3) && (!puzzles || z> -185 || z< -206)) {
+    for(float z=-67;z> -230;z-=6) if(!intersection(z,3) && (!puzzles || z> -185)) {
         for(float x:{roadX-.14f,roadX+.14f}) box({x,.012f,z},{.09f,.022f,3},{.9f,.71f,.32f});
         for(float side:{-1.f,1.f}) box({roadX+side*5.9f,.012f,z},{.1f,.022f,5.8f},white);
+    }
+    if(puzzles) {
+        // Match the two edges and the dash rhythm printed on the coastal road.
+        for(float x:{-34.10f,-27.80f})
+            box({x,.012f,-215.f},{.10f,.018f,24.f},{.84f,.84f,.71f});
+        for(float z=-206.5f;z> -227;z-=6)
+            box({-31,.018f,z},{.12f,.018f,3.f},{.87f,.73f,.42f});
     }
     for(float j:junctions) {
         for(float end:{-1.f,1.f}) for(int n=0;n<11;++n)
@@ -111,6 +118,7 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,floa
             box({x,2.8f,z},{.13f,5.6f,.13f},{.23f,.28f,.29f});
             box({x-side*.8f,5.5f,z},{1.6f,.12f,.14f},{.31f,.35f,.35f});
             box({x-side*1.5f,5.42f,z},{.55f,.1f,.45f},{1,.85f,.5f});
+            if(puzzles && z< -215.f && side>0) continue; // Clear the crank's sightline to the poster.
             const float tx=x+side*1.8f;
             box({tx,1.1f,z-5},{.24f,2.2f,.24f},{.32f,.28f,.22f});
             box({tx,2.9f,z-5},{2.2f,2.3f,2.1f},{.19f,.32f,.27f});

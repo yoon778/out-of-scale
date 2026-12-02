@@ -118,6 +118,21 @@ int main(int argc,char** argv) {
         auto previous=p.eye();bool continuous=true;
         for(int i=0;i<fps*10;++i){p.update(1.f/fps,0,0);continuous &= glm::distance(previous,p.eye())<.25f;previous=p.eye();}
         check(continuous && p.stage==OfficeRoadPuzzles::Stage::Billboard,"bridge crossing joins billboard continuously");
+        auto seated=p;
+        const auto initialView=seated.direction();
+        for(int frame=0;frame<int(.6f*fps);++frame) seated.update(1.f/fps,0,1);
+        check(!seated.onFoot && std::abs(seated.boardAngle)<.075f && glm::distance(initialView,seated.direction())<.0001f,
+              "driver rotates the poster without turning away or moving the car");
+        for(int frame=0;frame<2*fps && !seated.billboardOpen;++frame) seated.update(1.f/fps,1,0);
+        check(seated.billboardOpen,"seated poster alignment and forward drive enter the printed road");
+        auto crank=p;
+        crank.onFoot=true;crank.foot={-27,-40,-221};
+        const auto towardBoard=glm::normalize(crank.boardCenter-crank.eye());
+        crank.lookYaw=std::atan2(towardBoard.x,-towardBoard.z);crank.lookPitch=std::asin(towardBoard.y);
+        crank.interact();
+        for(int frame=0;frame<fps;++frame) crank.update(1.f/fps,0,1);
+        check(crank.heldControl && crank.boardAngle>0 && glm::dot(towardBoard,crank.direction())>.99f,
+              "the reachable crank works while looking at the billboard");
         tick(120,1);check(!p.billboardOpen,"wrong billboard stays solid");
         aim(p.door());p.interact();tick(1);walk({-27,-40,-221});aim(p.control());p.interact();check(p.heldControl==3,"billboard crank reachable");
         p.look(-p.boardAngle/.0025f,0);p.interact();check(!p.pictureFits(),"angle alone insufficient at wrong car distance");
