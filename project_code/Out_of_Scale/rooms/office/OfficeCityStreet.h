@@ -46,14 +46,13 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,floa
         box({-34,-.73f,(farBankZ+terminusZ-20.f)*.5f},{145,1,farBankZ-terminusZ+20.f},{.44f,.46f,.34f});
         box({roadX,-.1f,(nearBankZ-56.f)*.5f},{13,.2f,-56.f-nearBankZ},asphalt);
         // A small turning bay and its platform close the last bus stop.
-        box({-43.f,-.10f,terminusZ+5.f},{6.f,.2f,10.f},asphalt);
+        box({-40.f,-.105f,terminusZ+5.f},{12.f,.2f,10.f},asphalt);
         box({-46.8f,.10f,terminusZ+5.f},{1.8f,.40f,11.f},paving);
         for(float z:{terminusZ+1.3f,terminusZ+8.7f}) box({-45.1f,.02f,z},{1.8f,.025f,.10f},white);
-        for(float x:{-40.f,-38.f,-36.f,-26.f}) {
+        for(float x:{-44.f,-41.5f,-39.f}) {
             box({x,.30f,terminusZ-.12f},{.18f,.65f,.18f},{.33f,.38f,.38f});
             box({x,.49f,terminusZ-.12f},{.19f,.10f,.19f},{.97f,.78f,.36f});
         }
-        box({roadX,.012f,terminusZ+.15f},{12.8f,.026f,.24f},{.48f,.49f,.44f});
         // The canal runs below both decks and out beyond the roadside pavement.
         box({-34,-2.18f,nearBankZ-7.5f},{145,.16f,15},{.20f,.39f,.41f});
     } else {

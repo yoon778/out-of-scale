@@ -180,3 +180,11 @@
 - 변경 파일은 `project_code/Out_of_Scale/rooms/office/`의 `OfficeCityStreet.h`, `OfficeRoadDraw.h`, `OfficeRoadPuzzles.h`, `tests/OfficeTrafficTests.cpp`, `README.md`, `docs/office-city-illusion-puzzles.md`와 이 기록이다.
 - Visual Studio Debug x64 도시 검사 11,140개 통과. 30·60·144fps에서 전진키를 눌러도 절단면 안쪽에서 멈추고, 좌우 네 위치에서 틈으로 진입할 수 없으며, 관찰 위치로 복귀해 다리를 복구한 뒤 차량으로 건너는 흐름을 확인했다. 실제 운전석 하차 후의 관찰 시점으로 캡처했다. 기본 빌드 복원 후 F5 실행과 타이틀 F6 도로 진입 확인.
 - 사용자 플레이 확인 전. 기능 단위 로컬 커밋. 원격 푸시·main 통합 미수행.
+
+## 2026-12-03 · 종점의 회전식 관광 광고
+
+- 김새누 회사 구역 / Codex, `saenu`. 사용자가 그림에서 승인한 하차·손잡이 회전·차선 연결·재탑승 순서를 구현했다.
+- 오른쪽 고정 기둥과 손잡이 감속기에 판을 달았다. 손잡이를 돌리면 판의 자유단이 돌아와 인쇄된 중앙선과 양쪽 가장자리가 실제 차선 끝에 닿는다. 세 접점이 모두 14cm 이내일 때 E로 고정하고, 그림 안에서 깊어진 해안도로로 차를 타고 직진한다.
+- 변경 파일은 `project_code/Out_of_Scale/rooms/office/`의 `OfficeRoadPuzzles.h`, `OfficeRoadDraw.h`, `OfficeCityStreet.h`, `tests/OfficeTrafficTests.cpp`, `README.md`, 공식 기획서 `illusion-escape-game-plan.md`, `docs/office-city-illusion-puzzles.md`와 이 기록이다. 다른 담당의 사무실·CCTV 변경은 기능 범위에서 제외했다.
+- Visual Studio Debug x64 도시 검사 11,167개 통과. 30·60·144fps에서 실제 입력 경로로 손잡이 잡기, 키보드·마우스 회전, 양쪽 끝과 중앙선의 접점, 차문 복귀, 프레임 통과와 주행 완료를 확인했다. 보행·운전석 렌더를 비교한 뒤 보행 중 옆에서 보아도 광고 배경이 프레임 전체를 채우게 조정했다. 기본 게임 빌드를 복원하고 F5와 타이틀 F6 진입을 확인했다.
+- 사용자 플레이 감각 검토 대기. 기능 단위 로컬 커밋. 원격 푸시와 main 통합은 미수행.

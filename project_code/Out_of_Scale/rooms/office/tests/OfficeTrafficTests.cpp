@@ -270,12 +270,27 @@ int main(int argc,char** argv) {
             } else {
                 walk({-27.f,-40,p.roadEndZ+2.3f});aim(p.control());p.interact();
                 check(p.heldControl!=OfficeRoadPuzzles::Control::None,"walk to and grip the poster crank");
-                p.look(60,0);tick(.15f);
+                const auto initial=p.boardModel();
+                const glm::vec4 axle{p.hingeOffset,0,0,1},tip{-5.78f,-3,0,1};
+                tick(1.f,0,1); // Rotate through the same A/D input as gameplay.
+                const auto middle=p.boardModel();
+                check(glm::distance(glm::vec3(initial*axle),p.hinge)<.001f &&
+                      glm::distance(glm::vec3(middle*axle),p.hinge)<.001f,"the crank rotates the leaf around its fixed right post");
+                check(glm::distance(glm::vec3(initial*tip),glm::vec3(middle*tip))>5.f &&
+                      std::abs((middle*tip).y-officeCity::ground)<.001f,"the free edge swings horizontally towards the road");
+                check(!p.footClear({p.boardCenter.x,-40,p.roadEndZ}),"pedestrian cannot enter the swinging leaf");
                 check(!p.alignedControl() && p.inkReach()==0,"partial rotation cannot create an external road");
                 p.interact();aim(p.control());p.interact();
                 p.look(-p.boardAngle/.0025f,0);tick(.4f);
                 check(p.alignedControl() && p.inkReach()==0,"aligned artwork stays flat until confirmation");
-                p.interact();tick(2);
+                for(float x:p.laneMarks) {
+                    const auto seam=glm::vec3(p.boardModel()*glm::vec4(x,-3,0,1));
+                    check(glm::distance(seam,glm::vec3(p.boardCenter.x+x,officeCity::ground,p.roadEndZ))<.001f,
+                          "centre and both edge markings meet at the road threshold");
+                }
+                p.interact();tick(.5f);
+                check(p.inkReach()>0 && p.inkReach()<1 && p.carEye()==parked,"depth builds inside the frame while the car stays parked");
+                tick(1.5f);
                 check(p.onFoot && p.billboardOpen && p.inkReach()==1,"confirm the aligned poster on foot");
             }
             walk(parked+glm::vec3(2.5f,0,-.42f));aim(p.door());p.interact();tick(1);
@@ -331,7 +346,15 @@ int main(int argc,char** argv) {
         road.travel=108;road.lookYaw=.78f;roadShot("31-quay-water.ppm");
         road.travel=0;road.lookYaw=0;
         road.stage=OfficeRoadPuzzles::Stage::Billboard;roadShot("13-billboard-flat.ppm");
-        road.onFoot=true;road.foot={-27,-40,road.roadEndZ-2.f};road.lookYaw=-.9f;roadShot("14-billboard-side.ppm");
+        road.onFoot=true;road.foot={-27,-40,road.roadEndZ+2.3f};
+        auto faceBoard=[&]{auto d=glm::normalize(road.workView()-road.eye());road.lookYaw=std::atan2(d.x,-d.z);road.lookPitch=std::asin(d.y);};
+        road.heldControl=OfficeRoadPuzzles::Control::Billboard;
+        faceBoard();roadShot("14-billboard-side.ppm");
+        road.turnHandle(.72f);faceBoard();roadShot("37-billboard-turn.ppm");
+        road.turnHandle(-road.boardAngle);faceBoard();roadShot("38-billboard-latch.ppm");
+        road.interact();road.roadForm=1;
+        road.foot={-26.9f,-40,road.roadEndZ+6.f};faceBoard();roadShot("39-billboard-depth.ppm");
+        road.billboardOpen=false;road.roadForm=0;road.lookPitch=0;
         road.onFoot=false;road.lookYaw=0;road.boardAngle=0;roadShot("15-painting-aligned.ppm");
         road.billboardOpen=true;road.roadForm=1;road.stage=OfficeRoadPuzzles::Stage::BillboardDrive;road.travel=9;roadShot("16-painting-open.ppm");
         road.travel=42;road.lookYaw=.55f;roadShot("17-model-desk.ppm");
