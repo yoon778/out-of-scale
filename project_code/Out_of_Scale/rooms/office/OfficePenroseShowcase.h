@@ -120,13 +120,9 @@ inline void drawFacilityLanding(school::Renderer& hud,const BalconyView& balcony
     hud.label(L"3F",entry+glm::vec3(-2.66f,2.33f,-.208f),{.52f,0,0},{0,.34f,0},{.9f,.95f,.87f});
     hud.softShadow(entry+glm::vec3(-.34f,.009f,-1.18f),{1.9f,0,0},{0,0,1.8f},{.94f,.73f,.42f});
 }
-inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,school::Renderer& hud,const BalconyView* balcony=nullptr) {
-    const bool fromBalcony=balcony!=nullptr;
+inline void drawExteriorShell(const glm::mat4& vp,const BoxRenderer& boxes,bool fromBalcony) {
     boxes.begin(vp);
-    const glm::vec3 concrete=fromBalcony?glm::vec3(.31f,.39f,.4f):glm::vec3(.38f,.43f,.41f);
     const glm::vec3 wall=fromBalcony?glm::vec3(.39f,.49f,.51f):glm::vec3(.49f,.54f,.51f);
-    const glm::vec3 green{.24f,.36f,.33f},steel{.23f,.29f,.28f};
-    const glm::vec3 routeFloor=fromBalcony?glm::vec3(.78f,.73f,.62f):glm::vec3(.53f,.55f,.5f);
     auto box=[&](glm::vec3 p,glm::vec3 size,glm::vec3 color){boxes.drawBox(p,size,color);};
     // A roofed office stair hall, seen through its glazed entrance facade.
     // Side cores and floor slabs bound the maze instead of surrounding a monument.
@@ -145,6 +141,14 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,scho
     // Full-height cores make the vertical circulation feel part of the building.
     box({-36,ground+16,26},{8,32,9},{.44f,.51f,.48f});
     box({10,ground+16,26},{4,32,9},{.44f,.51f,.48f});
+}
+inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,school::Renderer& hud,const BalconyView* balcony=nullptr) {
+    const bool fromBalcony=balcony!=nullptr;
+    drawExteriorShell(vp,boxes,fromBalcony);
+    const glm::vec3 concrete=fromBalcony?glm::vec3(.31f,.39f,.4f):glm::vec3(.38f,.43f,.41f);
+    const glm::vec3 wall=fromBalcony?glm::vec3(.39f,.49f,.51f):glm::vec3(.49f,.54f,.51f);
+    const glm::vec3 green{.24f,.36f,.33f},steel{.23f,.29f,.28f};
+    const glm::vec3 routeFloor=fromBalcony?glm::vec3(.78f,.73f,.62f):glm::vec3(.53f,.55f,.5f);
     hud.begin(vp,eye);
     auto beam=[&](glm::vec3 a,glm::vec3 b,float w,float h,glm::vec3 c) {
         officeStairBuilding::beam(hud,a,b,w,h,c);

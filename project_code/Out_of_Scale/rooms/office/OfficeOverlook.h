@@ -29,7 +29,7 @@ inline constexpr std::array<glm::vec2,7> outline{{
     {guardEast,balconyEdgeZ},{west,balconyEdgeZ},{west,exitZ-.01f},{passageLeft,exitZ-.01f}
 }};
 inline glm::vec3 observation(float base) { return {officeStairSpace::exitX,base+1.65f,observationZ}; }
-inline glm::mat4 showcaseModel(float base) {
+inline glm::mat4 exteriorModel(float base) {
     // Face the exit passage and bring the atrium closer for a visible reveal over four walking metres.
     const auto scale=glm::scale(glm::mat4(1),{.78f,.78f,-.78f});
     return glm::translate(glm::mat4(1),observation(base))*scale*
@@ -102,13 +102,8 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,float base,school::Renderer& 
     }
     for(float z:{-43.05f,galleryJoinZ-.04f})
         slab(west+.005f,west+.075f,z-.035f,z+.035f,0,railHeight,rail);
-    const float x=officeStairSpace::exitX,z=observationZ;
+    const float x=officeStairSpace::exitX;
     const glm::vec3 paint{.86f,.75f,.46f};
-    for(float sign:{-1.f,1.f}) {
-        hud.quad(point({x+sign*.32f,.006f,z}),{.025f,0,0},{0,0,.29f},paint);
-        hud.quad(point({x,.006f,z+sign*.29f}),{.345f,0,0},{0,0,.025f},paint);
-    }
-    hud.triangle(point({x-.11f,.008f,z-.04f}),point({x+.11f,.008f,z-.04f}),point({x,.008f,z-.2f}),paint);
     for(float arrowX:{x,0.f,1.15f,2.3f}) {
         const auto tip=point({arrowX+.19f,.008f,guardEntryZ});
         hud.triangle(tip,tip+glm::vec3(-.36f,0,.15f),tip+glm::vec3(-.36f,0,-.15f),paint);

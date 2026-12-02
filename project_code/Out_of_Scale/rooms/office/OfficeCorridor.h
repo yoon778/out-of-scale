@@ -3,6 +3,7 @@
 #include "OfficePortableLight.h"
 #include "OfficeStairPassage.h"
 #include <memory>
+#include <optional>
 #include "../shared/PerspectiveCarry.h"
 #include "../school/SchoolRenderer.h"
 #include <GL/glm/gtc/matrix_transform.hpp>
@@ -196,6 +197,8 @@ private:
     glm::vec3 carBoardEye_{0},carBoardDirection_{0,0,1};
     bool holdingLamp_=false;
     mutable std::shared_ptr<OfficePortableLight> portableLight_;
+    std::optional<glm::vec3> floorLamp_;
+    std::optional<glm::vec3> lampPlacement(glm::vec3 eye,glm::vec3 direction) const;
     bool lampAimed(glm::vec3 eye,glm::vec3 direction) const;
     static void drawWorkLamp(const BoxRenderer& renderer,const glm::mat4& vp,const glm::mat4& model);
     static constexpr float panelZ=officeStairSpace::exitZ,panelWidth=1.72f,panelHeight=2.2f;

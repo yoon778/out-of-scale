@@ -1,7 +1,41 @@
 inline bool OfficeCorridor::lampAimed(glm::vec3 eye,glm::vec3 direction) const {
-    if(holdingMoon() || direction.y<=0.f) return false;
+    if(holdingMoon()) return false;
+    if(floorLamp_) {
+        const auto hit=perspective::rayBoxDistance(eye,direction,*floorLamp_,{.25f,.22f,.25f});
+        if(!hit || *hit>2.6f) return false;
+        for(float d=.15f;d<*hit;d+=.15f) {
+            const auto at=eye+direction*d;
+            if(!clear({at.x,eye.y,at.z})) return false;
+        }
+        return true;
+    }
+    if(direction.y<=0.f) return false;
     const auto distance=perspective::rayBoxDistance(eye,direction,ceilingLamp(eye),{.25f,.18f,.17f});
     return distance && *distance<=2.6f;
+}
+inline std::optional<glm::vec3> OfficeCorridor::lampPlacement(glm::vec3 eye,glm::vec3 direction) const {
+    if(!holdingLamp_ || direction.y>-.55f) return {};
+    for(float d=.1f;d<=2.65f;d+=.08f) {
+        const auto ray=eye+direction*d;
+        glm::vec3 at{ray.x,eye.y,ray.z};
+        if(!clear(at)) return {};
+        float support=floorAt(at);
+        if(!officeOverlook::contains(at.x,at.z) && !inOfficePassage(at) && !inSideRoom(at)) {
+            const float s=station(at);
+            const int flight=int(std::floor(s/edgeLength));
+            const float along=s-flight*edgeLength;
+            if(along>=10.f && along<30.f) {
+                const int step=int((along-10.f)/tread);
+                support=-flight*flightDrop-(step+1)*riser;
+                if(ray.y>support+.13f) continue;
+                // Centre the lamp on one tread so its base clears the riser.
+                at+=forward((flight%3+3)%3)*(10.f+(step+.5f)*tread-along);
+                if(!clear(at)) return {};
+            }
+        }
+        if(ray.y<=support+.13f) return glm::vec3(at.x,support+.13f,at.z);
+    }
+    return {};
 }
 inline const wchar_t* OfficeCorridor::label(glm::vec3 eye,glm::vec3 direction) const {
     if(busy()) return L"";
@@ -11,20 +45,22 @@ inline const wchar_t* OfficeCorridor::label(glm::vec3 eye,glm::vec3 direction) c
         if(exitReveal_>=1.f) return L"E · 출구 열기";
         if(holdingLamp_) return L"문이 드러날 때까지 스탠드 빛을 비추세요";
     }
+    if(lampAimed(eye,direction)) {
+        if(floorLamp_) return L"E · 스탠드 다시 들기";
+        return holdingLamp_?L"E · 천장에 스탠드 걸기":L"E · 천장 스탠드 떼기";
+    }
+    if(lampPlacement(eye,direction)) return L"E · 스탠드 내려놓기";
     if(exitAngle_>75.f && eye.z<panelZ && officeOverlook::contains(eye.x,eye.z)) {
         if(officeOverlook::inGuardRoom(eye))
             return guardViewed_?L"CCTV 확인 완료 · 발코니 출구로":L"CCTV를 바라보면 발코니 출구가 열립니다";
         if(eye.z>officeOverlook::passageEnd)
             return L"통로 끝의 경비실로 들어가세요";
-        if(eye.x>=officeStairSpace::passageLeft)
-            return L"계단을 보며 왼쪽으로 걸어 보세요";
         return L"발코니를 따라 승차장으로 이동하세요";
     }
-    if(lampAimed(eye,direction)) return holdingLamp_?L"E · 천장에 스탠드 걸기":L"E · 천장 스탠드 떼기";
     if(holdingLamp_) {
         if((moonState_==MoonState::Sky && skyAimed(eye,direction)) || catchAimed(eye,direction))
-            return L"달을 잡으려면 스탠드를 천장에 먼저 거세요";
-        return L"스탠드를 들고 첫 계단 끝 벽의 비상구 표지를 찾아보세요";
+            return L"바닥을 보고 E로 스탠드를 내려놓으면 달을 잡을 수 있어요";
+        return L"스탠드로 비상구 표지 비추기 · 바닥을 보고 E로 내려놓기";
     }
     if(holdingMoon())
         return canRoll(eye,direction)?L"E · 바라보는 방향으로 달 굴리기":L"달을 들고 계단 바닥을 바라보세요";
@@ -35,7 +71,7 @@ inline const wchar_t* OfficeCorridor::label(glm::vec3 eye,glm::vec3 direction) c
         return doorRequested_?L"시설관리실 문이 열리는 중":L"E · 시설관리실 문 열기";
     }
     if(inSideRoom(eye)) return L"창밖의 달을 잡아 어두운 계단을 따라 굴려 보세요";
-    if(moonState_==MoonState::Rolling && glm::distance(eye,ceilingLamp(eye))<3.f)
+    if(!floorLamp_ && moonState_==MoonState::Rolling && glm::distance(eye,ceilingLamp(eye))<3.f)
         return L"계단 중간의 천장에 작업 스탠드가 달려 있다.";
     if(moonState_==MoonState::Rolling && glm::length(moonVelocity_)<.08f)
         return L"달이 멈췄다. 다시 집어 굴릴 수 있다.";
@@ -55,7 +91,13 @@ inline void OfficeCorridor::interact(glm::vec3 eye,glm::vec3 direction) {
         return;
     }
     if(lampAimed(eye,direction)) {
+        floorLamp_.reset();
         holdingLamp_=!holdingLamp_;
+        return;
+    }
+    if(const auto placement=lampPlacement(eye,direction)) {
+        floorLamp_=placement;
+        holdingLamp_=false;
         return;
     }
     if(interactMoon(eye,direction)) return;

@@ -89,12 +89,9 @@ inline void OfficeCorridor::drawScene(const glm::mat4& inputVP,glm::vec3 eye,glm
     const bool inGallery=eye.z<panelZ && officeOverlook::contains(eye.x,eye.z);
     const bool balconyOpen=exitAngle_>0 && eye.z<panelZ+10.f && (!securityCamera || inGallery);
     const float balconyFloor=levelBase(eye)-flightDrop;
-    if(balconyOpen) {
-        const auto showcase=officeOverlook::showcaseModel(balconyFloor);
-        const auto localEye=glm::vec3(glm::inverse(showcase)*glm::vec4(worldEye-bayOffset,1));
-        const officeShowcase::BalconyView balcony{door_,holdingLamp_,glm::clamp(stairAmbientBoost()*4.f,0.f,1.f)};
-        officeShowcase::draw(vp*showcase,localEye,renderer,hud,&balcony);
-    }
+    if(balconyOpen && !officeOverlook::inGuardRoom(eye) &&
+       school::Renderer::visible(vp,{-1.6f,balconyFloor+3.f,-49.f},{12.2f,3.6f,.55f}))
+        officeShowcase::drawExteriorShell(vp*officeOverlook::exteriorModel(balconyFloor),renderer,true);
     officeStairBuilding::drawStairwell(vp,eye,-current*loopDrop,loopDrop,hud,balconyOpen,balconyFloor);
     const float miter=halfWidth*1.7320508f;
     for(int level=current-1;level<=current+1;++level) {
@@ -194,7 +191,7 @@ inline void OfficeCorridor::drawScene(const glm::mat4& inputVP,glm::vec3 eye,glm
                     const auto lamp=ceilingLamp({0,base+eyeHeight,-6});
                     renderer.begin(vp);
                     renderer.drawBox(lamp+glm::vec3(0,.21f,0),{.31f,.1f,.22f},{.27f,.3f,.27f});
-                    if(!holdingLamp_) {
+                    if(!holdingLamp_ && !floorLamp_) {
                         renderer.drawBox(lamp+glm::vec3(0,.12f,0),{.14f,.15f,.13f},{.25f,.29f,.26f});
                         const auto mount=glm::inverse(glm::lookAt(lamp,lamp+glm::vec3(0,-1,0),glm::vec3(0,0,-1)));
                         drawWorkLamp(renderer,vp,mount);
@@ -295,6 +292,8 @@ inline void OfficeCorridor::drawScene(const glm::mat4& inputVP,glm::vec3 eye,glm
         for(size_t i=1;i+1<count;++i) hud.triangle(clipped[0],clipped[i],clipped[i+1],f.color);
     }
     hud.flush();
+    if(floorLamp_ && school::Renderer::visible(vp,*floorLamp_,{.23f,.23f,.15f}))
+        drawWorkLamp(renderer,vp,glm::translate(glm::mat4(1),*floorLamp_));
     if(officeEntrance_ && std::abs(current)<=1) officePassage::draw(hud,vp,eye);
     for(int level=current-1;level<=current+1;++level) drawExit(vp,eye,renderer,hud,level);
     if(exitAngle_>0.f && eye.z<panelZ+3.f) {

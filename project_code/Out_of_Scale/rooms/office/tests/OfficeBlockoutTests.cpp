@@ -646,6 +646,15 @@ void corridorChecks() {
     check(corridor.holdingLamp(),"the player can collect the remounted work lamp");
     corridor.interact(eye,downhill);
     check(corridor.holdingLamp(),"E on the stair floor keeps the lamp in hand");
+    const glm::vec3 down{0,-1,0};
+    check(std::wstring(corridor.label(eye,down)).find(L"내려놓기")!=std::wstring::npos,"a nearby tread offers to put the lamp down");
+    corridor.interact(eye,down);
+    check(!corridor.holdingLamp(),"placing the lamp frees the hand");
+    corridor.interact(eye,lampAim);
+    check(!corridor.holdingLamp(),"the empty mount cannot duplicate the placed lamp");
+    check(std::wstring(corridor.label(eye,down)).find(L"다시 들기")!=std::wstring::npos,"the lamp stays on the tread within reach");
+    corridor.interact(eye,down);
+    check(corridor.holdingLamp(),"the placed lamp can be picked up to reveal the exit");
     const auto heldLamp=corridor;
 
     {
@@ -709,9 +718,6 @@ void corridorChecks() {
         check(pressedAgainstWall.x>officeStairSpace::passageLeft,
               "the walkway partition blocks a premature turn through the wall");
         const auto overlook=officeOverlook::observation(base);
-        const auto showcase=officeOverlook::showcaseModel(base);
-        const auto inGallery=[&](glm::vec3 p){return glm::vec3(showcase*glm::vec4(p,1));};
-        const auto focus=inGallery(officeShowcase::focus);
         const auto blockedStraight=corridor.resolve(at,overlook,&grounded);
         check(blockedStraight.z>officeOverlook::passageEnd && grounded,
               "the passage end wall prevents a straight walk to the balcony");
@@ -742,20 +748,11 @@ void corridorChecks() {
         at=drive(corridor,drive(corridor,at,balconyGate,60),overlook,60);
         at=corridor.resolve(at,overlook,&grounded);
         check(glm::distance(at,overlook)<.06f && grounded && !corridor.busy(),
-              "the marked Penrose observation point is reachable on foot through the exit");
-        shot("76-penrose-walk-aligned.ppm",at,face(at,focus),false);
-        check(viewDistance()>10,"the opened facade leaves the steps visible beyond the balcony rail");
-        const auto overlookView=[&](glm::vec3 eye) {
-            return glm::perspective(glm::radians(68.f),1.6f,.05f,600.f)*glm::lookAt(eye,focus,glm::vec3(0,1,0));
-        };
-        const auto alignment=[&](glm::vec3 eye,int vertex) {
-            const auto vp=overlookView(eye);
-            const auto a=vp*glm::vec4(inGallery(officeShowcase::corner(vertex,vertex)),1);
-            const auto b=vp*glm::vec4(inGallery(officeShowcase::corner((vertex+2)%3,vertex)),1);
-            return glm::length((glm::vec2(a)/a.w-glm::vec2(b)/b.w)*glm::vec2(640,400));
-        };
-        for(int vertex=0;vertex<3;++vertex)
-            check(alignment(at,vertex)<.03f,"all three stairs align at the painted floor mark");
+              "the balcony is reachable on foot through the guard room");
+        corridor.interact(at,down);
+        check(!corridor.holdingLamp() && std::wstring(corridor.label(at,down)).find(L"다시 들기")!=std::wstring::npos,
+              "the lamp can be left on the balcony before boarding");
+        shot("76-balcony.ppm",at,{0,0,-1},false);
         const auto railStop=corridor.resolve(at,{at.x,at.y,officeStairSpace::balconyEdgeZ-2},&grounded);
         check(std::abs(railStop.z-(officeStairSpace::balconyEdgeZ+.25f))<.09f && grounded,
               "the front rail stops walking at the visible balcony edge");
@@ -765,10 +762,7 @@ void corridorChecks() {
         at=corridor.resolve(at,side,&grounded);
         check(glm::distance(at,side)<.06f && grounded && !corridor.busy(),
               "the open deck supports a continuous sideways walk toward parking");
-        for(int vertex=0;vertex<3;++vertex)
-            check(alignment(at,vertex)>8.f,"sideways walking exposes depth behind each stair junction");
-        shot("77-penrose-walk-separated.ppm",at,face(at,focus),false);
-        check(viewDistance()>10,"the viewing opening stays clear along the sideways route");
+        shot("77-walk-to-car.ppm",at,face(at,corridor.carHandle(at)),false);
         check(!corridor.carAimed(at,face(at,corridor.carHandle(at))),"car can be reached after the foot reveal");
         const auto firstView=glm::vec3(corridor.carHandle(at).x-.7f,base+1.65f,-39.7f);
         at=drive(corridor,at,{boardingX,base+1.65f,-39.7f},60);
