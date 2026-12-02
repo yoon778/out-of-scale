@@ -5,10 +5,11 @@ class OfficeRoadPuzzles {
 public:
     enum class Stage { Bridge, BridgeDrive, Billboard, BillboardDrive, Complete };
     static constexpr float openDoorAngle=.7f;
-    static constexpr glm::vec3 boardCenter{-22.6f,officeCity::ground+3,-234};
-    static constexpr glm::vec3 bridgeView{-26.45f,-40.f,-192.f},posterCrank{-25.9f,-40.5f,-221};
-    static constexpr float roadEndZ=officeCity::terminusZ;
-    static constexpr float coastSlope=(boardCenter.x+31.f)/(-215.f-boardCenter.z);
+    static constexpr float roadEndZ=officeCity::terminusZ,posterOriginZ=roadEndZ+7.f;
+    static constexpr float bridgeStopZ=officeCity::bridgeStopZ,bankZ=officeCity::nearBankZ;
+    static constexpr glm::vec3 boardCenter{-22.6f,officeCity::ground+3,roadEndZ-12.f};
+    static constexpr glm::vec3 bridgeView{-26.45f,-40.f,bankZ-4.f},posterCrank{-25.9f,-40.5f,roadEndZ+1.f};
+    static constexpr float coastSlope=(boardCenter.x+31.f)/(posterOriginZ-boardCenter.z);
     // Cubic from the last metre of asphalt to the poster, tangent to both roads.
     static float coastX(float z) {
         const float span=roadEndZ-boardCenter.z;
@@ -24,13 +25,13 @@ public:
     static constexpr float leftEye=-35.6f,rightEye=-31.f;
     float boardAngle=-.42f;
     static constexpr float parkingOffset=-1.2f;
+    static constexpr float billboardStopZ=posterOriginZ-parkingOffset,bridgeTravel=bridgeStopZ-billboardStopZ;
     float travel=0,lookYaw=0,lookPitch=0,boarding=0,driveTime=0;
     glm::vec3 boardingFrom{0},boardingTo{0};
-    glm::vec3 foot{-28.5f,-40,-174};
+    glm::vec3 foot{-28.5f,-40,bridgeStopZ+6.f};
     bool finished() const { return started && stage==Stage::Complete; }
     bool parked() const { return stage==Stage::Bridge || stage==Stage::Billboard; }
     static constexpr std::array<float,3> spanScales{{.62f,1.42f,.82f}};
-    static constexpr float bankZ=-188.f;
     static float seamZ(int cut,float x) {
         const float z=bankZ-5.f*cut;
         if(cut==0 || cut==3) return z;
@@ -59,12 +60,12 @@ public:
     }
     static float bridgeX(float metres) {
         // Keep the wheels on the pontoon until both axles clear the far abutment.
-        return glm::mix(leftEye,rightEye,glm::smoothstep(25.5f,33.8f,metres));
+        return glm::mix(leftEye,rightEye,glm::smoothstep(25.5f,49.f,metres))+officeCity::quayOffset(bridgeStopZ-metres);
     }
     static const std::array<float,513>& bridgeDistances() {
         static const auto distances=[] {
             std::array<float,513> samples{};
-            const float step=33.8f/(samples.size()-1);
+            const float step=bridgeTravel/(samples.size()-1);
             for(size_t i=1;i<samples.size();++i)
                 samples[i]=samples[i-1]+std::hypot(step,bridgeX(i*step)-bridgeX((i-1)*step));
             return samples;
@@ -73,10 +74,10 @@ public:
     }
     void begin() { if(!started) {*this=OfficeRoadPuzzles{};started=true;} }
     glm::vec3 carEye() const {
-        if(stage==Stage::Bridge) return {leftEye,-40,-180};
-        if(stage==Stage::BridgeDrive) return {bridgeX(travel),-40,-180-travel};
-        if(stage==Stage::Billboard) return {-31,-40,-215-parkingOffset};
-        const float z=-215-travel;
+        if(stage==Stage::Bridge) return {leftEye,-40,bridgeStopZ};
+        if(stage==Stage::BridgeDrive) return {bridgeX(travel),-40,bridgeStopZ-travel};
+        if(stage==Stage::Billboard) return {-31,-40,billboardStopZ};
+        const float z=posterOriginZ-travel;
         return {coastX(z),-40,z};
     }
     glm::vec3 eye() const {
@@ -91,7 +92,7 @@ public:
     float coastHeading() const {
         if(stage==Stage::BridgeDrive) return std::atan2(bridgeX(travel+.05f)-bridgeX(travel-.05f),.1f);
         if(stage!=Stage::BillboardDrive && stage!=Stage::Complete) return 0;
-        const float z=-215-travel;
+        const float z=posterOriginZ-travel;
         return std::atan2(coastX(z-.05f)-coastX(z+.05f),.1f);
     }
     glm::vec3 direction() const {const float yaw=lookYaw+coastHeading();return {std::sin(yaw)*std::cos(lookPitch),std::sin(lookPitch),-std::cos(yaw)*std::cos(lookPitch)}; }
@@ -104,7 +105,7 @@ public:
         return posterCrank;
     }
     glm::vec3 workView() const {
-        return stage==Stage::Bridge?glm::vec3(leftEye,officeCity::ground,-195.5f):boardCenter;
+        return stage==Stage::Bridge?glm::vec3(leftEye,officeCity::ground,bankZ-7.5f):boardCenter;
     }
     bool crankInReach() const {
         return stage==Stage::Billboard && onFoot && !billboardOpen &&
@@ -120,7 +121,7 @@ public:
     }
     bool aims(glm::vec3 at,float reach=2.6f) const {auto d=at-eye();return glm::length(d)<reach && glm::dot(glm::normalize(d),direction())>.94f;}
     bool footClear(glm::vec3 p) const {
-        const float front=stage==Stage::Bridge?-201.f:-225.f,back=stage==Stage::Bridge?-170.f:-211.f;
+        const float front=stage==Stage::Bridge?bankZ-13.f:roadEndZ-3.f,back=stage==Stage::Bridge?bridgeStopZ+10.f:roadEndZ+11.f;
         if(p.x< (stage==Stage::Bridge?-38.f:-32.8f) || p.x> -25.7f || p.z<front || p.z>back) return false;
         const auto c=carEye();if(std::abs(p.x-(c.x+.35f))<1.28f && std::abs(p.z-c.z)<2.5f) return false;
         if(onFoot) {
@@ -128,7 +129,7 @@ public:
             const float t=glm::clamp(glm::dot(at-a,b-a)/glm::dot(b-a,b-a),0.f,1.f);
             if(glm::distance(at,a+(b-a)*t)<.23f)return false;
         }
-        if(stage==Stage::Bridge && p.z< -187.5f && p.x< -27.2f) return false;
+        if(stage==Stage::Bridge && p.z<bankZ+.5f && p.x< -27.2f) return false;
         if(stage==Stage::Billboard && p.z<roadEndZ+.25f && p.x< -27.6f) return false;
         if(stage==Stage::Billboard && glm::distance(glm::vec2(p.x,p.z),glm::vec2(control().x,control().z))<.42f) return false;
         return true;
@@ -197,9 +198,9 @@ public:
             const float distance=driveTime<ramp?2.5f*driveTime*driveTime/ramp:
                 (driveTime>total-ramp?lengths.back()-2.5f*(total-driveTime)*(total-driveTime)/ramp:5.f*(driveTime-ramp*.5f));
             const size_t i=std::lower_bound(lengths.begin()+1,lengths.end(),distance)-lengths.begin();
-            travel=33.8f/(lengths.size()-1)*(float(i-1)+(distance-lengths[i-1])/(lengths[i]-lengths[i-1]));
-            if(driveTime>=total)travel=33.8f;
-            if(travel>=33.8f){stage=Stage::Billboard;travel=0;}
+            travel=bridgeTravel/(lengths.size()-1)*(float(i-1)+(distance-lengths[i-1])/(lengths[i]-lengths[i-1]));
+            if(driveTime>=total)travel=bridgeTravel;
+            if(travel>=bridgeTravel){stage=Stage::Billboard;travel=0;}
         } else if(stage==Stage::Billboard) {
             if(billboardOpen && roadForm>=1.f && forward>.5f) {
                 stage=Stage::BillboardDrive;travel=parkingOffset;driveTime=0;

@@ -9,7 +9,7 @@ public:
     static constexpr float ramp=2.f, cruiseSeconds=12.f,
         brakeAt=officeCar::sceneAt+ramp+cruiseSeconds,stopAt=brakeAt+ramp,
         turnRadius=5.5f,alleyRadius=4.5f,reverseLength=1.5f+turnRadius*glm::half_pi<float>()+6.5f+
-            alleyRadius*glm::half_pi<float>()+1.f,departureSeconds=18.f;
+            alleyRadius*glm::half_pi<float>()+1.f,departureSeconds=29.f;
     Stage stage=Stage::Approach;
     static constexpr float recognitionTime=.25f;
     float mirrorYaw=-.10f,mirrorPitch=.060f,recognition=0,formation=0,mirrorFocus=0;
@@ -43,7 +43,7 @@ public:
             const float a=glm::half_pi<float>()*((t-.80f)/.15f);
             return {-28.1f-radius*std::sin(a),-40,-175.5f+radius*std::cos(a)};
         }
-        return {-35.6f,-40,glm::mix(-175.5f,-180.f,(t-.95f)/.05f)};
+        return {-35.6f,-40,glm::mix(-175.5f,officeCity::bridgeStopZ,(t-.95f)/.05f)};
     }
     static glm::vec3 departAt(float t) {
         // Parameterize the same collision-tested path by distance. Segment

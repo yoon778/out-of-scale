@@ -37,20 +37,34 @@ int main(int argc,char** argv) {
         }
     }
     check(entryClear,"the turning vehicle clears the dock and the street wall with both axles");
+    const auto harbourLength=OfficeRoadPuzzles::bridgeDistances().back();
+    std::cout<<"Mill to bridge "<<arrival.departureSeconds<<" s, bridge to billboard "<<harbourLength<<" m, "<<harbourLength/5.f+.8f<<" s\n";
+    check(arrival.departureSeconds>=28 && harbourLength/5.f>35,"both legs leave time to drive between puzzles");
+    bool wheelsClear=true;
+    for(float m=28;m<OfficeRoadPuzzles::bridgeTravel;m+=.25f) {
+        const float z=officeCity::bridgeStopZ-m,x=OfficeRoadPuzzles::bridgeX(m);
+        const glm::vec2 forward=glm::normalize(glm::vec2(OfficeRoadPuzzles::bridgeX(m+.1f)-OfficeRoadPuzzles::bridgeX(m-.1f),-.2f));
+        const glm::vec2 right{-forward.y,forward.x};
+        for(float axle:{-2.2f,2.2f}) for(float side:{-.8f,1.45f}) {
+            auto wheel=glm::vec2(x,z)+forward*axle+right*side;
+            wheelsClear &= std::abs(wheel.x-officeCity::roadX-officeCity::quayOffset(wheel.y))<officeCity::halfRoad;
+        }
+    }
+    check(wheelsClear,"both axles stay on the paved harbour bend");
     float slowest=1000,fastest=0;
     for(int i=100;i<900;++i) {
-        const float speed=glm::distance(OfficeTrafficPuzzle::departAt((i+1)/1000.f),OfficeTrafficPuzzle::departAt(i/1000.f))*1000.f/18.f;
+        const float speed=glm::distance(OfficeTrafficPuzzle::departAt((i+1)/1000.f),OfficeTrafficPuzzle::departAt(i/1000.f))*1000.f/OfficeTrafficPuzzle::departureSeconds;
         slowest=std::min(slowest,speed);fastest=std::max(fastest,speed);
     }
     check(fastest/slowest<1.08f,"automatic bypass cruises evenly through old segment boundaries");
-    check(glm::distance(OfficeTrafficPuzzle::departAt(.001f),OfficeTrafficPuzzle::departAt(0))*1000.f/18.f<.1f &&
-          glm::distance(OfficeTrafficPuzzle::departAt(1),OfficeTrafficPuzzle::departAt(.999f))*1000.f/18.f<.1f,
+    check(glm::distance(OfficeTrafficPuzzle::departAt(.001f),OfficeTrafficPuzzle::departAt(0))*1000.f/OfficeTrafficPuzzle::departureSeconds<.1f &&
+          glm::distance(OfficeTrafficPuzzle::departAt(1),OfficeTrafficPuzzle::departAt(.999f))*1000.f/OfficeTrafficPuzzle::departureSeconds<.1f,
           "automatic bypass starts and arrives at near-zero speed");
     for(int fps:{30,60,144}) {
         OfficeRoadPuzzles ride;ride.begin();ride.bridgeLocked=true;ride.bridgeForm=1;
         ride.update(1.f/fps,1,0);
         auto previous=ride.eye();float first=0,last=0,peak=0;
-        for(int i=0;i<fps*10 && ride.stage==OfficeRoadPuzzles::Stage::BridgeDrive;++i) {
+        for(int i=0;i<fps*(int(ride.bridgeDistances().back()/5.f)+3) && ride.stage==OfficeRoadPuzzles::Stage::BridgeDrive;++i) {
             ride.update(1.f/fps,0,0);
             const float speed=glm::distance(ride.eye(),previous)*fps;
             if(i==0)first=speed;last=speed;peak=std::max(peak,speed);previous=ride.eye();
@@ -58,7 +72,7 @@ int main(int argc,char** argv) {
         if(first>=.2f || last>=.2f || peak<=4.9f || peak>=5.05f)
             std::cerr<<"bridge speeds at "<<fps<<" fps: "<<first<<", "<<peak<<", "<<last<<'\n';
         check(first<.2f && last<.2f && peak>4.9f && peak<5.05f,"bridge eases both ends but retains cruise speed");
-        check(ride.stage==OfficeRoadPuzzles::Stage::Billboard && glm::distance(ride.eye(),glm::vec3(-31,-40,-213.8f))<.001f,
+        check(ride.stage==OfficeRoadPuzzles::Stage::Billboard && glm::distance(ride.eye(),glm::vec3(-31,-40,ride.billboardStopZ))<.001f,
               "bridge eased arrival keeps the exact next puzzle position");
         ride=OfficeRoadPuzzles{};ride.begin();ride.onFoot=true;ride.boarding=.65f;
         check(ride.doorAngle()==0,"exiting starts with a closed door without popping open");
@@ -114,7 +128,7 @@ int main(int argc,char** argv) {
         for(int i=0;i<fps*3;++i) p.update(1.f/fps,47,0);
         check(p.reverseSpeed==0 && p.reverseDistance-d<1.2f,"releasing the pedal brakes with bounded runout");
         auto previous=p.eye(47);bool continuous=true,clear=true;
-        for(int i=0;i<fps*40;++i) {
+        for(int i=0;i<fps*(int(p.departureSeconds)+16);++i) {
             const bool goForward=p.reverseDistance>=p.reverseLength;
             p.update(1.f/fps,47,goForward?1.f:-1.f);const auto at=p.eye(47);
             continuous=continuous && glm::distance(previous,at)<.6f;
@@ -134,7 +148,7 @@ int main(int argc,char** argv) {
         }
         check(p.finished() && continuous,"complete continuous bypass");
         check(clear,"car swept corners clear the workshops on both sides of the mural lane and the bypass walls");
-        check(glm::distance(p.eye(47),glm::vec3(-35.6f,-40,-180))<.001f,"same destination across fps");
+        check(glm::distance(p.eye(47),glm::vec3(-35.6f,-40,officeCity::bridgeStopZ))<.001f,"same destination across fps");
         p=OfficeTrafficPuzzle{};check(!p.connected && !p.finished(),"reset clears puzzle");
     }
     for(int fps:{30,60,144}) {
@@ -150,7 +164,7 @@ int main(int argc,char** argv) {
             if(bridge) {
                 aim(p.workView());p.interact();
                 check(!p.bridgeLocked && !p.bridgeAligned(),"looking from beside the car cannot assemble broken spans");
-                const glm::vec3 approach{p.bridgeView.x,-40,-185.8f};
+                const glm::vec3 approach{p.bridgeView.x,-40,p.bankZ+2.2f};
                 walk(approach);walk(p.bridgeView);aim(p.workView());
                 check(p.bridgeAligned() && !p.bridgeLocked,"two ends and railings coincide only from the catwalk sightline");
                 aim(parked);p.interact();
@@ -159,7 +173,7 @@ int main(int argc,char** argv) {
                 check(p.bridgeLocked && p.bridgeForm>0 && p.bridgeForm<1,"same spans gain depth continuously after confirmation");
                 tick(1);walk(approach);
             } else {
-                walk({-27.f,-40,-219.7f});aim(p.control());p.interact();
+                walk({-27.f,-40,p.roadEndZ+2.3f});aim(p.control());p.interact();
                 check(p.heldControl!=OfficeRoadPuzzles::Control::None,"walk to and grip the poster crank");
                 p.look(60,0);tick(.15f);
                 check(!p.alignedControl() && p.inkReach()==0,"partial rotation cannot create an external road");
@@ -172,7 +186,7 @@ int main(int argc,char** argv) {
             walk(parked+glm::vec3(2.5f,0,-.42f));aim(p.door());p.interact();tick(1);
             check(!p.onFoot && std::abs(p.lookYaw)<.001f,"return via the door facing the road");
             p.update(1.f/fps,1,0);auto previous=p.eye();bool smooth=true;
-            for(int i=0;i<fps*(bridge?10:16);++i) {
+            for(int i=0;i<fps*(bridge?int(p.bridgeDistances().back()/5.f)+3:16);++i) {
                 p.update(1.f/fps,0,0);smooth &= glm::distance(previous,p.eye())<.26f;previous=p.eye();
                 if(bridge && p.travel>8.f && p.travel<23.f) smooth &= std::abs(p.carEye().x-p.leftEye)<.001f;
             }
@@ -202,7 +216,7 @@ int main(int argc,char** argv) {
             road.boarding=frame.first;roadShot(frame.second);
         }
         road=OfficeRoadPuzzles{};road.begin();
-        roadShot("10-broken-bridge.ppm");road.onFoot=true;road.foot={-27.f,-40,-186};
+        roadShot("10-broken-bridge.ppm");road.onFoot=true;road.foot={-27.f,-40,road.bankZ+2.f};
         const auto inspectionGaze=glm::normalize(road.workView()-road.foot);
         road.lookYaw=std::atan2(inspectionGaze.x,-inspectionGaze.z);road.lookPitch=std::asin(inspectionGaze.y);roadShot("11-inspection.ppm");
         road.foot={road.bridgeView.x,-40,road.bridgeView.z+2.1f};
@@ -215,9 +229,12 @@ int main(int argc,char** argv) {
         road.bridgeLocked=true;road.bridgeForm=1;roadShot("25-bridge-solid.ppm");
         road.onFoot=false;road.lookYaw=road.lookPitch=0;roadShot("12-bridge-ready.ppm");
         road.stage=OfficeRoadPuzzles::Stage::BridgeDrive;road.travel=15;
-        roadShot("27-bridge-crossing.ppm");road.travel=0;
+        roadShot("27-bridge-crossing.ppm");
+        road.travel=68;roadShot("30-quay-front.ppm");
+        road.travel=108;road.lookYaw=.78f;roadShot("31-quay-water.ppm");
+        road.travel=0;road.lookYaw=0;
         road.stage=OfficeRoadPuzzles::Stage::Billboard;roadShot("13-billboard-flat.ppm");
-        road.onFoot=true;road.foot={-27,-40,-224};road.lookYaw=-.9f;roadShot("14-billboard-side.ppm");
+        road.onFoot=true;road.foot={-27,-40,road.roadEndZ-2.f};road.lookYaw=-.9f;roadShot("14-billboard-side.ppm");
         road.onFoot=false;road.lookYaw=0;road.boardAngle=0;roadShot("15-painting-aligned.ppm");
         road.billboardOpen=true;road.roadForm=1;road.stage=OfficeRoadPuzzles::Stage::BillboardDrive;road.travel=9;roadShot("16-painting-open.ppm");
         road.travel=42;road.lookYaw=.55f;roadShot("17-model-desk.ppm");
@@ -269,7 +286,7 @@ int main(int argc,char** argv) {
         p.update(.05f,47,-1);
         p.reverseDistance=12;shot("06-reversing.ppm");
         p.stage=OfficeTrafficPuzzle::Stage::Departing;p.departure=10;p.lookYaw=1.4f;p.lookPitch=0;shot("07-bypassed.ppm");
-        p.lookYaw=0;p.departure=18;shot("08-exit.ppm");
+        p.lookYaw=0;p.departure=p.departureSeconds;shot("08-exit.ppm");
     }
     glfwDestroyWindow(window);glfwTerminate();std::cout<<checks<<" checks, "<<failures<<" failures\n";return failures?1:0;
 }

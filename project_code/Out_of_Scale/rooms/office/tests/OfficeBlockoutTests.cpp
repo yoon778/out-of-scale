@@ -1091,12 +1091,12 @@ void officePoll() {
                     } else if(r.heldControl!=OfficeRoadPuzzles::Control::None) {
                         if(r.alignedControl()) press(GLFW_KEY_E);else mouse(-r.boardAngle/.0025f,0);
                     } else if(done) {
-                        if(bridge && r.foot.z< -187.f) walkTo({r.bridgeView.x,-40,-185.8f});
+                        if(bridge && r.foot.z<r.bankZ+1.f) walkTo({r.bridgeView.x,-40,r.bankZ+2.2f});
                         else if(walkTo(r.carEye()+glm::vec3(2.5f,0,-.42f))){aimCar(r.door());press(GLFW_KEY_E);}
                     } else if(bridge) {
-                        if(r.foot.x< -27.05f) walkTo({r.bridgeView.x,-40,-185.8f});
+                        if(r.foot.x< -27.05f) walkTo({r.bridgeView.x,-40,r.bankZ+2.2f});
                         else if(walkTo(r.bridgeView)){aimCar(r.workView());press(GLFW_KEY_E);}
-                    } else if(walkTo(glm::vec3(-27,-40,-219.7f))) {
+                    } else if(walkTo(glm::vec3(-27,-40,r.roadEndZ+2.3f))) {
                         aimCar(r.control());press(GLFW_KEY_E);
                     }
                 }

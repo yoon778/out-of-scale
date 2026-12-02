@@ -214,8 +214,10 @@ inline void draw(const glm::mat4& projection,float time,const OfficeTrafficPuzzl
     glClearColor(.43f,.5f,.53f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     officeCar::drawRoad(vp,eye,boxes,hud,time,true);
     scenery(vp,eye,time,state,boxes,hud);
-    if(state.stage==OfficeTrafficPuzzle::Stage::Departing && eye.z < -153.f)
+    if(state.stage==OfficeTrafficPuzzle::Stage::Departing && eye.z < -153.f) {
+        officeRoadDraw::quay(vp,eye,boxes,hud);
         officeRoadDraw::bridge(vp,eye,OfficeRoadPuzzles{},boxes,hud);
+    }
     const auto model=state.model(time);officeCar::drawCar(vp,eye,time,boxes,hud,&model,0,1,state.wheelTurn(time));
     hud.begin(vp,eye);
     auto mount=center-state.heading(time)*.23f;

@@ -7,7 +7,12 @@
 // fixed; nearby curbs, shop fronts and lamps provide parallax from the car seat.
 namespace officeCity {
 inline constexpr float ground=-41.65f,roadX=-34.2f,halfRoad=6.5f;
-inline constexpr float terminusZ=-222.f;
+inline constexpr float bridgeStopZ=-234.f,nearBankZ=bridgeStopZ-8.f,farBankZ=nearBankZ-15.f;
+inline constexpr float terminusZ=farBankZ-159.f;
+inline float quayOffset(float z) {
+    const float metres=farBankZ-z;
+    return 23.f*(glm::smoothstep(9.f,62.f,metres)-glm::smoothstep(87.f,143.f,metres));
+}
 inline constexpr std::array<float,2> junctions{{-112,-168}};
 struct Building { float x,z,w,d,h; int style; };
 inline constexpr std::array<Building,18> buildings{{
@@ -37,21 +42,20 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,floa
     auto box=[&](glm::vec3 p,glm::vec3 size,glm::vec3 c) { p.y+=ground;boxes.drawBox(p,size,c); };
     const glm::vec3 asphalt{.17f,.21f,.23f},paving{.45f,.47f,.45f},white{.78f,.79f,.72f};
     if(puzzles) {
-        box({-34,-.7f,-122},{145,1,132},{.21f,.27f,.27f});
-        box({-34,-.73f,-222.f},{145,1,38},{.44f,.46f,.34f});
-        box({roadX,-.1f,-122},{13,.2f,132},asphalt);
-        box({roadX,-.1f,(-203.f+terminusZ)*.5f},{13,.2f,-203.f-terminusZ},asphalt);
+        box({-34,-.7f,(nearBankZ-56.f)*.5f},{145,1,-56.f-nearBankZ},{.21f,.27f,.27f});
+        box({-34,-.73f,(farBankZ+terminusZ-20.f)*.5f},{145,1,farBankZ-terminusZ+20.f},{.44f,.46f,.34f});
+        box({roadX,-.1f,(nearBankZ-56.f)*.5f},{13,.2f,-56.f-nearBankZ},asphalt);
         // A small turning bay and its platform close the last bus stop.
-        box({-43.f,-.10f,-217.f},{6.f,.2f,10.f},asphalt);
-        box({-46.8f,.10f,-217.f},{1.8f,.40f,11.f},paving);
-        for(float z:{-220.7f,-213.3f}) box({-45.1f,.02f,z},{1.8f,.025f,.10f},white);
+        box({-43.f,-.10f,terminusZ+5.f},{6.f,.2f,10.f},asphalt);
+        box({-46.8f,.10f,terminusZ+5.f},{1.8f,.40f,11.f},paving);
+        for(float z:{terminusZ+1.3f,terminusZ+8.7f}) box({-45.1f,.02f,z},{1.8f,.025f,.10f},white);
         for(float x:{-40.f,-38.f,-36.f,-26.f}) {
             box({x,.30f,terminusZ-.12f},{.18f,.65f,.18f},{.33f,.38f,.38f});
             box({x,.49f,terminusZ-.12f},{.19f,.10f,.19f},{.97f,.78f,.36f});
         }
         box({roadX,.012f,terminusZ+.15f},{12.8f,.026f,.24f},{.48f,.49f,.44f});
-        box({-34,-4.1f,-195.5f},{145,.2f,15},{.16f,.36f,.4f});
-        for(float x:{-66.f,-4.f}) box({x,-.7f,-195.5f},{50,1,15},{.21f,.27f,.27f});
+        box({-34,-4.1f,nearBankZ-7.5f},{145,.2f,15},{.16f,.36f,.4f});
+        for(float x:{-66.f,-4.f}) box({x,-.7f,nearBankZ-7.5f},{50,1,15},{.21f,.27f,.27f});
     } else {
         box({-34,-.7f,-145},{145,1,230},{.21f,.27f,.27f});
         box({roadX,-.1f,-143},{13,.2f,174},asphalt);
@@ -86,28 +90,19 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,floa
         for(const auto span:std::array<glm::vec2,3>{{{-67,-106},{-118,-162},{-174,-230}}}) {
             const float mid=(span.x+span.y)*.5f,len=std::abs(span.y-span.x);
             if(puzzles && span.y== -230) {
-                for(auto segment:std::array<glm::vec2,2>{{{-174,-188},{-203,side>0?terminusZ:-212.f}}}) {
-                    const float z=(segment.x+segment.y)*.5f,l=std::abs(segment.x-segment.y);
-                    box({x,.1f,z},{3.4f,.2f,l},paving);
-                    box({roadX+side*6.6f,.17f,z},{.22f,.34f,l},{.63f,.65f,.61f});
-                }
+                const float len=-174.f-nearBankZ,z=(-174.f+nearBankZ)*.5f;
+                box({x,.1f,z},{3.4f,.2f,len},paving);
+                box({roadX+side*6.6f,.17f,z},{.22f,.34f,len},{.63f,.65f,.61f});
                 continue;
             }
             box({x,.1f,mid},{3.4f,.2f,len},paving);
             box({roadX+side*6.6f,.17f,mid},{.22f,.34f,len},{.63f,.65f,.61f});
         }
     }
-    for(float z=-67;z> -230;z-=6) if(!intersection(z,3) && (!puzzles || z> -185)) {
+    for(float z=-67;z>(puzzles?nearBankZ+2.f:-230.f);z-=6) if(!intersection(z,3)) {
         if(puzzles && z>=-147.f) continue;
         for(float x:{roadX-.14f,roadX+.14f}) box({x,.012f,z},{.09f,.022f,3},{.9f,.71f,.32f});
         for(float side:{-1.f,1.f}) box({roadX+side*5.9f,.012f,z},{.1f,.022f,5.8f},white);
-    }
-    if(puzzles) {
-        // Match the two edges and the dash rhythm printed on the coastal road.
-        for(float x:{-34.10f,-27.80f})
-            box({x,.012f,(-203.f+terminusZ)*.5f},{.10f,.018f,-203.f-terminusZ},{.84f,.84f,.71f});
-        for(float z=-206.5f;z>terminusZ+1.5f;z-=6)
-            box({-31,.018f,z},{.12f,.018f,3.f},{.87f,.73f,.42f});
     }
     for(float j:junctions) {
         if(puzzles && j==-112.f) continue;
@@ -160,10 +155,9 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,floa
         box({b.x+face*(b.w*.5f+.3f),3.3f,b.z},{.7f,.45f,b.d*.8f},
             b.style%2?glm::vec3(.59f,.37f,.24f):glm::vec3(.25f,.51f,.48f));
     }
-    for(float z=-76;z> -225;z-=18) {
-        if(intersection(z,5) || (puzzles && z< -174 && z> -206)) continue;
+    for(float z=-76;z>(puzzles?nearBankZ+3.f:-225.f);z-=18) {
+        if(intersection(z,5)) continue;
         for(float side:{-1.f,1.f}) {
-            if(puzzles && z< -215.f && side>0) continue; // The last lamp stands at the bus bay.
             const float x=roadX+side*7.4f;
             box({x,2.8f,z},{.13f,5.6f,.13f},{.23f,.28f,.29f});
             box({x-side*.8f,5.5f,z},{1.6f,.12f,.14f},{.31f,.35f,.35f});

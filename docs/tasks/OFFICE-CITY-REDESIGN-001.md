@@ -133,3 +133,10 @@
 - 김새누 회사 구간 / Codex, `saenu`. 도로에 갑자기 나타나는 그림 같다는 피드백을 반영했다. 접근로에서 동천방직의 톱날 지붕과 띠 두른 굴뚝을 먼저 지나고 같은 풍경을 담장의 낡은 그림으로 다시 만난다. 하역 경사면을 차도 밖으로 옮기고, 마당길을 그림과 비슷한 흙빛으로 칠했다. 그림 가장자리는 닳은 페인트 사이로 실제 담장이 비친다.
 - 수정 파일은 `project_code/Out_of_Scale/rooms/office/OfficeTrafficDraw.h`, `OfficeTrafficPuzzle.h`, 같은 모듈의 `README.md`, `rooms/school/SchoolRenderer.{h,cpp}`, `docs/office-city-illusion-puzzles.md`, 이 기록이다. 벽화만 인쇄 이미지의 페인트 혼합 옵션을 사용한다.
 - Visual Studio Debug x64 도시 검사에서 30·60·144fps의 룸미러 조절·실물화·후진·골목 통과를 확인했다. 운전석에서 본 실물화 전후 화면을 비교했다. 자연스러움은 사용자 플레이 확인 전이다. 기능 단위 로컬 커밋, 원격 푸시·통합 미수행.
+
+## 2026-12-03 · 수로 이전 시내와 해안 종점까지의 주행 연장
+
+- 김새누 회사 구간 / Codex, `saenu`. 퍼즐 간 주행이 짧다는 피드백을 반영했다. 수로를 54m 더 멀리 옮겼다. 골목 전진부터 다리까지 기본 주행을 18초에서 29초로 늘렸다. 다리에서 광고까지 창고 부두를 지나 물가로 나오는 완만한 S자 도로를 놓고 버스 종점, 크랭크, 광고 속 모형 세계를 함께 옮겼다. 가속·제동을 포함한 두 번째 구간은 186.135m, 38.027초다.
+- 수정 파일은 `project_code/Out_of_Scale/rooms/office/`의 `OfficeCityStreet.h`, `OfficeRoadPuzzles.h`, `OfficeRoadDraw.h`, `OfficeTrafficPuzzle.h`, `OfficeTrafficDraw.h`, `tests/OfficeTrafficTests.cpp`, `tests/OfficeBlockoutTests.cpp`, `README.md`와 `illusion-escape-game-plan.md`, `docs/office-city-illusion-puzzles.md`, 이 기록이다. 공통 입력·방 전환에는 변경이 없다.
+- Visual Studio Debug x64에서 30·60·144fps의 세 퍼즐, 하차·복귀, 정차점, 해안도로 바퀴 위치와 렌더 캡처를 포함해 10,753개 검사 통과. 검사 진입점을 제거한 기본 프로젝트를 다시 빌드했다. F5 실행 후 타이틀에서 F6으로 새 도로 구간 진입 확인. 전체 사무실 처음부터의 통합 플레이와 사용자의 체감 평가는 미확인.
+- 기능 단위 로컬 커밋. 원격 푸시와 main 통합 미수행.
