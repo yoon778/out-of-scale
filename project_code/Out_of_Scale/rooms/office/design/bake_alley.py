@@ -3,20 +3,20 @@ from math import cos, pi, sin
 from projection_mesh import save
 
 # Surface tags are consumed by OfficeTrafficDraw.
-YARD, PLINTH, WALL_PAINT, ENTRANCE = 0, 1, 2, 3
+YARD, PLINTH, WALL_PAINT, ENTRANCE, WORKSHOP = range(5)
 
 G = -41.65
 
 
 def alley():
     def floor(x0, x1, z0, z1, h, colour):
-        return (YARD, [(x0,G+h,z0),(x0,G+h,z1),(x1,G+h,z1),(x1,G+h,z0)], colour)
+        return (WORKSHOP if h>1 else YARD, [(x0,G+h,z0),(x0,G+h,z1),(x1,G+h,z1),(x1,G+h,z0)], colour)
 
     def end_wall(x, z0, z1, h0, h1, colour):
-        return (YARD, [(x,G+h0,z0),(x,G+h0,z1),(x,G+h1,z1),(x,G+h1,z0)], colour)
+        return (WORKSHOP, [(x,G+h0,z0),(x,G+h0,z1),(x,G+h1,z1),(x,G+h1,z0)], colour)
 
     def side_wall(z, x0, x1, h0, h1, colour):
-        return (YARD, [(x0,G+h0,z),(x0,G+h1,z),(x1,G+h1,z),(x1,G+h0,z)], colour)
+        return (WORKSHOP, [(x0,G+h0,z),(x0,G+h1,z),(x1,G+h1,z),(x1,G+h0,z)], colour)
 
     stone=(.64,.59,.48)
     shadow=(.16,.21,.23)

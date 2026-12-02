@@ -63,6 +63,7 @@ uniform sampler2D artwork;
 uniform mat3 artworkInverse;
 uniform vec4 artworkFrame;
 uniform float opacity;
+uniform float masonryAmount;
 out vec4 pixel;
 void main() {
     if (dot(vec4(world,1),clipPlane)<0) discard;
@@ -79,17 +80,7 @@ void main() {
         return;
     }
     if(mode==3) { pixel=vec4(tint,1); return; }
-    if(mode==8 || mode==9) {
-        float coverage=1.0;
-        if(mode==9) {
-            // Worn pigment gives way to the underlying masonry along the perimeter.
-            vec2 uv=min(texCoord,1.0-texCoord)*vec2(3.9,1);
-            float wear=.012*sin(59.0*texCoord.x)+.009*sin(77.0*texCoord.y+9.0*texCoord.x);
-            coverage=.88*smoothstep(.004,.093,min(uv.x,uv.y)+wear);
-            if(coverage<.01) discard;
-        }
-        pixel=vec4(texture(image,texCoord).rgb,coverage); return;
-    }
+    if(mode==8) { pixel=vec4(texture(image,texCoord).rgb,1); return; }
     if(mode==7) {
         float radius=length(texCoord*2.0-1.0);
         float alpha=0.215*(1.0-smoothstep(0.12,1.0,radius));
@@ -150,6 +141,24 @@ void main() {
     if(tint.r>tint.g*1.22 && tint.g>tint.b*1.17) {
         float grain=sin(world.x*73+sin(world.z*17)*0.6)*sin(world.z*4.2);
         c*=0.98+grain*0.025;
+    }
+    if(mode==9) {
+        // Use the original wall coordinates on every piece until it acquires depth.
+        vec3 ray=world-projectorOrigin;
+        vec2 wall=projectorOrigin.zy+ray.zy*((slidePlane-projectorOrigin.x)/max(ray.x,.001));
+        vec2 courses=wall/vec2(.77,.27);
+        float row=floor(courses.y);
+        courses.x+=.5*mod(row,2.0);
+        vec2 cell=floor(courses), edge=.5-abs(fract(courses)-.5);
+        vec2 aa=clamp(fwidth(wall)/vec2(.77,.27),vec2(.002),vec2(.17));
+        vec2 face=smoothstep(vec2(.009,.027)-aa,vec2(.009,.027)+aa,edge);
+        float variation=fract(sin(dot(cell,vec2(39.7,17.3)))*1397.1);
+        float brush=sin(19.0*wall.y+.7*sin(5.2*wall.x))*sin(7.0*wall.x+2.3*wall.y);
+        float chips=smoothstep(.65,.96,brush)*(.18+.28*variation);
+        vec3 clay=vec3(.54,.45,.36)*(.93+.13*variation);
+        vec3 pigment=mix(tint*(.96+.07*variation+.021*brush),clay,.13+chips);
+        vec3 masonry=mix(vec3(.46,.425,.36),pigment,face.x*face.y);
+        c=mix(c,masonry,masonryAmount);
     }
     float haze=clamp(length(world-eye)/40,0,0.10);
     pixel=vec4(mix(c,vec3(0.85,0.82,0.70),haze),opacity);
@@ -537,11 +546,18 @@ void Renderer::label(const std::wstring& text, glm::vec3 c, glm::vec3 r, glm::ve
     auto& texture = textureFor(text);
     drawTexture(texture.id, 1, c, r, u, color, glm::mat4(1));
 }
-void Renderer::printImage(const std::wstring& asset, glm::vec3 c, glm::vec3 r, glm::vec3 u, bool wallPaint) {
+void Renderer::masonryPaint(glm::vec3 projectionEye, float planeX, float amount) {
+    flush();
+    glUniform1i(glGetUniformLocation(program_, "mode"), amount>0 ? 9 : 0);
+    glUniform3fv(glGetUniformLocation(program_, "projectorOrigin"), 1, glm::value_ptr(projectionEye));
+    glUniform1f(glGetUniformLocation(program_, "slidePlane"), planeX);
+    glUniform1f(glGetUniformLocation(program_, "masonryAmount"), amount);
+}
+void Renderer::printImage(const std::wstring& asset, glm::vec3 c, glm::vec3 r, glm::vec3 u) {
     if(!visible(c,glm::abs(r)+glm::abs(u))) return;
     auto [it,added]=printTextures_.try_emplace(asset,0);
     if(added) it->second=loadArtwork(asset);
-    if(it->second) drawTexture(it->second,wallPaint?9:8,c,r,u,{1,1,1},glm::mat4(1));
+    if(it->second) drawTexture(it->second,8,c,r,u,{1,1,1},glm::mat4(1));
 }
 void Renderer::sign(const std::wstring& text, glm::vec3 c, glm::vec3 r, glm::vec3 u) {
     if (!visible(c, glm::abs(r) + glm::abs(u) + glm::vec3(.01f)))

@@ -20,6 +20,22 @@ int main(int argc,char** argv) {
           glm::distance(glm::normalize(forming-designEye),sight)<.0001f &&
           OfficeTrafficPuzzle::wallPoint(farCorner,designEye,1)==farCorner,
           "the painted corner gains depth along its mirror sightline and lands on the driveable bend");
+    for(float t:{0.f,.25f,.5f,.75f,1.f}) {
+        for(float side:{-1.97f,1.97f}) {
+            const glm::vec3 curb{-19,officeCity::ground+.078f,-112+side};
+            const auto nearEdge=glm::mix(arrival.plinthPoint(curb,designEye),curb,t);
+            const auto farEdge=arrival.wallPoint(curb,designEye,t);
+            check(glm::distance(glm::normalize(nearEdge-designEye),glm::normalize(farEdge-designEye))<.00001f,
+                  "painted kerb and loading ramp keep one mirror contour throughout formation");
+        }
+        const glm::vec3 sill{-10.33f,officeCity::ground+4.49f,-116.5f};
+        const auto image=arrival.wallPoint(sill,designEye,t);
+        const auto surface=designEye+(sill-designEye)*((arrival.wallX-designEye.x)/(sill.x-designEye.x));
+        const auto backing=arrival.wallBacking(surface,designEye,t);
+        check(glm::distance(glm::normalize(image-designEye),glm::normalize(sill-designEye))<.00001f &&
+              glm::distance(glm::normalize(backing-designEye),glm::normalize(sill-designEye))<.00001f &&
+              image.x<backing.x,"painted workshop and masonry keep the same sightline without hiding the sill");
+    }
     check(glm::distance(arrival.reverseAt(1),glm::vec3(-14.5f,-40,-106.5f))<.001f &&
           arrival.departAt(0)==arrival.reverseAt(1),"the reversing car follows the inner bend into its turning bay");
     check(arrival.seatEye(officeCar::sceneAt)==officeCar::cityApproachEye &&

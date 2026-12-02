@@ -161,6 +161,11 @@ public:
         // A thin relief separates paint layers. Inverse depth preserves straight edges.
         return eye+ray*(distance/glm::mix(ray.x,distance,.022f+.978f*depth));
     }
+    static glm::vec3 wallBacking(glm::vec3 point,glm::vec3 eye,float depth) {
+        // Only the masonry behind the opening recedes. Keep its outline fixed in the mirror.
+        const auto ray=point-eye;
+        return eye+ray*glm::mix(1.f,(-9.8f-eye.x)/ray.x,depth);
+    }
     bool aligned() const {
         const auto eye=virtualEye(mirrorYaw,mirrorPitch),designEye=virtualEye(0,0);
         const auto center=mirrorCenter(stopAt),normal=glassNormal(mirrorYaw,mirrorPitch);

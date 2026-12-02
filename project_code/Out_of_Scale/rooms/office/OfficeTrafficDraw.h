@@ -6,25 +6,35 @@ namespace officeTrafficDraw {
 inline constexpr glm::vec2 mirrorHalfSize{.36f,.16f};
 // The near slab and the repair paint are fixed world geometry, seen by both cameras.
 inline void alley(school::Renderer& hud,const OfficeTrafficPuzzle& state,float depth) {
-    enum Layer { Yard, Plinth, WallPaint, Entrance };
+    enum Layer { Yard, Plinth, WallPaint, Entrance, Workshop };
     static const struct {int layer;glm::vec3 a,b,c,d,color;} surfaces[]={
 #include "OfficeAlleyMesh.inc"
     };
     const auto eye=state.virtualEye(0,0);
-    for(const auto& face:surfaces) {
-        auto point=[&](glm::vec3 p) {
-            if(face.layer==Entrance) {
-                const glm::vec3 lip{-25.f,p.y,glm::clamp(p.z,-114.35f,-109.65f)};
-                return glm::mix(state.plinthPoint(lip,eye),p,depth);
-            }
-            if(face.layer==Plinth) return glm::mix(state.plinthPoint(p,eye),p,depth);
-            if(face.layer==WallPaint) return state.wallPoint(p,eye,depth);
-            return p;
-        };
-        // The path starts in the same dusty umber and ochre as the painted factory yard.
-        const glm::vec3 pigment=face.color*glm::vec3(.65f,.56f,.47f)+glm::vec3(.31f,.24f,.15f);
-        const auto color=face.layer==Yard?face.color:glm::mix(pigment,face.color,depth);
-        quadmesh::face(hud,point(face.a),point(face.b),point(face.c),point(face.d),color);
+    // The asphalt forecourt and the ramp stay mineral surfaces. Mortar belongs only
+    // to the workshop elevation and the part of the road actually painted on it.
+    for(bool onWall:{false,true}) {
+        hud.masonryPaint(eye,state.wallX,onWall?1.f-depth:0.f);
+        for(const auto& face:surfaces) {
+            if((face.layer==Workshop || face.layer==WallPaint)!=onWall) continue;
+            auto point=[&](glm::vec3 p) {
+                if(face.layer==Entrance) {
+                    const glm::vec3 lip{-25.f,p.y,glm::clamp(p.z,-114.35f,-109.65f)};
+                    return glm::mix(state.plinthPoint(lip,eye),p,depth);
+                }
+                if(face.layer==Plinth) return glm::mix(state.plinthPoint(p,eye),p,depth);
+                if(face.layer==WallPaint || face.layer==Workshop) return state.wallPoint(p,eye,depth);
+                return p;
+            };
+            // Lime, red oxide and faded blue-green make up the mill sign painter's palette.
+            const bool warm=face.color.r>face.color.g*1.18f;
+            const auto ink=warm ? glm::mix(glm::vec3(.65f,.60f,.49f),glm::vec3(.64f,.36f,.25f),
+                                          glm::clamp((face.color.r-face.color.g)*2.2f,0.f,.65f)) :
+                           face.color.r>.65f ? glm::vec3(.88f,.79f,.58f) :
+                           face.color.g>.47f ? glm::vec3(.48f,.63f,.59f) : glm::vec3(.33f,.43f,.42f);
+            const auto color=face.layer==Yard?face.color:glm::mix(ink,face.color,depth);
+            quadmesh::face(hud,point(face.a),point(face.b),point(face.c),point(face.d),color);
+        }
     }
     hud.flush();
 }
@@ -91,22 +101,57 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTra
     hud.flush();
     boxes.begin(vp);
     const float depth=glm::smoothstep(0.f,1.f,state.formation);
-    // Carry the artwork all the way to the workshop elevation as the yard acquires depth.
-    const float wallDepth=glm::mix(state.wallX,-10.40f,depth);
-    constexpr float wallMidZ=-112.45f, wallWidth=15.9f;
-    const glm::vec3 concrete{.42f,.47f,.45f};
-    box({wallDepth+.10f,2.15f,wallMidZ},{.20f,4.3f,wallWidth},concrete);
+    const auto designEye=state.virtualEye(0,0);
+    const glm::vec3 limewash{.65f,.60f,.49f},oxide{.62f,.34f,.23f},blue{.29f,.41f,.40f};
     hud.begin(vp,eye);
-    hud.printImage(L"mill-district-mural.png",{wallDepth-.016f,ground+2.20f,wallMidZ},
-                   {0,0,wallWidth*.5f-.06f},{0,2.04f,0},true);
-    boxes.begin(vp);
-    // Expansion joints and a low, unpainted footing keep the art on the concrete.
-    for(float z:{-117.3f,-113.4f,-109.5f,-106.3f})
-        box({wallDepth-.024f,2.15f,z},{.009f,4.28f,.013f},concrete*.80f);
-    box({wallDepth-.04f,.073f,wallMidZ},{.11f,.146f,wallWidth},{.34f,.37f,.34f});
+    hud.masonryPaint(designEye,state.wallX,1.f);
+    auto wallPoint=[&](float z,float y,float inset=0.f){return glm::vec3(state.wallX-inset,ground+y,z);};
+    constexpr float fixedFace=.31f;
+    auto panel=[&](float from,float to,float height,bool opening) {
+        auto p=[&](float z,float h) {
+            const auto at=wallPoint(z,h,opening?0.f:fixedFace);
+            return opening?state.wallBacking(at,designEye,depth):at;
+        };
+        quadmesh::face(hud,p(from,0),p(to,0),p(to,height),p(from,height),limewash);
+        if(!opening) {
+            const auto cap=limewash*.85f;
+            quadmesh::face(hud,p(from,height),p(to,height),wallPoint(to,height),wallPoint(from,height),cap);
+            for(float end:{from,to})
+                quadmesh::face(hud,p(end,0),p(end,height),wallPoint(end,height),wallPoint(end,0),cap);
+        }
+    };
+    // Keep the two ends of the factory boundary and the painted maker's mark in place.
+    panel(-120.4f,-117.45f,3.42f,false);
+    panel(-107.55f,-104.5f,3.42f,false);
+    panel(-117.45f,-107.55f,3.42f,true);
+    auto stroke=[&](glm::vec2 a,glm::vec2 b,float width,glm::vec3 color) {
+        const auto n=glm::normalize(glm::vec2(a.y-b.y,b.x-a.x))*width*.5f;
+        auto p=[&](glm::vec2 v){return wallPoint(v.x,v.y,fixedFace+.012f);};
+        quadmesh::face(hud,p(a-n),p(b-n),p(b+n),p(a+n),color);
+    };
+    // A yarn spool and loose thread, painted on the brick itself. Leave the sky bare.
+    stroke({-119.65f,1.13f},{-119.64f,2.48f},.065f,oxide);
+    stroke({-118.66f,1.08f},{-118.66f,2.42f},.065f,oxide);
+    for(float h:{1.04f,2.52f}) stroke({-119.88f,h},{-118.45f,h-.08f},.15f,oxide);
+    for(int row=0;row<8;++row) {
+        const float h=1.16f+.17f*row;
+        stroke({-119.67f,h},{-118.66f,h+.09f},.13f,row%3==0?oxide:blue);
+    }
+    stroke({-118.66f,1.23f},{-118.20f,.80f},.075f,blue);
+    stroke({-118.20f,.80f},{-117.52f,.85f},.075f,blue);
+    // Sawtooth roof and banded chimney repeat the mill seen on the approach.
+    for(int i=0;i<3;++i) {
+        const float z=-107.43f+.86f*i;
+        stroke({z,1.46f},{z+.73f,1.95f},.13f,blue);
+        stroke({z+.73f,1.95f},{z+.73f,1.47f},.12f,blue);
+    }
+    stroke({-105.03f,1.63f},{-104.95f,2.89f},.24f,oxide);
+    stroke({-105.15f,2.65f},{-104.81f,2.65f},.10f,limewash);
+    hud.flush();
+    hud.label(L"동 천 방 직",wallPoint(-118.94f,2.95f,fixedFace+.022f),
+              {0,0,1.09f},{0,.24f,0},blue);
     // The loading ramp belongs to the recessed mill yard. Its four corners follow
     // the painted lip into the real road, including the pitched masonry sides.
-    const auto designEye=state.virtualEye(0,0);
     std::array<glm::vec3,4> cap{};
     constexpr float padY=officeCity::ground+.045f;
     const glm::vec3 ends[]={{-25,padY,-114.5f},{-19,padY,-114.5f},{-19,padY,-109.5f},{-25,padY,-109.5f}};
@@ -118,6 +163,7 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTra
         const auto a=cap[i],b=cap[(i+1)%4];
         quadmesh::face(hud,a,b,{b.x,ground,b.z},{a.x,ground,a.z},base);
     }
+    hud.flush();
     alley(hud,state,depth);
     boxes.begin(vp);
     box({-12,1.6f,-131},{.3f,3.2f,20},wall);

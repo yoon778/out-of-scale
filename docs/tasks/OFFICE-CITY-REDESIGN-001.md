@@ -140,3 +140,11 @@
 - 수정 파일은 `project_code/Out_of_Scale/rooms/office/`의 `OfficeCityStreet.h`, `OfficeRoadPuzzles.h`, `OfficeRoadDraw.h`, `OfficeTrafficPuzzle.h`, `OfficeTrafficDraw.h`, `tests/OfficeTrafficTests.cpp`, `tests/OfficeBlockoutTests.cpp`, `README.md`와 `illusion-escape-game-plan.md`, `docs/office-city-illusion-puzzles.md`, 이 기록이다. 공통 입력·방 전환에는 변경이 없다.
 - Visual Studio Debug x64에서 30·60·144fps의 세 퍼즐, 하차·복귀, 정차점, 해안도로 바퀴 위치와 렌더 캡처를 포함해 10,753개 검사 통과. 검사 진입점을 제거한 기본 프로젝트를 다시 빌드했다. F5 실행 후 타이틀에서 F6으로 새 도로 구간 진입 확인. 전체 사무실 처음부터의 통합 플레이와 사용자의 체감 평가는 미확인.
 - 기능 단위 로컬 커밋. 원격 푸시와 main 통합 미수행.
+
+## 2026-12-03 · 담에 직접 칠한 공장 그림과 백미러 골목
+
+- 김새누 회사 구간 / Codex, `saenu`. 큰 사진을 담에 붙인 듯하다는 사용자 피드백을 반영했다. 도시 렌더에서 풍경 이미지 한 장을 걷어냈다. 실타래 상표·톱날 지붕·굴뚝을 담 양끝에 칠하고, 중앙의 창틀·처마·연석은 실제 골목의 면을 거울 시선으로 담에 투영해 그렸다. 벽돌 줄눈·회칠·안료 마모가 그림 안으로 이어진다. 근처 하역 경사면과 실제 노면은 각각의 재질을 쓴다.
+- E로 확정하면 바깥 담과 상표는 고정된다. 중앙 담과 골목의 면은 반사 시선을 따라 제 깊이로 움직인다. 맞춘 거울에서는 양쪽 연석과 창틀의 위치가 유지되고, 옆에서 보면 실제 입구가 열린다.
+- 수정 파일은 `project_code/Out_of_Scale/rooms/office/`의 `OfficeTrafficDraw.h`, `OfficeTrafficPuzzle.h`, `OfficeAlleyMesh.inc`, `design/bake_alley.py`, `tests/OfficeTrafficTests.cpp`, `README.md`, 학교 공용 `rooms/school/SchoolRenderer.{h,cpp}`, `docs/office-city-illusion-puzzles.md`, 이 기록이다. 관광 광고판은 기존 이미지 렌더를 사용한다.
+- Visual Studio Debug x64에서 도시 검사 10,768개 통과. 변환 다섯 단계에서 양쪽 연석의 접합과 창틀·담의 투영 위치 및 가림 순서를 확인했다. 실제 렌더의 담 정면, 백미러 정렬·실물화 중간·완료, 옆에서 본 개방 상태를 확인했다. 검사 진입점 복원 후 기본 빌드 및 F5 실행, 타이틀 F6 도시 진입 성공.
+- 사용자 체감 확인 대기. 기능 단위 로컬 커밋, 원격 푸시·main 통합 미수행.
