@@ -98,3 +98,10 @@
 - 변경 파일은 `project_code/Out_of_Scale/rooms/office/` 아래 `OfficeTrafficDraw.h`, `OfficeTrafficPuzzle.h`, `design/bake_alley.py`, `OfficeAlleyMesh.inc`, `tests/OfficeTrafficTests.cpp`, `README.md`와 `docs/office-city-illusion-puzzles.md`, `illusion-escape-game-plan.md`, 이 기록이다.
 - 기본 솔루션 Visual Studio Debug x64에서 도시 검사 9,563개 통과. 실제 렌더러로 닫힌 셔터, 정렬된 룸미러, 실물화 중간·완료 장면을 캡처했다. 첫 캡처에서 바닥이 연석을 가려 셔터 앞 고정 노면과 투영할 노면을 나누고 역깊이 보간을 적용했다. 두 번째 캡처에서 실물화 전후 모퉁이의 윤곽이 같은 자리에 보이는 것을 확인했다. 30·60·144fps 조작·주행 검사를 통과했다.
 - 검사 연결을 제거한 기본 게임을 다시 빌드·실행하고 타이틀·도로·학교에서 F6으로 첫 주행 진입을 확인했다. 처음부터 끝까지의 수동 완주와 사용자 체감은 미확인이다. 경비실·계단 담당 변경과 겹치는 공식 기획서는 도로 문장만 커밋한다. 인계 가능. 기능과 기록은 로컬 커밋에 포함하며 원격 푸시와 main 통합은 미수행이다.
+
+## 2026-12-03 · 평범한 담에 길을 만들고 도로 곡선을 따라 주행
+
+- 김새누 회사 구간 / Codex, `saenu`. 사용자가 요청한 ‘평범한 벽에 길 만들기’와 차량·도로 수정. 셔터와 거울 전용 열림 효과를 제거했다. 콘크리트 단의 직선과 담의 곡선은 같은 월드에 놓인다. 거울에서 양쪽 차선 끝이 겹칠 때 E를 누르면 같은 표면이 실제 노면이 되고 차가 그 자리를 통과한다.
+- 차고 출발부에 반경 10.5m의 진입 커브를 만들었다. 뒤차도 같은 선형을 따른다. 우회로 노면과 차의 궤적이 같은 곡선을 사용하며 기존 교차로로 합류한다. 원형 바퀴, 꺾이는 핸들, 경사진 차창을 추가했다.
+- 변경 경로는 `project_code/Out_of_Scale/rooms/office/` 아래 `OfficeTrafficPuzzle.h`, `OfficeTrafficDraw.h`, `OfficeCarEscape.h`, `design/bake_alley.py`, `OfficeAlleyMesh.inc`, `tests/OfficeTrafficTests.cpp`, `README.md`와 공식 기획서, `docs/office-room-design.md`, `docs/office-city-illusion-puzzles.md`, 이 기록이다.
+- 로컬 Visual Studio Debug x64에서 진입로 양 차축의 경계 통과, 정렬 전 후진 차단, 정렬 확정, 굽은 벽길 후진과 교차로 도착을 확인했다. 단·담·룸미러를 실제 렌더러로 비교했다. 아래 다리 작업과 함께 전체 도시 검사 및 기본 F5 실행을 검증했다. 사용자 체감 미확인. 기능별 로컬 커밋, 원격 푸시·main 통합 미수행.

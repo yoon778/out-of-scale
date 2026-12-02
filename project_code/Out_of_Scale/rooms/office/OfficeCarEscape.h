@@ -7,7 +7,7 @@
 // Boarding transfers straight from the balcony to the city during the fade.
 namespace officeCar {
 inline constexpr float boardSeconds=1.2f,sceneAt=.65f;
-inline constexpr glm::vec3 cityApproachEye{-31.f,-40.f,-56.f};
+inline constexpr glm::vec3 cityApproachEye{-20.5f,-40.f,-48.5f};
 inline constexpr float roofHeight=2.76f;
 inline glm::mat4 driverProjection(glm::mat4 projection,float framing=1.f) {
     // Widen both axes equally so the windshield view keeps its proportions.
@@ -57,7 +57,27 @@ inline bool blocks(glm::vec3 p) {
     const auto q=glm::vec3(glm::inverse(parkedModel())*glm::vec4(officeStairSpace::galleryPoint(p),1));
     return std::abs(q.x)<1.2f && std::abs(q.z)<2.45f && q.y<2.6f;
 }
-inline void drawCar(const glm::mat4& vp,glm::vec3 eye,float,const BoxRenderer& boxes,school::Renderer& hud,const glm::mat4* overrideModel=nullptr,float doorOpen=0,float framing=0) {
+inline float steeringWheel(glm::vec3 before,glm::vec3 center,glm::vec3 after,bool reverse=false) {
+    const auto enter=center-before,leave=after-center;
+    const float distance=(glm::length(enter)+glm::length(leave))*.5f;
+    if(glm::length(enter)<.001f || glm::length(leave)<.001f) return 0.f;
+    const float turn=std::atan2(enter.x*leave.z-enter.z*leave.x,glm::dot(enter,leave));
+    return glm::clamp(std::atan(2.65f*turn/distance)*(reverse?-4.f:4.f),-1.65f,1.65f);
+}
+inline void tire(school::Renderer& hud,glm::vec3 center,float side) {
+    const glm::vec3 outer=center+glm::vec3(side*.12f,0,0),rubber{.10f,.12f,.13f},rim{.51f,.55f,.54f};
+    for(int i=0;i<16;++i) {
+        const float a=i*glm::two_pi<float>()/16,b=(i+1)*glm::two_pi<float>()/16;
+        const glm::vec3 u{0,.34f*std::sin(a),.34f*std::cos(a)},v{0,.34f*std::sin(b),.34f*std::cos(b)};
+        const auto inside=center-glm::vec3(side*.12f,0,0);
+        hud.triangle(inside+u,outer+u,outer+v,rubber);
+        hud.triangle(inside+u,outer+v,inside+v,rubber);
+        hud.triangle(outer,outer+u,outer+v,rubber);
+        const auto hub=outer+glm::vec3(.006f*side,0,0);
+        hud.triangle(hub,hub+u*.52f,hub+v*.52f,rim);
+    }
+}
+inline void drawCar(const glm::mat4& vp,glm::vec3 eye,float,const BoxRenderer& boxes,school::Renderer& hud,const glm::mat4* overrideModel=nullptr,float doorOpen=0,float framing=0,float wheelTurn=0) {
     const auto m=overrideModel?*overrideModel:parkedModel();
     boxes.begin(vp*m);
     const glm::vec3 paint{.14f,.24f,.3f},trim{.08f,.11f,.13f},seatColor{.22f,.25f,.24f};
@@ -77,10 +97,6 @@ inline void drawCar(const glm::mat4& vp,glm::vec3 eye,float,const BoxRenderer& b
         box({0,0,0},glm::mix(glm::vec3(.065f,1.6f,.065f),glm::vec3(.042f,1.55f,.045f),framing),trim);
         boxes.begin(vp*m);
         box({x,glm::mix(1.83f,2.01f,framing),-1.25f},glm::mix(glm::vec3(.065f,1.6f,.065f),glm::vec3(.05f,1.5f,.05f),framing),trim);
-        for(float z:{-1.45f,1.4f}) {
-            box({x,.35f,z},{.22f,.66f,.66f},trim);
-            box({x*1.015f,.35f,z},{.23f,.35f,.35f},{.52f,.55f,.54f});
-        }
         if(x<0 || doorOpen<=0)box({x*1.07f,1.37f,.42f},{.07f,.07f,.28f},{.65f,.67f,.64f});
     }
     for(float x:{-.46f,.46f}) {
@@ -95,6 +111,14 @@ inline void drawCar(const glm::mat4& vp,glm::vec3 eye,float,const BoxRenderer& b
     box({0,.75f,2.12f},{1.2f,.13f,.04f},{.95f,.88f,.61f});
     box({0,.72f,-2.12f},{1.2f,.12f,.04f},{.65f,.12f,.08f});
     hud.begin(vp*m,glm::vec3(glm::inverse(m)*glm::vec4(eye,1)));
+    for(float side:{-1.f,1.f}) for(float z:{-1.45f,1.4f}) tire(hud,{side*.90f,.34f,z},side);
+    const glm::vec3 hub{-.35f,1.25f,.48f};
+    hud.line(hub+glm::vec3(0,-.10f,.30f),hub,.082f,trim);
+    for(float offset:{-.38f,glm::pi<float>()+.38f,-glm::half_pi<float>()}) {
+        const float a=offset-wheelTurn;
+        hud.line(hub,hub+glm::vec3(.215f*std::cos(a),.215f*std::sin(a),0),.032f,trim);
+    }
+    hud.box(hub,{.125f,.08f,.06f},trim);
     for(int i=0;i<24;++i) {
         const float a=i*glm::two_pi<float>()/24,b=(i+1)*glm::two_pi<float>()/24;
         hud.line({-.35f+std::cos(a)*.23f,1.25f+std::sin(a)*.23f,.48f},
@@ -105,6 +129,19 @@ inline void drawCar(const glm::mat4& vp,glm::vec3 eye,float,const BoxRenderer& b
 inline void drawRoad(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,school::Renderer&,float time=0,bool puzzles=false) {
     officeCity::draw(vp,eye,boxes,time,puzzles);
     boxes.begin(vp);
+    if(puzzles) {
+        const float ground=officeCity::ground;
+        boxes.drawBox({-25,ground-.40f,-26},{145,.53f,61},{.42f,.44f,.39f});
+        // The bend leaves a paved depot yard; its perimeter hides the back of the street block.
+        boxes.drawBox({-19,ground-.095f,-48},{52,.16f,16},{.38f,.40f,.37f});
+        boxes.drawBox({-47,ground+2.1f,-48},{.35f,4.2f,19},{.44f,.46f,.42f});
+        boxes.drawBox({-53,ground+5.2f,-48},{11,10.4f,17},{.49f,.39f,.32f});
+        boxes.drawBox({-53,ground+10.42f,-48},{11.35f,.21f,17.4f},{.27f,.30f,.29f});
+        for(float z:{-54.f,-51.f,-48.f,-45.f,-42.f})
+            boxes.drawBox({-47.48f,ground+7.35f,z},{.09f,1.58f,1.8f},{.32f,.43f,.46f});
+        boxes.drawBox({-17,ground+2.05f,-37},{60,4.1f,.38f},{.45f,.48f,.45f});
+        return;
+    }
     boxes.drawBox({-23,-42,-59},{28,.7f,30},{.23f,.27f,.28f});
     boxes.drawBox({-15.5f,-41.68f,-50.6f},{10,.08f,7},{.42f,.46f,.43f});
 }

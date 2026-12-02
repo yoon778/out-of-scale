@@ -4,85 +4,125 @@
 #include "../shared/QuadMesh.h"
 namespace officeTrafficDraw {
 inline constexpr glm::vec2 mirrorHalfSize{.36f,.16f};
-// As in the school corridor, each point leaves the picture along its original sight ray.
-inline glm::vec3 formingPoint(glm::vec3 point,glm::vec3 designEye,float depth) {
-    constexpr float plane=-23.f; // Alley surfaces share an edge here with the fixed apron.
-    if(point.x<=plane || depth>=1.f) return point;
-    const auto ray=point-designEye;
-    const float distance=plane-designEye.x;
-    // Interpolate inverse depth so straight edges stay straight and overlapping faces keep their order.
-    return designEye+ray*(distance/glm::mix(ray.x,distance,.16f+.84f*depth));
-}
+// The near slab and the repair paint are fixed world geometry, seen by both cameras.
 inline void alley(school::Renderer& hud,const OfficeTrafficPuzzle& state,float depth) {
-    struct Surface {glm::vec3 a,b,c,d,color;};
-    static const Surface surfaces[]={
+    enum Layer { Yard, Plinth, WallPaint };
+    static const struct {int layer;glm::vec3 a,b,c,d,color;} surfaces[]={
 #include "OfficeAlleyMesh.inc"
     };
     const auto eye=state.virtualEye(0,0);
-    for(const auto& face:surfaces)
-        quadmesh::face(hud,formingPoint(face.a,eye,depth),formingPoint(face.b,eye,depth),
-                       formingPoint(face.c,eye,depth),formingPoint(face.d,eye,depth),face.color);
+    for(const auto& face:surfaces) {
+        auto point=[&](glm::vec3 p) {
+            if(face.layer==Plinth) return glm::mix(state.plinthPoint(p,eye),p,depth);
+            if(face.layer==WallPaint) return state.wallPoint(p,eye,depth);
+            return p;
+        };
+        quadmesh::face(hud,point(face.a),point(face.b),point(face.c),point(face.d),face.color);
+    }
     hud.flush();
 }
 inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTrafficPuzzle& state,
-                    const BoxRenderer& boxes,school::Renderer& hud,bool reflection=false) {
+                    const BoxRenderer& boxes,school::Renderer& hud) {
     boxes.begin(vp);
     const float ground=officeCity::ground;
     auto box=[&](glm::vec3 p,glm::vec3 size,glm::vec3 color){p.y+=ground;boxes.drawBox(p,size,color);};
     const glm::vec3 road(.18f,.22f,.24f),wall(.48f,.51f,.47f),dark(.12f,.18f,.2f);
-    // Service lane joins the existing cross street. Two city buildings are set back.
-    box({-17,-.04f,-136},{7,.08f,52},road);
-    box({-25,-.03f,-158},{21,.06f,10},road);
-    for(float z=-116;z>-153;z-=5) box({-17,.015f,z},{.1f,.025f,2.f},{.78f,.73f,.51f});
-    box({-23,2.2f,-117.4f},{.7f,4.4f,1.f},wall);
-    box({-23,2.2f,-106.6f},{.7f,4.4f,1.f},wall);
-    box({-23,4.5f,-112},{.7f,.6f,11.8f},dark);
-    const float opening=glm::smoothstep(0.f,1.f,state.formation);
-    // Through the glass, horizontal slats blend into a picture at the matched angle.
-    // Only confirmation rolls up the physical shutter and moves that picture into the yard.
-    const float reveal=reflection?state.reflectedOpening():0.f;
-    const float bottom=4.28f*opening,top=4.3f;
-    for(int i=0;i<18 && reveal<1.f;++i) {
-        const float y0=glm::mix(bottom,top,i/18.f),y1=glm::mix(bottom,top,(i+1)/18.f);
-        const float height=(y1-y0)*(1.f-reveal);
-        const float y=(y0+y1)*.5f;
-        box({-23,y,-112},{.22f,height,9.8f},{.37f,.43f,.43f});
-        box({-23.13f,y+height*.40f,-112},{.025f,height*.13f,9.7f},dark);
-    }
-    const float height=state.gateTop()-ground;
-    const float covered=1.f-std::max(opening,reveal);
-    if(covered>0) {
-        const float width=4.8f*covered,z=-119.6f+width*.5f-1.6f*opening;
-        box({state.nearGateX+.075f,height*.5f,z},{.15f,height,width},{.34f,.39f,.38f});
-        for(float post=z-width*.5f+.12f;post<z+width*.5f;post+=.30f)
-            box({state.nearGateX+.007f,height*.5f,post},{.018f,height-.09f,.035f},{.28f,.34f,.34f});
-    }
+    // Lay the bypass around the same tangent the car follows, up to the existing cross street.
     hud.begin(vp,eye);
-    alley(hud,state,(reflection || state.connected)?opening:1.f);
+    struct CrossSection {glm::vec3 center,right;};
+    static const auto sections=[] {
+        std::array<CrossSection,79> result{};
+        for(int i=0;i<int(result.size());++i) {
+            const float t=i*.01f;
+            const auto center=OfficeTrafficPuzzle::departurePath(t);
+            const auto tangent=glm::normalize(OfficeTrafficPuzzle::departurePath(t+.0001f)-
+                                              OfficeTrafficPuzzle::departurePath(std::max(0.f,t-.0001f)));
+            result[i]={{center.x,officeCity::ground,center.z},glm::cross(tangent,glm::vec3(0,1,0))};
+        }
+        return result;
+    }();
+    auto edge=[&](int i,float side,float h){return sections[i].center+sections[i].right*side+glm::vec3(0,h,0);};
+    for(int i=0;i+1<int(sections.size());++i) {
+        auto strip=[&](float l,float r,float h,glm::vec3 color) {
+            quadmesh::face(hud,edge(i,l,h),edge(i+1,l,h),edge(i+1,r,h),edge(i,r,h),color);
+        };
+        strip(-2.62f,3.12f,.045f,road);
+        if(i>=20 && i<70) {
+            for(float offset:{-2.39f,2.89f}) strip(offset-.055f,offset+.055f,.059f,{.75f,.74f,.64f});
+        }
+    }
+    // Carry the driveway through the entry bend and up to the existing one-way kerbs.
+    auto driveway=[&](float d,float side,float h) {
+        auto at=state.approachAt(d);at.y=ground+h;
+        return at+glm::cross(state.approachHeading(d),glm::vec3(0,1,0))*side;
+    };
+    for(int i=-17;i<18;++i) {
+        auto strip=[&](float left,float right,float h,glm::vec3 color) {
+            quadmesh::face(hud,driveway(float(i),left,h),driveway(i+1.f,left,h),
+                           driveway(i+1.f,right,h),driveway(float(i),right,h),color);
+        };
+        strip(-2.65f,3.2f,.022f,{.17f,.21f,.23f});
+        for(float side:{-2.45f,2.98f}) strip(side-.06f,side+.06f,.036f,{.75f,.75f,.67f});
+    }
+    hud.flush();
+    boxes.begin(vp);
+    const float depth=glm::smoothstep(0.f,1.f,state.formation);
+    // A continuous poured-concrete wall. Its middle gains depth to become the back of the yard.
+    const float wallDepth=glm::mix(state.wallX,-10.08f,depth);
+    const glm::vec3 concrete{.42f,.47f,.45f};
+    box({wallDepth+.10f,2.15f,-112.35f},{.20f,4.3f,11.45f},concrete);
+    for(float z:{-116.8f,-113.6f,-110.4f,-107.2f}) {
+        box({wallDepth-.003f,2.15f,z},{.007f,4.28f,.015f},concrete*.87f);
+        for(float h:{.62f,2.98f}) box({wallDepth-.006f,h,z+.21f},{.012f,.035f,.035f},concrete*.76f);
+    }
+    // The top and edging of this solid plinth become the first metres of asphalt.
+    const auto designEye=state.virtualEye(0,0);
+    const glm::vec3 endA{-25,ground+.048f,-114.50f},endB{-19,ground+.048f,-109.50f};
+    const auto a=glm::mix(state.plinthPoint(endA,designEye),endA,depth);
+    const auto b=glm::mix(state.plinthPoint(endB,designEye),endB,depth);
+    boxes.drawBox({(a.x+b.x)*.5f,(a.y+ground)*.5f,(a.z+b.z)*.5f},
+                  {b.x-a.x,a.y-ground,b.z-a.z},{.43f,.46f,.43f});
+    hud.begin(vp,eye);
+    alley(hud,state,depth);
     boxes.begin(vp);
     box({-12,1.6f,-131},{.3f,3.2f,20},wall);
     box({-22,1.6f,-135},{.3f,3.2f,22},wall);
-    hud.begin(vp,eye);
-    hud.sign(L"서비스 출입",{-23.4f,ground+4.47f,-112},{0,0,1.6f},{0,.19f,0});hud.flush();
     // Different bodies, wheelbases, colours, spacing and lane offsets.
     struct Vehicle {float x,z,length,height;glm::vec3 color;};
-    const float tailZ=(state.stage==OfficeTrafficPuzzle::Stage::Approach?state.seatEye(time).z:state.stopEye().z)+14.f;
+    const float tailDistance=(state.stage==OfficeTrafficPuzzle::Stage::Approach?state.approachDistance(time):state.approachLength)-14.f;
+    const auto tail=state.approachAt(tailDistance),tailHeading=state.approachHeading(tailDistance);
     const Vehicle cars[]{
         {-31,-125.8f,4.1f,1.4f,{.44f,.18f,.16f}},
         {-30.8f,-131.1f,4.6f,1.65f,{.53f,.58f,.58f}},
-        {-31.05f,tailZ,4.8f,1.85f,{.25f,.38f,.41f}}};
-    boxes.begin(vp);
-    for(const auto& c:cars) {
-        box({c.x,.65f,c.z},{1.9f,.75f,c.length},c.color);
-        box({c.x,(c.height+.8f)*.5f,c.z+.12f},{1.72f,c.height-.8f,c.length*.6f},c.color);
-        box({c.x,c.height-.23f,c.z+c.length*.305f},{1.48f,.45f,.025f},{.13f,.23f,.27f});
-        for(float x:{-.97f,.97f}) for(float z:{-.32f,.32f})
-            box({c.x+x,.36f,c.z+c.length*z},{.2f,.7f,.7f},dark);
+        {tail.x,tail.z,4.8f,1.85f,{.25f,.38f,.41f}}};
+    for(int i=0;i<3;++i) {
+        const auto& c=cars[i];
+        const float yaw=i==2?std::atan2(-tailHeading.x,-tailHeading.z):0;
+        const auto car=glm::rotate(glm::translate(glm::mat4(1),{c.x,ground,c.z}),yaw,glm::vec3(0,1,0));
+        boxes.begin(vp*car);
+        auto body=[&](glm::vec3 at,glm::vec3 size,glm::vec3 tint){boxes.drawBox(at,size,tint);};
+        body({0,.65f,0},{1.9f,.75f,c.length},c.color);
         for(float x:{-.7f,.7f}) {
-            box({c.x+x,.8f,c.z+c.length*.5f+.02f},{.29f,.16f,.04f},{1.f,.12f,.045f});
-            box({c.x+x,.78f,c.z-c.length*.5f-.02f},{.30f,.15f,.04f},{.98f,.89f,.65f});
+            body({x,.8f,c.length*.5f+.02f},{.29f,.16f,.04f},{1.f,.12f,.045f});
+            body({x,.78f,-c.length*.5f-.02f},{.30f,.15f,.04f},{.98f,.89f,.65f});
         }
+        hud.begin(vp*car,glm::vec3(glm::inverse(car)*glm::vec4(eye,1)));
+        const float front=-c.length*.28f,back=c.length*.33f;
+        const glm::vec3 glass{.16f,.24f,.26f};
+        for(float side:{-1.f,1.f}) {
+            const float base=side*.88f,roof=side*.74f;
+            quadmesh::face(hud,{base,1.f,front},{base,1.f,back},{roof,c.height,back-.48f},{roof,c.height,front+.44f},glass);
+            hud.line({base,1.f,.12f},{roof,c.height,.12f},.08f,c.color);
+            hud.line({base,1.f,back},{roof,c.height,back-.48f},.09f,c.color);
+            for(float axle:{-.32f,.32f}) officeCar::tire(hud,{side*.92f,.34f,c.length*axle},side);
+        }
+        quadmesh::face(hud,{-.88f,1.f,back},{.88f,1.f,back},{.74f,c.height,back-.48f},{-.74f,c.height,back-.48f},glass);
+        quadmesh::face(hud,{.88f,1.f,front},{-.88f,1.f,front},{-.74f,c.height,front+.44f},{.74f,c.height,front+.44f},glass);
+        quadmesh::face(hud,{-.74f,c.height,front+.44f},{-.74f,c.height,back-.48f},
+                      {.74f,c.height,back-.48f},{.74f,c.height,front+.44f},c.color);
+        hud.flush();
     }
+    boxes.begin(vp);
     // The work fence spans the live lane from dock to wall. Its sign reads above the stopped cars.
     const glm::vec3 amber{.97f,.66f,.20f},cream{.97f,.93f,.80f},red{.60f,.18f,.12f};
     for(float x:{-33.2f,-28.f}) {
@@ -133,7 +173,7 @@ inline void draw(const glm::mat4& projection,float time,const OfficeTrafficPuzzl
     const auto reflectionVP=driverProjection*glm::lookAt(reflectedEye,reflectedEye+reflectedDirection,reflectedUp);
     hud.beginReflection();
     officeCar::drawRoad(reflectionVP,reflectedEye,boxes,hud,time,true);
-    scenery(reflectionVP,reflectedEye,time,state,boxes,hud,true);
+    scenery(reflectionVP,reflectedEye,time,state,boxes,hud);
     hud.endReflection(width,height);
     glBindFramebuffer(GL_FRAMEBUFFER,framebuffer);
     glClearColor(.43f,.5f,.53f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
@@ -141,7 +181,7 @@ inline void draw(const glm::mat4& projection,float time,const OfficeTrafficPuzzl
     scenery(vp,eye,time,state,boxes,hud);
     if(state.stage==OfficeTrafficPuzzle::Stage::Departing && eye.z < -153.f)
         officeRoadDraw::bridge(vp,eye,OfficeRoadPuzzles{},boxes,hud);
-    const auto model=state.model(time);officeCar::drawCar(vp,eye,time,boxes,hud,&model,0,1);
+    const auto model=state.model(time);officeCar::drawCar(vp,eye,time,boxes,hud,&model,0,1,state.wheelTurn(time));
     hud.begin(vp,eye);
     auto mount=center-state.heading(time)*.23f;
     mount.y=model[3].y+officeCar::roofHeight-.04f;

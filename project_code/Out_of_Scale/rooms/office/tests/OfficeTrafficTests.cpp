@@ -12,19 +12,31 @@ int main(int argc,char** argv) {
     OfficeTrafficPuzzle arrival;
     const auto designEye=arrival.virtualEye(0,0);
     const glm::vec3 farCorner(-14.5f,officeCity::ground+.23f,-106.5f);
-    const auto painted=officeTrafficDraw::formingPoint(farCorner,designEye,0);
-    const auto forming=officeTrafficDraw::formingPoint(farCorner,designEye,.5f);
+    const auto painted=OfficeTrafficPuzzle::wallPoint(farCorner,designEye,0);
+    const auto forming=OfficeTrafficPuzzle::wallPoint(farCorner,designEye,.5f);
     const auto sight=glm::normalize(farCorner-designEye);
     check(painted.x<forming.x && forming.x<farCorner.x &&
           glm::distance(glm::normalize(painted-designEye),sight)<.0001f &&
           glm::distance(glm::normalize(forming-designEye),sight)<.0001f &&
-          officeTrafficDraw::formingPoint(farCorner,designEye,1)==farCorner,
+          OfficeTrafficPuzzle::wallPoint(farCorner,designEye,1)==farCorner,
           "the painted corner gains depth along its mirror sightline and lands on the driveable bend");
     check(glm::distance(arrival.reverseAt(1),glm::vec3(-14.5f,-40,-106.5f))<.001f &&
           arrival.departAt(0)==arrival.reverseAt(1),"the reversing car follows the inner bend into its turning bay");
     check(arrival.seatEye(officeCar::sceneAt)==officeCar::cityApproachEye &&
           glm::distance(arrival.seatEye(arrival.stopAt),arrival.stopEye())<.001f &&
-          arrival.stopAt-officeCar::sceneAt>=16.f,"city approach covers 63 metres before the queue");
+          arrival.stopAt-officeCar::sceneAt>=16.f,"city approach follows the driveway into the queue");
+    check(glm::dot(arrival.approachHeading(0),arrival.approachHeading(arrival.entryArc))<.001f &&
+          glm::distance(arrival.approachAt(arrival.entryArc),glm::vec3(-31,-40,-59))<.001f,
+          "the entrance follows a quarter turn and joins the straight lane tangentially");
+    bool entryClear=true;
+    for(float d=0;d<arrival.approachLength;d+=.1f) {
+        const auto center=arrival.approachAt(d),f=arrival.approachHeading(d),r=glm::cross(f,glm::vec3(0,1,0));
+        for(float side:{-.75f,1.45f}) for(float axle:{-2.15f,2.15f}) {
+            const auto q=center+r*side+f*axle;
+            if(q.z<=-56 && (q.x<=-33.61f || q.x>=-27.84f)) entryClear=false;
+        }
+    }
+    check(entryClear,"the turning vehicle clears the dock and the street wall with both axles");
     float slowest=1000,fastest=0;
     for(int i=100;i<900;++i) {
         const float speed=glm::distance(OfficeTrafficPuzzle::departAt((i+1)/1000.f),OfficeTrafficPuzzle::departAt(i/1000.f))*1000.f/18.f;
@@ -74,7 +86,7 @@ int main(int argc,char** argv) {
         check(!p.aligned(),"horizontal aim alone cannot align a tilted mirror");
         const auto gaze=p.direction(47),beforeTilt=p.mirrorNormal(47);
         for(int i=0;i<fps && p.mirrorPitch>0;++i) p.update(1.f/fps,47,-1,0);
-        check(glm::distance(beforeTilt,p.mirrorNormal(47))>.08f && glm::distance(p.direction(47),gaze)<.0001f,
+        check(glm::distance(beforeTilt,p.mirrorNormal(47))>.055f && glm::distance(p.direction(47),gaze)<.0001f,
               "keyboard pitch tilts the glass without moving the camera or reversing");
         check(p.aligned() && p.eye(47)==start,"rotating the mirror aligns the curb without shifting the seat");
         const auto center=p.mirrorCenter(47),normal=p.mirrorNormal(47);
@@ -86,8 +98,8 @@ int main(int argc,char** argv) {
             check(std::abs(glm::dot(hit,right))<.315f && std::abs(glm::dot(hit,up))<.113f,
                   "both curb joints fit inside the usable mirror glass with margin");
         }
-        check(!p.connected && p.reflectedOpening()==1 && p.formation==0,"matching previews the alley behind a physically closed shutter");
-        p.look(0,-800);check(!p.aligned() && p.mirrorPitch>0 && p.reflectedOpening()==0,"tilting away restores the shutter in reflection");
+        check(!p.connected && p.aligned() && p.formation==0,"only the matching road edges align before confirmation");
+        p.look(0,-800);check(!p.aligned() && p.mirrorPitch>0,"tilting away separates the physical road edges");
         p.look(0,p.mirrorPitch/.0025f);
         for(int i=0;i<fps;++i) p.update(1.f/fps,47,0);
         check(!p.connected,"holding the aligned reflection does not confirm the route");
@@ -169,8 +181,8 @@ int main(int argc,char** argv) {
         const auto output=std::filesystem::path(argc>1?argv[1]:"build/office-mirror");std::filesystem::create_directories(output);
         const auto projection=glm::perspective(glm::radians(68.f),1.6f,.05f,600.f);
         OfficeTrafficPuzzle p;p.update(0,47,0);
-        auto shot=[&](const char* name){glViewport(0,0,1280,800);glEnable(GL_DEPTH_TEST);
-            officeTrafficDraw::draw(projection,47,p,boxes,hud,1280,800);glFinish();
+        auto shot=[&](const char* name,float time=47.f){glViewport(0,0,1280,800);glEnable(GL_DEPTH_TEST);
+            officeTrafficDraw::draw(projection,time,p,boxes,hud,1280,800);glFinish();
             check(hud.saveFrame((output/name).string(),1280,800),"capture saved");check(glGetError()==GL_NO_ERROR,"render GL clean");};
         OfficeRoadPuzzles road;road.begin();
         auto roadShot=[&](const char* name){glViewport(0,0,1280,800);officeRoadDraw::draw(projection,road,boxes,hud,1280,800);glFinish();check(hud.saveFrame((output/name).string(),1280,800),"road capture saved");check(glGetError()==GL_NO_ERROR,"road GL clean");};
@@ -199,10 +211,14 @@ int main(int argc,char** argv) {
             mirrorInsideView=mirrorInsideView && std::abs(clip.x)<clip.w && std::abs(clip.y)<clip.w;
         }
         check(mirrorInsideView,"the mirror frame fits in the default driver view");
+        p.stage=OfficeTrafficPuzzle::Stage::Approach;shot("26-entry-bend.ppm",3.f);p.stage=OfficeTrafficPuzzle::Stage::Stopped;
         shot("01-jam.ppm");p.lookYaw=std::atan2(8.f,-3.f);shot("02-closed-rear.ppm");
         const auto mirrorDirection=glm::normalize(p.mirrorCenter(47)-p.eye(47));
         p.lookYaw=std::atan2(mirrorDirection.x,-mirrorDirection.z);p.lookPitch=std::asin(mirrorDirection.y);
+        p.holdingMirror=true;
+        for(int i=0;i<20;++i)p.update(.02f,47,0);
         shot("03-mirror-wrong.ppm");
+        p.mirrorYaw=-.079f;p.mirrorPitch=.008f;shot("28-mirror-near.ppm");
         p.holdingMirror=true;p.mirrorYaw=p.mirrorPitch=0;
         const auto alignedView=glm::normalize(p.mirrorCenter(47)-p.eye(47));
         p.lookYaw=std::atan2(alignedView.x,-alignedView.z);p.lookPitch=std::asin(alignedView.y);
@@ -212,7 +228,7 @@ int main(int argc,char** argv) {
             auto eye=p.eye(47),c=p.mirrorCenter(47),n=p.mirrorNormal(47),d=p.direction(47),u=glm::vec3(0,1,0);
             auto re=school::Renderer::reflectPoint(eye,c,n);
             auto rv=driverProjection*glm::lookAt(re,re+d-2.f*glm::dot(d,n)*n,u-2.f*glm::dot(u,n)*n);
-            hud.beginReflection();officeCar::drawRoad(rv,re,boxes,hud,47);officeTrafficDraw::scenery(rv,re,47,p,boxes,hud,true);
+            hud.beginReflection();officeCar::drawRoad(rv,re,boxes,hud,47,true);officeTrafficDraw::scenery(rv,re,47,p,boxes,hud);
             GLint viewport[4];glGetIntegerv(GL_VIEWPORT,viewport);auto clip=rv*glm::vec4(c,1);auto ndc=clip/clip.w;
             int x=int((ndc.x*.5f+.5f)*viewport[2]),y=int((ndc.y*.5f+.5f)*viewport[3]);float depth=1;
             glReadPixels(x,y,1,1,GL_DEPTH_COMPONENT,GL_FLOAT,&depth);

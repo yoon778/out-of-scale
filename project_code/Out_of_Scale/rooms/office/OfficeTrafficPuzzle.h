@@ -6,17 +6,16 @@
 class OfficeTrafficPuzzle {
 public:
     enum class Stage { Approach, Stopped, Reversing, Departing, Done };
-    static constexpr float cruiseSpeed=4.5f, ramp=2.f, cruiseSeconds=12.f,
+    static constexpr float ramp=2.f, cruiseSeconds=12.f,
         brakeAt=officeCar::sceneAt+ramp+cruiseSeconds,stopAt=brakeAt+ramp,
         turnRadius=5.5f,alleyRadius=4.5f,reverseLength=1.5f+turnRadius*glm::half_pi<float>()+6.5f+
             alleyRadius*glm::half_pi<float>()+1.f,departureSeconds=18.f;
     Stage stage=Stage::Approach;
     static constexpr float recognitionTime=.25f;
-    float mirrorYaw=-.24f,mirrorPitch=.10f,recognition=0,formation=0,mirrorFocus=0;
+    float mirrorYaw=-.10f,mirrorPitch=.060f,recognition=0,formation=0,mirrorFocus=0;
     float reverseDistance=0,reverseSpeed=0,departure=0,throttle=0,lookYaw=0,lookPitch=0;
     bool connected=false, holdingMirror=false,returnView=false;
     static glm::vec3 stopEye() { return {-31,-40,-119}; }
-    static glm::vec3 curbCenter() { return {-19,officeCity::ground+.16f,-112}; }
     bool active(float time) const { return time>=officeCar::sceneAt; }
     bool finished() const { return stage==Stage::Done; }
     static glm::vec3 reverseAt(float t) {
@@ -32,9 +31,19 @@ public:
             std::max(0.f,inside-alleyRadius*glm::half_pi<float>()));
     }
     static glm::vec3 departurePath(float t) {
-        if(t<.3f) return officeCar::bezier(reverseAt(1),{-14.5f,-40,-112},{-17,-40,-118},{-17,-40,-122},t/.3f);
-        if(t<.7f) return glm::mix(glm::vec3(-17,-40,-122),glm::vec3(-17,-40,-145),(t-.3f)/.4f);
-        return officeCar::bezier({-17,-40,-145},{-17,-40,-158},{-35.6f,-40,-158},{-35.6f,-40,-180},(t-.7f)/.3f);
+        if(t<.20f) return officeCar::bezier(reverseAt(1),{-14.5f,-40,-112},{-17,-40,-118},{-17,-40,-122},t/.20f);
+        if(t<.60f) return glm::mix(glm::vec3(-17,-40,-122),glm::vec3(-17,-40,-160.5f),(t-.20f)/.40f);
+        constexpr float radius=7.5f;
+        if(t<.75f) {
+            const float a=glm::half_pi<float>()*((t-.60f)/.15f);
+            return {-24.5f+radius*std::cos(a),-40,-160.5f-radius*std::sin(a)};
+        }
+        if(t<.80f) return glm::mix(glm::vec3(-24.5f,-40,-168),glm::vec3(-28.1f,-40,-168),(t-.75f)/.05f);
+        if(t<.95f) {
+            const float a=glm::half_pi<float>()*((t-.80f)/.15f);
+            return {-28.1f-radius*std::sin(a),-40,-175.5f+radius*std::cos(a)};
+        }
+        return {-35.6f,-40,glm::mix(-175.5f,-180.f,(t-.95f)/.05f)};
     }
     static glm::vec3 departAt(float t) {
         // Parameterize the same collision-tested path by distance. Segment
@@ -56,14 +65,26 @@ public:
         const float local=(distance-distances[index-1])/(distances[index]-distances[index-1]);
         return departurePath((float(index-1)+local)/600.f);
     }
+    static constexpr float entryRadius=10.5f,entryArc=entryRadius*glm::half_pi<float>(),approachLength=entryArc+60.f;
+    static float approachDistance(float time) {
+        const float elapsed=glm::clamp(time-officeCar::sceneAt,0.f,stopAt-officeCar::sceneAt);
+        const float start=std::min(elapsed,ramp),end=glm::clamp(time-brakeAt,0.f,ramp);
+        const float seconds=start*start/(2*ramp)+glm::clamp(elapsed-ramp,0.f,cruiseSeconds)+end-end*end/(2*ramp);
+        return seconds*(approachLength/(ramp+cruiseSeconds));
+    }
+    static glm::vec3 approachAt(float metres) {
+        if(metres<0) return officeCar::cityApproachEye-glm::vec3(metres,0,0);
+        if(metres>=entryArc) return {-31,-40,-59-(metres-entryArc)};
+        const float a=metres/entryRadius;
+        return officeCar::cityApproachEye-glm::vec3(entryRadius*std::sin(a),0,entryRadius*(1.f-std::cos(a)));
+    }
+    static glm::vec3 approachHeading(float metres) {
+        const float a=glm::clamp(metres/entryRadius,0.f,glm::half_pi<float>());
+        return {-std::cos(a),0,-std::sin(a)};
+    }
     glm::vec3 seatEye(float time) const {
         if(time<officeCar::sceneAt) return officeCar::seat();
-        if(stage==Stage::Approach) {
-            const float elapsed=glm::clamp(time-officeCar::sceneAt,0.f,stopAt-officeCar::sceneAt);
-            const float start=std::min(elapsed,ramp),end=glm::clamp(time-brakeAt,0.f,ramp);
-            const float metres=cruiseSpeed*(start*start/(2*ramp)+glm::clamp(elapsed-ramp,0.f,cruiseSeconds)+end-end*end/(2*ramp));
-            return officeCar::cityApproachEye-glm::vec3(0,0,metres);
-        }
+        if(stage==Stage::Approach) return approachAt(approachDistance(time));
         if(stage==Stage::Stopped) return stopEye();
         if(stage==Stage::Reversing) return reverseAt(reverseDistance/reverseLength);
         return departAt(glm::clamp(departure/departureSeconds,0.f,1.f));
@@ -73,13 +94,29 @@ public:
     }
     glm::vec3 heading(float time) const {
         if(time<officeCar::sceneAt) return officeCar::parkedHeading;
-        if(stage==Stage::Approach || stage==Stage::Stopped) return {0,0,-1};
+        if(stage==Stage::Approach) return approachHeading(approachDistance(time));
+        if(stage==Stage::Stopped) return {0,0,-1};
         if(stage==Stage::Reversing) {
             const float t=reverseDistance/reverseLength;
             return -glm::normalize(reverseAt(std::min(1.f,t+.001f))-reverseAt(std::max(0.f,t-.001f)));
         }
         const float t=glm::clamp(departure/departureSeconds,0.f,1.f);
         return glm::normalize(departAt(std::min(1.f,t+.012f))-departAt(std::max(0.f,t-.012f)));
+    }
+    float wheelTurn(float time) const {
+        if(stage==Stage::Approach) {
+            const float d=approachDistance(time);
+            return officeCar::steeringWheel(approachAt(d-.5f),approachAt(d),approachAt(d+.5f));
+        }
+        if(stage==Stage::Reversing) {
+            const float t=reverseDistance/reverseLength;
+            return officeCar::steeringWheel(reverseAt(t-.025f),reverseAt(t),reverseAt(t+.025f),true);
+        }
+        if(stage==Stage::Departing) {
+            const float t=departure/departureSeconds;
+            return officeCar::steeringWheel(departAt(t-.012f),departAt(t),departAt(t+.012f));
+        }
+        return 0;
     }
     glm::mat4 model(float time) const {
         const auto f=heading(time),r=glm::cross(f,glm::vec3(0,1,0));
@@ -110,32 +147,36 @@ public:
         const auto center=stopEye()+glm::vec3(.27f,.455f,-1.04f);
         return stopEye()-2.f*glm::dot(stopEye()-center,normal)*normal;
     }
-    static constexpr float nearGateX=-27.35f, shutterX=-23.16f;
-    static glm::vec3 onGate(glm::vec3 eye,glm::vec3 point,float x) {
-        return eye+(point-eye)*((x-eye.x)/(point.x-eye.x));
+    static constexpr float wallX=-23.18f,plinthScale=.38f;
+    // Two real objects carry the straight and curved halves of the same lane.
+    static glm::vec3 plinthPoint(glm::vec3 point,glm::vec3 eye) {
+        return eye+(point-eye)*plinthScale;
     }
-    float gateTop() const {
-        return onGate(virtualEye(0,0),curbCenter(),nearGateX).y;
+    static glm::vec3 wallPoint(glm::vec3 point,glm::vec3 eye,float depth) {
+        if(depth>=1.f) return point;
+        const auto ray=point-eye;
+        const float distance=wallX-.14f-eye.x;
+        // A thin relief separates paint layers. Inverse depth preserves straight edges.
+        return eye+ray*(distance/glm::mix(ray.x,distance,.022f+.978f*depth));
     }
     bool aligned() const {
-        if(std::abs(mirrorYaw)>.04f || std::abs(mirrorPitch)>.035f) return false;
-        const auto eye=virtualEye(mirrorYaw,mirrorPitch),authorEye=virtualEye(0,0);
-        for(float curbZ:{-113.85f,-110.15f}) {
-            const glm::vec3 curb(-19,officeCity::ground+.16f,curbZ);
-            const auto front=glm::normalize(onGate(authorEye,curb,nearGateX)-eye);
-            const auto back=glm::normalize(onGate(authorEye,curb,shutterX)-eye);
-            if(glm::distance(front,back)>.004f) return false;
+        const auto eye=virtualEye(mirrorYaw,mirrorPitch),designEye=virtualEye(0,0);
+        const auto center=mirrorCenter(stopAt),normal=glassNormal(mirrorYaw,mirrorPitch);
+        const auto right=glm::normalize(glm::cross(glm::vec3(0,1,0),normal)),up=glm::cross(normal,right);
+        for(float offset:{-1.97f,1.97f}) {
+            const glm::vec3 seam(-19,officeCity::ground+.078f,-112+offset);
+            const auto front=glm::normalize(plinthPoint(seam,designEye)-eye);
+            const auto back=glm::normalize(wallPoint(seam,designEye,0)-eye);
+            if(glm::distance(front,back)>.0045f) return false;
+            const float incidence=glm::dot(front,normal);
+            if(incidence<=0.f) return false;
+            const auto hit=eye+front*(glm::dot(center-eye,normal)/incidence)-center;
+            if(std::abs(glm::dot(hit,right))>.32f || std::abs(glm::dot(hit,up))>.12f) return false;
         }
         return true;
     }
     bool aimed(float time) const {
         return glm::dot(direction(time),glm::normalize(mirrorCenter(time)-eye(time)))>.978f;
-    }
-    float reflectedOpening() const {
-        if(connected) return 1.f;
-        if(stage!=Stage::Stopped) return 0.f;
-        const float error=std::max(std::abs(mirrorYaw)/.04f,std::abs(mirrorPitch)/.035f);
-        return 1.f-glm::smoothstep(1.f,3.5f,error);
     }
     void interact(float time) {
         if(stage!=Stage::Stopped || connected || (!holdingMirror && !aimed(time))) return;
@@ -189,7 +230,7 @@ public:
         }
     }
     const wchar_t* prompt(float time) const {
-        if(holdingMirror) return recognition>=recognitionTime?L"E · 골목 실물화":L"마우스 또는 WASD · 룸미러 상하좌우 조절     E · 놓기";
+        if(holdingMirror) return recognition>=recognitionTime?L"E · 이어진 길 실물화":L"마우스 / WASD · 콘크리트 단과 벽의 차선 맞추기     E · 놓기";
         if(stage==Stage::Stopped && !connected) return aimed(time)?L"E · 룸미러 잡기":L"전방 통제 중 · 룸미러로 뒤쪽을 확인하세요";
         if(stage==Stage::Stopped && formation>=1.f) return L"S · 열린 골목으로 후진";
         if(stage==Stage::Reversing) return reverseDistance>=reverseLength?L"W · 전진 기어로 출발":L"S · 후진     키를 놓으면 정지";

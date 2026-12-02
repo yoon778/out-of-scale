@@ -2,18 +2,21 @@
 from math import cos, pi, sin
 from projection_mesh import save
 
+# Surface tags are consumed by OfficeTrafficDraw.
+YARD, PLINTH, WALL_PAINT = 0, 1, 2
+
 G = -41.65
 
 
 def alley():
     def floor(x0, x1, z0, z1, h, colour):
-        return (None, [(x0,G+h,z0),(x0,G+h,z1),(x1,G+h,z1),(x1,G+h,z0)], colour)
+        return (YARD, [(x0,G+h,z0),(x0,G+h,z1),(x1,G+h,z1),(x1,G+h,z0)], colour)
 
     def end_wall(x, z0, z1, h0, h1, colour):
-        return (None, [(x,G+h0,z0),(x,G+h0,z1),(x,G+h1,z1),(x,G+h1,z0)], colour)
+        return (YARD, [(x,G+h0,z0),(x,G+h0,z1),(x,G+h1,z1),(x,G+h1,z0)], colour)
 
     def side_wall(z, x0, x1, h0, h1, colour):
-        return (None, [(x0,G+h0,z),(x0,G+h1,z),(x1,G+h1,z),(x1,G+h0,z)], colour)
+        return (YARD, [(x0,G+h0,z),(x0,G+h1,z),(x1,G+h1,z),(x1,G+h0,z)], colour)
 
     stone=(.64,.59,.48)
     shadow=(.16,.21,.23)
@@ -59,7 +62,7 @@ def alley():
         yield floor(x-.21,x+.21,z-.86,z+.86,3.82,shadow)
         yield floor(x-.15,x+.15,z-.65,z+.65,3.79,light)
 
-    # Same centreline as the reversing car after it crosses the shutter:
+    # Same centreline as the reversing car after it crosses the wall:
     # straight to x=-19, then a 4.5 metre radius bend into the pocket.
     def pavement(distance,side,h):
         if distance<=9:
@@ -68,9 +71,9 @@ def alley():
         radius=4.5-side
         return (-19+radius*sin(angle),G+h,-107.5-radius*cos(angle)+max(0,distance-9-4.5*pi/2))
     def strip(a,b,l,r,h,colour):
-        return None,[pavement(a,l,h),pavement(b,l,h),pavement(b,r,h),pavement(a,r,h)],colour
+        return (PLINTH if a<9 else WALL_PAINT),[pavement(a,l,h),pavement(b,l,h),pavement(b,r,h),pavement(a,r,h)],colour
     end=9+4.5*pi/2
-    samples=[0,5,9]+[9+4.5*pi*i/32 for i in range(1,17)]+[end+3.65]
+    samples=[3,5,9]+[9+4.5*pi*i/32 for i in range(1,17)]+[end+3.65]
     for a,b in zip(samples,samples[1:]):
         yield strip(a,b,-2.35,2.35,.055,(.24,.29,.30))
         for side in [-2.35,2.35]:
@@ -79,10 +82,11 @@ def alley():
                 continue
             yield strip(a,b,side-.13,side+.13,.23,stone)
             edge=side+(.13 if side<0 else -.13)
-            yield None,[pavement(a,edge,.055),pavement(b,edge,.055),
+            yield (PLINTH if a<9 else WALL_PAINT),[pavement(a,edge,.055),pavement(b,edge,.055),
                         pavement(b,edge,.23),pavement(a,edge,.23)],(.32,.34,.31)
-        yield strip(a,b,1.87,2.01,.066,(.82,.70,.43))
-    for a in (2.3,5.8,9.4,12.9,16.4):
+        for l,r in [(-2.06,-1.88),(1.88,2.06)]:
+            yield strip(a,b,l,r,.078,(.93,.81,.55))
+    for a in (3.4,5.8,9.4,12.9,16.4):
         yield strip(a,a+1.15,-.065,.065,.069,(.88,.81,.62))
 
 
