@@ -92,14 +92,22 @@ public:
         const auto point=stopEye()+glm::vec3(shift,0,0);
         return point-2.f*glm::dot(point-center,normal)*normal;
     }
-    glm::vec3 nearStripe(glm::vec3 end) const {
-        return glm::mix(virtualEye(targetLean),end,.34f);
+    static constexpr float nearGateX=-27.35f, shutterX=-23.16f;
+    static glm::vec3 onGate(glm::vec3 eye,glm::vec3 point,float x) {
+        return eye+(point-eye)*((x-eye.x)/(point.x-eye.x));
+    }
+    float gateTop() const {
+        return onGate(virtualEye(targetLean),{-19,officeCity::ground+.16f,-112},nearGateX).y;
     }
     bool aligned() const {
-        const auto origin=virtualEye(lean);
-        const auto nearRay=glm::normalize(nearStripe(gate())-origin);
-        const auto farRay=glm::normalize(gate()-origin);
-        return glm::distance(nearRay,farRay)<.008f;
+        const auto eye=virtualEye(lean), authorEye=virtualEye(targetLean);
+        for(float curbZ:{-113.85f,-110.15f}) {
+            const glm::vec3 curb(-19,officeCity::ground+.16f,curbZ);
+            const auto front=glm::normalize(onGate(authorEye,curb,nearGateX)-eye);
+            const auto back=glm::normalize(onGate(authorEye,curb,shutterX)-eye);
+            if(glm::distance(front,back)>.004f) return false;
+        }
+        return true;
     }
     bool aimed(float time) const {
         return glm::dot(direction(time),glm::normalize(mirrorCenter(time)-eye(time)))>.978f;
@@ -122,7 +130,8 @@ public:
         }
         if(connected) {
             formation=std::min(1.f,formation+dt/.65f);
-            lean*=std::max(0.f,1.f-6.f*dt);
+            if(stage==Stage::Reversing || stage==Stage::Departing)
+                lean*=std::max(0.f,1.f-6.f*dt);
             if(stage==Stage::Stopped && formation>=1.f && drive<-.5f) stage=Stage::Reversing;
         }
         if(stage==Stage::Reversing) {

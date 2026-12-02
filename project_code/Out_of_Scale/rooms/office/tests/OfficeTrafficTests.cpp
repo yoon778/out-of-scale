@@ -56,11 +56,14 @@ int main(int argc,char** argv) {
         while(p.lean<p.targetLean) p.update(1.f/fps,47,0,1);
         auto direction=glm::normalize(p.mirrorCenter(47)-p.eye(47));
         p.lookYaw=std::atan2(direction.x,-direction.z);p.lookPitch=std::asin(direction.y);
-        check(p.aligned(),"different depth stripes meet in reflection");
+        check(p.aligned(),"both projected curb edges meet across the two gates");
         p.interact(47);check(!p.connected,"brief alignment requires holding the view");
         for(int i=0;i<fps;++i) p.update(1.f/fps,47,-1);
         check(!p.connected,"holding S cannot materialize the route");
         p.interact(47);check(p.connected,"E materializes the aligned alley");
+        const float heldLean=p.lean;
+        for(int i=0;i<fps;++i)p.update(1.f/fps,47,0);
+        check(p.formation==1.f && p.lean==heldLean,"materialization keeps the selected eye position");
         for(int i=0;i<fps;++i)p.update(1.f/fps,47,-1);
         const float d=p.reverseDistance;p.look(800,0);p.update(0,47,-1);
         check(p.reverseDistance==d && p.connected,"pause and looking away preserve route");

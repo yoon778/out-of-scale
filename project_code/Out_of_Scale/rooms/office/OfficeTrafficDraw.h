@@ -1,5 +1,6 @@
 #pragma once
 #include "OfficeTrafficPuzzle.h"
+#include "../shared/QuadMesh.h"
 namespace officeTrafficDraw {
 inline constexpr glm::vec2 mirrorHalfSize{.36f,.16f};
 inline void scenery(const glm::mat4& vp,glm::vec3 eye,const OfficeTrafficPuzzle& state,
@@ -15,32 +16,52 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,const OfficeTrafficPuzzle&
     box({-23,2.2f,-117.4f},{.7f,4.4f,1.f},wall);
     box({-23,2.2f,-106.6f},{.7f,4.4f,1.f},wall);
     box({-23,4.5f,-112},{.7f,.6f,11.8f},dark);
-    const float opening=reflection?1.f:glm::smoothstep(0.f,1.f,state.formation);
+    const float opening=glm::smoothstep(0.f,1.f,state.formation);
     const float bottom=4.f*opening, top=4.3f;
     box({-23,(top+bottom)*.5f,-112},{.22f,top-bottom,9.8f},{.37f,.43f,.43f});
     for(float h=bottom+.12f;h<top;h+=.25f)
         box({-23.13f,h,-112},{.025f,.035f,9.7f},dark);
-    const auto joint=state.gate();
-    const auto start=joint-glm::vec3(0,0,2);
-    const auto stripeStart=glm::mix(state.nearStripe(start),start,state.formation);
-    const auto stripeEnd=glm::mix(state.nearStripe(joint),joint,state.formation);
-    const auto marker=(stripeStart+stripeEnd)*.5f;
-    const glm::vec3 stripe(1.f,.82f,.28f);
-    if(state.formation<1.f) {
-        boxes.drawBox({marker.x+.09f,(marker.y+ground)*.5f,marker.z},{.06f,marker.y-ground,.06f},dark);
-    }
+
+    const float height=state.gateTop()-ground, slide=-6.4f*opening;
+    box({state.nearGateX+.075f,height*.5f,-110.4f+slide},{.15f,height,4.8f},{.34f,.39f,.38f});
+    for(float z=-112.68f;z< -108.0f;z+=.30f)
+        box({state.nearGateX+.007f,height*.5f,z+slide},{.018f,height-.09f,.035f},{.28f,.34f,.34f});
+
+    // The two paintings share the curb, grate and loading bay geometry behind the gates.
+    struct Surface {int gate; glm::vec3 a,b,c,d,color;};
+    static const Surface surfaces[]={
+#include "OfficeAlleyMesh.inc"
+    };
     hud.begin(vp,eye);
-    hud.line(stripeStart,stripeEnd,.085f,stripe);
-    if(reflection || opening>0)
-        hud.line(joint,joint+glm::vec3(0,0,2),.25f,stripe);
+    for(const auto& face:surfaces) {
+        if(face.gate && (!reflection || opening>=1.f)) continue;
+        if(!face.gate || opening<=0) {
+            quadmesh::face(hud,face.a,face.b,face.c,face.d,face.color);
+            continue;
+        }
+        // Keep the picture on its sight rays. As each gate retracts, uncover
+        // the matching physical curb behind its moving edge, as in the school room.
+        const auto distance=[&](glm::vec3 p) {
+            return face.gate==1 ? -108.f+slide-p.z : p.y-(ground+bottom);
+        };
+        const std::array<glm::vec3,4> polygon{face.a,face.b,face.c,face.d};
+        std::array<glm::vec3,6> clipped;
+        int count=0;
+        glm::vec3 previous=polygon.back();
+        float before=distance(previous);
+        for(const auto point:polygon) {
+            const float after=distance(point);
+            if((before>=0)!=(after>=0))
+                clipped[count++]=glm::mix(previous,point,before/(before-after));
+            if(after>=0) clipped[count++]=point;
+            previous=point;
+            before=after;
+        }
+        for(int i=1;i+1<count;++i)
+            hud.triangle(clipped[0],clipped[i],clipped[i+1],face.color);
+    }
     hud.flush();
     boxes.begin(vp);
-    if(state.formation>0) {
-        const float length=12.f*glm::smoothstep(0.f,1.f,state.formation);
-        box({-28.f+length*.5f,.012f,-112},{length,.024f,4.2f},road);
-        for(float z:{-113.9f,-110.1f})
-            box({-28.f+length*.5f,.036f,z},{length,.025f,.10f},stripe);
-    }
     box({-15,3.5f,-112},{.5f,.08f,1.6f},{.95f,.85f,.56f});
     box({-12,2.4f,-112},{.3f,4.8f,10.5f},{.29f,.44f,.41f});
     box({-12.18f,3.6f,-112},{.03f,.12f,7.5f},{.98f,.85f,.51f});
@@ -48,8 +69,6 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,const OfficeTrafficPuzzle&
     box({-22,1.6f,-135},{.3f,3.2f,22},wall);
     hud.begin(vp,eye);
     hud.sign(L"우회 ↶",{-12.2f,ground+1.7f,-112},{0,0,2.5f},{0,.6f,0});
-    hud.line({-20,ground+.03f,-112},{-16,ground+.03f,-112},.14f,{.9f,.78f,.41f});
-    hud.line({-16,ground+.03f,-112},{-16,ground+.03f,-119},.14f,{.9f,.78f,.41f});
     hud.sign(L"서비스 출입",{-23.4f,ground+4.47f,-112},{0,0,1.6f},{0,.19f,0});hud.flush();
     // Different bodies, wheelbases, colours, spacing and lane offsets.
     struct Vehicle {float x,z,length,height;glm::vec3 color;};
