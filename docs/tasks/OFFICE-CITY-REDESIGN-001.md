@@ -105,3 +105,10 @@
 - 차고 출발부에 반경 10.5m의 진입 커브를 만들었다. 뒤차도 같은 선형을 따른다. 우회로 노면과 차의 궤적이 같은 곡선을 사용하며 기존 교차로로 합류한다. 원형 바퀴, 꺾이는 핸들, 경사진 차창을 추가했다.
 - 변경 경로는 `project_code/Out_of_Scale/rooms/office/` 아래 `OfficeTrafficPuzzle.h`, `OfficeTrafficDraw.h`, `OfficeCarEscape.h`, `design/bake_alley.py`, `OfficeAlleyMesh.inc`, `tests/OfficeTrafficTests.cpp`, `README.md`와 공식 기획서, `docs/office-room-design.md`, `docs/office-city-illusion-puzzles.md`, 이 기록이다.
 - 로컬 Visual Studio Debug x64에서 진입로 양 차축의 경계 통과, 정렬 전 후진 차단, 정렬 확정, 굽은 벽길 후진과 교차로 도착을 확인했다. 단·담·룸미러를 실제 렌더러로 비교했다. 아래 다리 작업과 함께 전체 도시 검사 및 기본 F5 실행을 검증했다. 사용자 체감 미확인. 기능별 로컬 커밋, 원격 푸시·main 통합 미수행.
+
+## 2026-12-03 · 점검로에서 시점으로 복원하는 끊어진 다리
+
+- 김새누 회사 구간 / Codex, `saenu`. 사용자가 기존 윈치로 다리를 놓는 동작에 착시가 없다고 지적했다. 하차해서 직접 걸으며 세 상판의 수평선과 난간이 한 도로로 이어지는 시점을 찾도록 변경했다.
+- 세 조각은 서로 다른 높이·가로 위치·크기에 있다. 점검로의 기준 시선으로 상판 단면을 잘라 정렬했을 때 앞 조각이 뒤 노면을 가리지 않는다. 두 접합선의 투영 오차와 플레이어 시선을 검사한다. E로 확정하기 전에는 조각이 고정되고, 확정하면 같은 조각이 제 깊이까지 움직여 경간 15m를 잇는다. 내려서 왕복한 뒤 차에 올라 W로 통과한다.
+- 실제 변경 경로는 `project_code/Out_of_Scale/rooms/office/` 아래 `OfficeRoadPuzzles.h`, `OfficeRoadDraw.h`, `tests/OfficeTrafficTests.cpp`, `tests/OfficeBlockoutTests.cpp`, `README.md`와 공식 기획서, `docs/office-room-design.md`, `docs/office-city-illusion-puzzles.md`, 이 기록이다. 경비실·계단의 기존 변경은 분리했다.
+- Visual Studio Debug x64 기본 솔루션의 도시 검사에서 30·60·144fps 오정렬 거부, 걸어서 관찰 위치 도달, 다른 방향을 보며 확정하는 입력 거부, 실물화, 차문으로 복귀해 재탑승 및 통과를 확인했다. 점검로에서 떨어진 모습, 정렬 직전, 복원 후, 운전석 횡단을 실제 렌더러로 캡처했다. 전체 도시 검사 9,575개 통과. 검사 진입점 제거 후 기본 게임을 다시 빌드하고 타이틀·도로·학교 F6 진입을 확인했다. 타이틀부터 전체 수동 완주와 사용자 체감 미확인. 기능 및 기록 로컬 커밋, 원격 푸시·main 통합 미수행.

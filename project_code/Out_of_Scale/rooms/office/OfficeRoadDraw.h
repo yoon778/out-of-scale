@@ -32,7 +32,7 @@ inline void crank(school::Renderer& hud,glm::vec3 hub,float angle) {
 }
 inline void bridge(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles& p,const BoxRenderer& boxes,school::Renderer& hud) {
     boxes.begin(vp);
-    const glm::vec3 iron{.18f,.29f,.30f}, yellow{.88f,.65f,.25f}, timber{.55f,.43f,.30f};
+    const glm::vec3 iron{.18f,.29f,.30f}, yellow{.88f,.65f,.25f}, concrete{.53f,.53f,.49f};
     boxes.drawBox({-34.2f,ground-2.1f,-195.5f},{17,.24f,15.f},{.17f,.40f,.42f});
     for(float z:{-203.18f,-187.82f}) {
         boxes.drawBox({-34.2f,ground-1.08f,z},{14,1.92f,.36f},{.38f,.40f,.36f});
@@ -47,29 +47,53 @@ inline void bridge(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles& p,
     for(float z=-188;z>=-203;z-=3.f)
         boxes.drawBox({-25.46f,ground+.58f,z},{.09f,1.16f,.09f},iron);
     boxes.drawBox({-25.46f,ground+1.12f,-195.5f},{.09f,.09f,15.3f},yellow);
-    const auto deck=glm::rotate(glm::translate(glm::mat4(1),{p.leftEye,ground,-195.5f}),
-                                 p.pontoonAngle,glm::vec3(0,1,0));
-    boxes.begin(vp*deck);
-    for(float side:{-1.f,1.f}) {
-        boxes.drawBox({side*1.64f,-1.14f,0},{.94f,2.15f,14.7f},{.23f,.36f,.36f});
-        boxes.drawBox({side*2.22f,-.16f,0},{.16f,.35f,15.f},iron);
+    // Each piece is supported at a different depth in the channel. From the catwalk
+    // its two broken ends coincide with the neighbouring piece and the original banks.
+    const float form=glm::smoothstep(0.f,1.f,p.bridgeForm);
+    for(int i=0;i<3;++i) {
+        const float z=p.bankZ-2.5f-5.f*i;
+        const glm::vec3 center{p.leftEye,ground,z};
+        const auto at=p.spanPoint(i,center,form);
+        const float scale=glm::mix(p.spanScales[i],1.f,form);
+        const auto model=glm::scale(glm::translate(glm::mat4(1),at),glm::vec3(scale));
+        // Cut the asphalt, fascias and rails along the same two radial seams.
+        hud.begin(vp*model,glm::vec3(glm::inverse(model)*glm::vec4(eye,1)));
+        auto course=[&](float l,float r,float low,float high,glm::vec3 color) {
+            auto v=[&](float x,float h,int cut){return glm::vec3(x,h,p.seamZ(cut,p.leftEye+x)-z);};
+            const auto a=v(l,high,i),b=v(r,high,i),c=v(r,high,i+1),d=v(l,high,i+1);
+            const glm::vec3 down{0,low-high,0};
+            quad(hud,a,b,c,d,color);
+            quad(hud,a+down,b+down,b,a,color);
+            quad(hud,d,c,c+down,d+down,color);
+            quad(hud,a,d,d+down,a+down,color);
+            quad(hud,b+down,c+down,c,b,color);
+        };
+        course(-2.32f,2.32f,-.48f,-.04f,concrete);
+        course(-2.29f,2.29f,-.04f,0,{.20f,.24f,.25f});
+        for(float side:{-1.f,1.f}) {
+            course(side*1.96f-.07f,side*1.96f+.07f,.006f,.025f,yellow);
+            course(side*2.12f-.05f,side*2.12f+.05f,.76f,.90f,iron);
+            course(side*2.12f-.032f,side*2.12f+.032f,.46f,.54f,iron);
+        }
+        hud.flush();
+        boxes.begin(vp*model);
+        boxes.drawBox({0,.014f,0},{.11f,.023f,2.7f},{.90f,.84f,.67f});
+        for(float side:{-1.f,1.f}) {
+            const float x=side*2.12f;
+            for(float t:{.18f,.82f}) {
+                const float post=glm::mix(p.seamZ(i,p.leftEye+x),p.seamZ(i+1,p.leftEye+x),t)-z;
+                boxes.drawBox({x,.43f,post},{.12f,.86f,.12f},concrete);
+            }
+        }
+        boxes.begin(vp);
+        const float bottom=ground-2.26f,top=at.y-.42f*scale;
+        boxes.drawBox({at.x,(top+bottom)*.5f,at.z},{.91f*scale,top-bottom,1.12f*scale},concrete*.77f);
     }
-    for(int i=0;i<30;++i) {
-        const float z=-7.25f+i*.5f;
-        boxes.drawBox({0,-.10f,z},{4.52f,.20f,.49f},timber*(.91f+.035f*(i%4)));
-    }
-    for(float z:{-7.12f,7.12f}) for(float x:{-2.f,2.f})
-        boxes.drawBox({x,.013f,z},{.25f,.025f,.65f},yellow);
-    for(float z:{-6.f,-3.f,0.f,3.f,6.f})
-        boxes.drawBox({0,.015f,z},{.095f,.025f,1.45f},{.90f,.83f,.61f});
-    hud.begin(vp,eye);
-    const auto winch=p.bridgeWinch;
-    crank(hud,winch,p.pontoonAngle*7.f);
-    const auto bollard=glm::vec3(deck*glm::vec4(2.f,-.20f,-5.8f,1.f));
-    const glm::vec3 guide{-27.1f,ground-.32f,-197.f};
-    hud.line(winch-glm::vec3(0,.35f,.25f),guide,.035f,iron);
-    hud.line(guide,bollard,.035f,iron);
-    hud.flush();
+    // Worn edge paint and a change of paving mark the old inspection bay on the catwalk.
+    boxes.begin(vp);
+    boxes.drawBox({p.bridgeView.x,ground+.116f,p.bridgeView.z},{1.85f,.028f,1.26f},{.53f,.53f,.46f});
+    for(float dz:{-.68f,.68f})
+        boxes.drawBox({p.bridgeView.x-.66f,ground+.135f,p.bridgeView.z+dz},{.54f,.025f,.095f},yellow);
 }
 // The coast starts at the mouth of the off-road print and runs away from the
 // driver's observation point. The desk and the pictured avenue share this space.
@@ -297,7 +321,13 @@ inline void draw(const glm::mat4& projection,const OfficeRoadPuzzles& p,const Bo
     }
     hud.flush();
     billboard(vp,eye,p,boxes,hud);
-    const auto model=p.model();officeCar::drawCar(vp,eye,47,boxes,hud,&model,p.doorAngle(),framing);
+    const auto model=p.model();
+    auto onLane=[&](float d) {
+        return p.stage==OfficeRoadPuzzles::Stage::BridgeDrive?glm::vec3(p.bridgeX(d),0,-180-d):
+               glm::vec3(p.coastX(-215-d),0,-215-d);
+    };
+    const float wheel=p.parked()?0.f:officeCar::steeringWheel(onLane(p.travel-.5f),onLane(p.travel),onLane(p.travel+.5f));
+    officeCar::drawCar(vp,eye,47,boxes,hud,&model,p.doorAngle(),framing,wheel);
     if(width>0 && height>0) {
         hud.overlay(width,height);
         if(p.parked())hud.panel(width*.5f-1.5f,height*.5f-1.5f,3,3,{.9f,.88f,.75f});

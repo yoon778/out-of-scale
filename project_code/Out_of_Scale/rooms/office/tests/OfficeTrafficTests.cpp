@@ -47,7 +47,7 @@ int main(int argc,char** argv) {
           glm::distance(OfficeTrafficPuzzle::departAt(1),OfficeTrafficPuzzle::departAt(.999f))*1000.f/18.f<.1f,
           "automatic bypass starts and arrives at near-zero speed");
     for(int fps:{30,60,144}) {
-        OfficeRoadPuzzles ride;ride.begin();ride.bridgeLocked=true;
+        OfficeRoadPuzzles ride;ride.begin();ride.bridgeLocked=true;ride.bridgeForm=1;
         ride.update(1.f/fps,1,0);
         auto previous=ride.eye();float first=0,last=0,peak=0;
         for(int i=0;i<fps*10 && ride.stage==OfficeRoadPuzzles::Stage::BridgeDrive;++i) {
@@ -146,19 +146,28 @@ int main(int argc,char** argv) {
             tick(3,1,1);
             check(p.carEye()==parked && p.parked() && !(bridge?p.bridgeLocked:p.billboardOpen),"seated keys cannot align or leave a blocked road");
             p.interact();tick(1);check(p.onFoot,"E opens the door and exits");
-            // Follow the open side of the door, then approach the shore-side handle.
-            const glm::vec3 station=bridge?glm::vec3(-29.25f,-40,-184.7f):glm::vec3(-27.f,-40,-219.7f);
-            walk(station);aim(p.control());p.interact();
-            check(p.heldControl!=OfficeRoadPuzzles::Control::None,"walk to and grip the physical crank");
-            p.look(60,0);tick(.15f);
-            check(!p.alignedControl() && p.inkReach()==0,"partial rotation cannot create an external road");
-            p.interact();check(!p.bridgeLocked || !bridge,"wrong angle releases without locking");
-            aim(p.control());p.interact();
-            const float angle=bridge?p.pontoonAngle:-p.boardAngle;
-            p.look(angle/.0025f,0);tick(.4f);
-            check(p.alignedControl() && p.inkReach()==0,"aligned geometry stays flat until explicit confirmation");
-            p.interact();tick(2);
-            check(p.onFoot && (bridge?p.bridgeLocked:p.billboardOpen && p.inkReach()==1),"E locks the repaired crossing on foot");
+            if(bridge) {
+                aim(p.workView());p.interact();
+                check(!p.bridgeLocked && !p.bridgeAligned(),"looking from beside the car cannot assemble broken spans");
+                const glm::vec3 approach{p.bridgeView.x,-40,-185.8f};
+                walk(approach);walk(p.bridgeView);aim(p.workView());
+                check(p.bridgeAligned() && !p.bridgeLocked,"two ends and railings coincide only from the catwalk sightline");
+                aim(parked);p.interact();
+                check(!p.bridgeLocked,"standing on the sightline while looking away cannot confirm");
+                aim(p.workView());p.interact();tick(.25f);
+                check(p.bridgeLocked && p.bridgeForm>0 && p.bridgeForm<1,"same spans gain depth continuously after confirmation");
+                tick(1);walk(approach);
+            } else {
+                walk({-27.f,-40,-219.7f});aim(p.control());p.interact();
+                check(p.heldControl!=OfficeRoadPuzzles::Control::None,"walk to and grip the poster crank");
+                p.look(60,0);tick(.15f);
+                check(!p.alignedControl() && p.inkReach()==0,"partial rotation cannot create an external road");
+                p.interact();aim(p.control());p.interact();
+                p.look(-p.boardAngle/.0025f,0);tick(.4f);
+                check(p.alignedControl() && p.inkReach()==0,"aligned artwork stays flat until confirmation");
+                p.interact();tick(2);
+                check(p.onFoot && p.billboardOpen && p.inkReach()==1,"confirm the aligned poster on foot");
+            }
             walk(parked+glm::vec3(2.5f,0,-.42f));aim(p.door());p.interact();tick(1);
             check(!p.onFoot && std::abs(p.lookYaw)<.001f,"return via the door facing the road");
             p.update(1.f/fps,1,0);auto previous=p.eye();bool smooth=true;
@@ -192,8 +201,17 @@ int main(int argc,char** argv) {
             road.boarding=frame.first;roadShot(frame.second);
         }
         road=OfficeRoadPuzzles{};road.begin();
-        roadShot("10-broken-bridge.ppm");road.onFoot=true;road.foot={-26.5f,-40,-195};road.lookYaw=-1.35f;road.lookPitch=-.35f;roadShot("11-inspection.ppm");
-        road.onFoot=false;road.lookYaw=road.lookPitch=0;road.bridgeLocked=true;road.pontoonAngle=0;roadShot("12-bridge-ready.ppm");
+        roadShot("10-broken-bridge.ppm");road.onFoot=true;road.foot={-27.f,-40,-186};
+        const auto inspectionGaze=glm::normalize(road.workView()-road.foot);
+        road.lookYaw=std::atan2(inspectionGaze.x,-inspectionGaze.z);road.lookPitch=std::asin(inspectionGaze.y);roadShot("11-inspection.ppm");
+        road.foot=road.bridgeView;
+        const auto bridgeGaze=glm::normalize(road.workView()-road.foot);
+        road.lookYaw=std::atan2(bridgeGaze.x,-bridgeGaze.z);road.lookPitch=std::asin(bridgeGaze.y);
+        roadShot("24-bridge-aligned.ppm");
+        road.bridgeLocked=true;road.bridgeForm=1;roadShot("25-bridge-solid.ppm");
+        road.onFoot=false;road.lookYaw=road.lookPitch=0;roadShot("12-bridge-ready.ppm");
+        road.stage=OfficeRoadPuzzles::Stage::BridgeDrive;road.travel=15;
+        roadShot("27-bridge-crossing.ppm");road.travel=0;
         road.stage=OfficeRoadPuzzles::Stage::Billboard;roadShot("13-billboard-flat.ppm");
         road.onFoot=true;road.foot={-27,-40,-224};road.lookYaw=-.9f;roadShot("14-billboard-side.ppm");
         road.onFoot=false;road.lookYaw=0;road.boardAngle=0;roadShot("15-painting-aligned.ppm");

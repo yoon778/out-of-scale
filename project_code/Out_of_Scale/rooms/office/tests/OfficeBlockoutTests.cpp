@@ -1089,10 +1089,14 @@ void officePoll() {
                     if(!r.onFoot) {
                         if(done) carKey=GLFW_KEY_W;else press(GLFW_KEY_E);
                     } else if(r.heldControl!=OfficeRoadPuzzles::Control::None) {
-                        if(r.alignedControl()) press(GLFW_KEY_E);else mouse((bridge?r.pontoonAngle:-r.boardAngle)/.0025f,0);
+                        if(r.alignedControl()) press(GLFW_KEY_E);else mouse(-r.boardAngle/.0025f,0);
                     } else if(done) {
-                        if(walkTo(r.carEye()+glm::vec3(2.5f,0,-.42f))){aimCar(r.door());press(GLFW_KEY_E);}
-                    } else if(walkTo(bridge?glm::vec3(-29.25f,-40,-184.7f):glm::vec3(-27,-40,-219.7f))) {
+                        if(bridge && r.foot.z< -187.f) walkTo({r.bridgeView.x,-40,-185.8f});
+                        else if(walkTo(r.carEye()+glm::vec3(2.5f,0,-.42f))){aimCar(r.door());press(GLFW_KEY_E);}
+                    } else if(bridge) {
+                        if(r.foot.x< -27.05f) walkTo({r.bridgeView.x,-40,-185.8f});
+                        else if(walkTo(r.bridgeView)){aimCar(r.workView());press(GLFW_KEY_E);}
+                    } else if(walkTo(glm::vec3(-27,-40,-219.7f))) {
                         aimCar(r.control());press(GLFW_KEY_E);
                     }
                 }
