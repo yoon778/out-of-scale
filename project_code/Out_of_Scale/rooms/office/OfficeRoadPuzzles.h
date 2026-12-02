@@ -8,6 +8,18 @@ public:
     static constexpr float roadEndZ=officeCity::terminusZ,posterOriginZ=roadEndZ+7.f;
     static constexpr float bridgeStopZ=officeCity::bridgeStopZ,bankZ=officeCity::nearBankZ;
     static constexpr glm::vec3 boardCenter{-22.6f,officeCity::ground+3,roadEndZ-12.f};
+    static constexpr float walkLeft=-27.5f,walkRight=-25.3f,footMargin=.32f;
+    static constexpr std::array<glm::vec2,6> catwalkBreak{{
+        {walkLeft,-6.42f},{-26.92f,-6.26f},{-26.79f,-5.96f},
+        {-26.21f,-6.04f},{-25.97f,-5.87f},{walkRight,-5.80f}
+    }};
+    static float catwalkEnd(float x) {
+        for(size_t i=1;i<catwalkBreak.size();++i) {
+            const auto a=catwalkBreak[i-1],b=catwalkBreak[i];
+            if(x<=b.x) return bankZ+glm::mix(a.y,b.y,glm::clamp((x-a.x)/(b.x-a.x),0.f,1.f));
+        }
+        return bankZ+catwalkBreak.back().y;
+    }
     static constexpr glm::vec3 bridgeView{-26.45f,-40.f,bankZ-4.f},posterCrank{-25.9f,-40.5f,roadEndZ+1.f};
     static constexpr float coastSlope=(boardCenter.x+31.f)/(posterOriginZ-boardCenter.z);
     // Cubic from the last metre of asphalt to the poster, tangent to both roads.
@@ -121,7 +133,7 @@ public:
     }
     bool aims(glm::vec3 at,float reach=2.6f) const {auto d=at-eye();return glm::length(d)<reach && glm::dot(glm::normalize(d),direction())>.94f;}
     bool footClear(glm::vec3 p) const {
-        const float front=stage==Stage::Bridge?bankZ-13.f:roadEndZ-3.f,back=stage==Stage::Bridge?bridgeStopZ+10.f:roadEndZ+11.f;
+        const float front=stage==Stage::Bridge?catwalkEnd(p.x)+footMargin:roadEndZ-3.f,back=stage==Stage::Bridge?bridgeStopZ+10.f:roadEndZ+11.f;
         if(p.x< (stage==Stage::Bridge?-38.f:-32.8f) || p.x> -25.7f || p.z<front || p.z>back) return false;
         const auto c=carEye();if(std::abs(p.x-(c.x+.35f))<1.28f && std::abs(p.z-c.z)<2.5f) return false;
         if(onFoot) {

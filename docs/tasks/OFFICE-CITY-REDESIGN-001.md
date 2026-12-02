@@ -172,3 +172,11 @@
 - 수정 파일은 `project_code/Out_of_Scale/rooms/office/` 아래 `OfficeTrafficDraw.h`, `OfficeTrafficPuzzle.h`, `tests/OfficeTrafficTests.cpp`, `README.md`와 `docs/office-city-illusion-puzzles.md`, `illusion-escape-game-plan.md`, 이 기록이다.
 - Visual Studio Debug x64 도시 검사 11,120개 통과. 경사면 양쪽 도색 위치 82곳이 콘크리트 표면에서 1cm 이내이고, 301개 후진 자세에서 차체가 난간과 계단을 포함한 범위 밖에 있는지 검사했다. 같은 운전석에서 수정 전후 화면과 백미러 실물화 과정을 확인했다. 기본 실행 파일을 다시 빌드하고 F5 실행·타이틀 F6 도로 진입을 확인했다.
 - 사용자의 자연스러움 평가는 대기 중이다. 기능 단위 로컬 커밋. 원격 푸시·main 통합 미수행.
+
+## 2026-12-03 · 수로 보행 점검로의 파손 구간
+
+- 김새누 회사 구간 / Codex, `saenu`. 보행로가 건너편까지 이어져 보인다는 스크린샷 피드백을 반영했다. 15m짜리 보행 상판과 노란 난간을 양쪽 교대에 남은 두 조각으로 나눴다. 관찰 지점 약 2m 앞에서 상판이 끊기며, 약 7m 틈 아래로 물이 보인다. 수로를 메우던 지면도 정리했다.
+- 이동 경계와 렌더가 같은 파손면 좌표를 사용한다. 관찰 지점까지 걷고 돌아올 수 있으며, 차량용 세 상판을 실물화한 뒤에도 보행로는 끊겨 있다.
+- 변경 파일은 `project_code/Out_of_Scale/rooms/office/`의 `OfficeCityStreet.h`, `OfficeRoadDraw.h`, `OfficeRoadPuzzles.h`, `tests/OfficeTrafficTests.cpp`, `README.md`, `docs/office-city-illusion-puzzles.md`와 이 기록이다.
+- Visual Studio Debug x64 도시 검사 11,140개 통과. 30·60·144fps에서 전진키를 눌러도 절단면 안쪽에서 멈추고, 좌우 네 위치에서 틈으로 진입할 수 없으며, 관찰 위치로 복귀해 다리를 복구한 뒤 차량으로 건너는 흐름을 확인했다. 실제 운전석 하차 후의 관찰 시점으로 캡처했다. 기본 빌드 복원 후 F5 실행과 타이틀 F6 도로 진입 확인.
+- 사용자 플레이 확인 전. 기능 단위 로컬 커밋. 원격 푸시·main 통합 미수행.

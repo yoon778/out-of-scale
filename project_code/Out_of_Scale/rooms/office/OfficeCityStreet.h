@@ -54,8 +54,8 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,floa
             box({x,.49f,terminusZ-.12f},{.19f,.10f,.19f},{.97f,.78f,.36f});
         }
         box({roadX,.012f,terminusZ+.15f},{12.8f,.026f,.24f},{.48f,.49f,.44f});
-        box({-34,-4.1f,nearBankZ-7.5f},{145,.2f,15},{.16f,.36f,.4f});
-        for(float x:{-66.f,-4.f}) box({x,-.7f,nearBankZ-7.5f},{50,1,15},{.21f,.27f,.27f});
+        // The canal runs below both decks and out beyond the roadside pavement.
+        box({-34,-2.18f,nearBankZ-7.5f},{145,.16f,15},{.20f,.39f,.41f});
     } else {
         box({-34,-.7f,-145},{145,1,230},{.21f,.27f,.27f});
         box({roadX,-.1f,-143},{13,.2f,174},asphalt);

@@ -87,20 +87,50 @@ inline void quay(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,scho
 inline void bridge(const glm::mat4& vp,glm::vec3 eye,const OfficeRoadPuzzles& p,const BoxRenderer& boxes,school::Renderer& hud) {
     boxes.begin(vp);
     const glm::vec3 iron{.18f,.29f,.30f}, yellow{.88f,.65f,.25f}, concrete{.53f,.53f,.49f};
-    boxes.drawBox({-34.2f,ground-2.1f,p.bankZ-7.5f},{17,.24f,15.f},{.17f,.40f,.42f});
     for(float z:{officeCity::farBankZ-.18f,p.bankZ+.18f}) {
-        boxes.drawBox({-34.2f,ground-1.08f,z},{14,1.92f,.36f},{.38f,.40f,.36f});
+        boxes.drawBox({-34.f,ground-1.18f,z},{145,2.14f,.36f},{.38f,.40f,.36f});
         for(float side:{-1.f,1.f}) {
             const glm::vec3 edge{p.leftEye+side*2.32f,ground+.16f,z};
             boxes.drawBox(edge,{.34f,.34f,.54f},iron);
             boxes.drawBox(edge+glm::vec3(0,.19f,0),{.34f,.045f,.54f},yellow);
         }
     }
-    // A narrow maintenance catwalk is separate from the missing vehicle deck.
-    boxes.drawBox({-26.4f,ground-.11f,p.bankZ-7.5f},{2.2f,.42f,15.2f},{.46f,.47f,.44f});
-    for(float z=p.bankZ;z>=officeCity::farBankZ;z-=3.f)
-        boxes.drawBox({-25.46f,ground+.58f,z},{.09f,1.16f,.09f},iron);
-    boxes.drawBox({-25.46f,ground+1.12f,p.bankZ-7.5f},{.09f,.09f,15.3f},yellow);
+    // The inspection deck breaks beyond the observation point. Nothing spans the
+    // water here, including the yellow handrail, even when the road is restored.
+    hud.begin(vp,eye);
+    for(bool nearBank:{true,false}) {
+        const float bank=nearBank?p.bankZ+.10f:officeCity::farBankZ-.10f;
+        auto end=[&](float x) {
+            const float offset=p.catwalkEnd(x)-p.bankZ;
+            return nearBank?p.bankZ+offset:officeCity::farBankZ+2.05f-(offset+6.f)*.67f;
+        };
+        for(size_t i=1;i<p.catwalkBreak.size();++i) {
+            const float l=p.catwalkBreak[i-1].x,r=p.catwalkBreak[i].x;
+            const glm::vec3 a{l,ground+.10f,bank},b{r,a.y,bank},c{r,a.y,end(r)},d{l,a.y,end(l)};
+            const glm::vec3 down{0,-.42f,0};
+            const auto slab=glm::vec3(.46f,.47f,.44f);
+            if(nearBank) quad(hud,a,b,c,d,slab);
+            else quad(hud,d,c,b,a,slab);
+            quad(hud,c,d,d+down,c+down,{.46f,.45f,.40f});
+            if(i==1)quad(hud,a,d,d+down,a+down,concrete);
+            if(i+1==p.catwalkBreak.size())quad(hud,c,b,b+down,c+down,concrete);
+        }
+        constexpr float railX=-25.46f;
+        const float sign=nearBank?-1.f:1.f,railEnd=end(railX)-sign*.28f;
+        const int posts=nearBank?3:2;
+        for(int i=0;i<posts;++i) {
+            const float z=glm::mix(bank,railEnd,float(i)/(posts-1));
+            hud.line({railX,ground+.10f,z},{railX,ground+1.12f,z},.09f,iron);
+        }
+        hud.line({railX,ground+1.12f,bank},{railX,ground+1.12f,railEnd},.09f,yellow);
+        hud.line({railX,ground+1.12f,railEnd},{railX+.03f,ground+.98f,railEnd+sign*.42f},.085f,yellow);
+    }
+    for(int i=0;i<12;++i) {
+        const float x=-32.f+(i%4)*3.1f+1.2f*std::sin(i*2.3f);
+        const float z=p.bankZ-7.3f-(i/4)*2.05f+.67f*std::cos(i*1.7f);
+        hud.line({x,ground-2.085f,z},{x+.48f+.28f*(i%3),ground-2.085f,z+.06f},.023f,{.31f,.47f,.47f});
+    }
+    hud.flush();
     // Each piece is supported at a different depth in the channel. From the catwalk
     // its two broken ends coincide with the neighbouring piece and the original banks.
     const float form=glm::smoothstep(0.f,1.f,p.bridgeForm);

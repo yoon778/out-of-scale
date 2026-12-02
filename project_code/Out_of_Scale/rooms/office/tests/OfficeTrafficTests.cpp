@@ -254,7 +254,13 @@ int main(int argc,char** argv) {
                 aim(p.workView());p.interact();
                 check(!p.bridgeLocked && !p.bridgeAligned(),"looking from beside the car cannot assemble broken spans");
                 const glm::vec3 approach{p.bridgeView.x,-40,p.bankZ+2.2f};
-                walk(approach);walk(p.bridgeView);aim(p.workView());
+                walk(approach);walk(p.bridgeView);
+                p.lookYaw=p.lookPitch=0;tick(3,1);
+                const float limit=p.catwalkEnd(p.foot.x)+p.footMargin;
+                check(p.foot.z>=limit-.001f && p.foot.z-limit<.13f,"walking towards the opposite bank stops at the broken slab");
+                for(float x:{-27.15f,-26.7f,-26.0f,-25.72f})
+                    check(!p.footClear({x,-40,p.catwalkEnd(x)-.1f}),"the entire open gap rejects foot movement");
+                walk(p.bridgeView);aim(p.workView());
                 check(p.bridgeAligned() && !p.bridgeLocked,"two ends and railings coincide only from the catwalk sightline");
                 aim(parked);p.interact();
                 check(!p.bridgeLocked,"standing on the sightline while looking away cannot confirm");
@@ -311,6 +317,8 @@ int main(int argc,char** argv) {
         road.foot={road.bridgeView.x,-40,road.bridgeView.z+2.1f};
         road.lookYaw=0;road.lookPitch=-.72f;
         roadShot("29-catwalk-floor.ppm");
+        road.foot=road.bridgeView;road.lookYaw=.02f;road.lookPitch=-.37f;
+        roadShot("36-catwalk-gap.ppm");
         road.foot=road.bridgeView;
         const auto bridgeGaze=glm::normalize(road.workView()-road.foot);
         road.lookYaw=std::atan2(bridgeGaze.x,-bridgeGaze.z);road.lookPitch=std::asin(bridgeGaze.y);
