@@ -22,7 +22,7 @@
 namespace {
 constexpr char lockedTitle[] = "Out of Scale | Return the cube | E Grab/Place | WASD Move | Esc Pause";
 
-enum class Map { School, Military, Office, Home, Test, OfficeStairs };
+enum class Map { School, Military, Office, Home, Test, OfficeStairs, OfficeRoad };
 
 std::optional<Map> mapForKey(int key) {
     switch (key) {
@@ -30,6 +30,7 @@ std::optional<Map> mapForKey(int key) {
     case GLFW_KEY_F2: return Map::Military;
     case GLFW_KEY_F3: return Map::Office;
     case GLFW_KEY_F4: return Map::Home;
+    case GLFW_KEY_F6: return Map::OfficeRoad;
     case GLFW_KEY_F9: return Map::OfficeStairs;
     default: return std::nullopt;
     }
@@ -40,6 +41,7 @@ RoomMusic musicForMap(Map map) {
     case Map::School: return RoomMusic::School;
     case Map::Military: return RoomMusic::Military;
     case Map::Office:
+    case Map::OfficeRoad:
     case Map::OfficeStairs: return RoomMusic::Office;
     case Map::Home: return RoomMusic::Home;
     case Map::Test: return RoomMusic::None;
@@ -556,7 +558,9 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false, bool remo
             result = run(window, military, activeMap, pause, remotePlay);
             break;
         case Map::OfficeStairs:
-            office.player = Player{office.room.startStairTest(), OfficeRoom::spawnYaw};
+        case Map::OfficeRoad:
+            office.player = Player{activeMap == Map::OfficeRoad ? office.room.startRoadTest() : office.room.startStairTest(),
+                                   OfficeRoom::spawnYaw};
             activeMap = Map::Office;
             [[fallthrough]];
         case Map::Office:

@@ -65,6 +65,7 @@ public:
         return -std::floor(station(p)/routeLength)*loopDrop;
     }
     glm::vec3 enter() { *this=OfficeCorridor{};return point(6); }
+    void startCityDrive() { carClock_=carTime_=officeCar::sceneAt; }
     void openOfficeEntrance() { officeEntrance_=true; }
     bool inOfficePassage(glm::vec3 p) const {
         return officeEntrance_ && std::abs(p.y-eyeHeight)<3.f && officePassage::contains(p.x,p.z);

@@ -28,6 +28,11 @@ public:
         phase_=Phase::Corridor;escaped_=false;timer_=0;stairOrigin_={};
         return corridor_.enter();
     }
+    glm::vec3 startRoadTest() {
+        const auto spawn=startStairTest();
+        corridor_.startCityDrive();
+        return spawn;
+    }
     bool isCarrying() const { return phase_==Phase::Corridor && (corridor_.holdingLamp() || corridor_.holdingMoon()); }
     bool carControls() const { return phase_==Phase::Corridor && corridor_.trafficActive(); }
     void carLook(float dx,float dy) { corridor_.trafficLook(dx,dy); }
