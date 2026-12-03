@@ -6,27 +6,53 @@
 namespace officeGuard {
 inline constexpr int columns=4,channels=columns*3,feedWidth=384,feedHeight=172;
 inline constexpr float watchSeconds=.8f;
-inline constexpr float screenZ=officeOverlook::guardBack-.18f;
-inline constexpr float halfWidth=.99f,halfHeight=halfWidth*feedHeight/feedWidth;
+inline constexpr float halfWidth=1.34f,halfHeight=halfWidth*feedHeight/feedWidth;
+inline constexpr float columnOffset=1.48f,topRow=2.81f,bottomRow=1.41f;
+struct Wall {
+    glm::vec3 center,right,inward;
+};
+inline constexpr std::array<Wall,3> walls{{
+    {{officeOverlook::guardCenter,0,officeOverlook::guardBack-.18f},{-1,0,0},{0,0,-1}},
+    {{officeOverlook::guardEast-.19f,0,(officeOverlook::guardBack+officeOverlook::balconyEdgeZ)*.5f},{0,0,1},{-1,0,0}},
+    {{officeOverlook::guardCenter,0,officeOverlook::balconyEdgeZ+.19f},{1,0,0},{0,0,1}}
+}};
 struct Channel {
     const wchar_t* name;
     glm::vec3 tint;
 };
 inline constexpr glm::vec3 exterior{.53f,.81f,.95f},interior{.66f,.90f,.69f},exitRoute{.99f,.80f,.53f};
 inline constexpr std::array<Channel,channels> channel{{
-    {L"외부 · 전체",exterior},{L"외부 · 정면 정렬",exterior},{L"외부 · 측면 간격",exterior},{L"외부 · 건물 하부",exterior},
-    {L"내부 · 첫 계단",interior},{L"내부 · 하행 계단",interior},{L"내부 · 코너",interior},{L"내부 · 3F 계단참",interior},
+    {L"외부 · 상부",exterior},{L"외부 · 펜로즈 정렬",exterior},{L"외부 · 착시 해제",exterior},{L"외부 · 반대 측면",exterior},
+    {L"내부 · 첫 계단",interior},{L"내부 · 둘째 계단",interior},{L"내부 · 셋째 계단",interior},{L"내부 · 3F 계단참",interior},
     {L"동선 · EXIT 접근",exitRoute},{L"동선 · 열린 EXIT",exitRoute},{L"동선 · 출구 통로",exitRoute},{L"동선 · 발코니",exitRoute}
 }};
 inline glm::vec3 screen(int index,float floor) {
-    return {officeOverlook::guardCenter+((columns-1)*.5f-index%columns)*2.16f,floor+2.92f-index/columns*1.08f,screenZ};
+    const auto& wall=walls[index/columns];
+    // The two Penrose comparison feeds occupy the top row together.
+    constexpr std::array<int,4> comparisonSlots{{2,0,1,3}};
+    const int slot=index<columns?comparisonSlots[index]:index%columns;
+    return wall.center+glm::vec3(0,floor+(slot<2?topRow:bottomRow),0)+
+        wall.right*(slot%2==0?-columnOffset:columnOffset);
 }
 inline bool watching(glm::vec3 eye,glm::vec3 direction,float floor) {
-    if(!officeOverlook::inGuardRoom(eye) || direction.z<=.05f || eye.z>=screenZ) return false;
-    const auto hit=eye+direction*((screenZ-eye.z)/direction.z);
-    const float halfSpan=(columns-1)*1.08f+halfWidth;
-    return std::abs(hit.x-officeOverlook::guardCenter)<=halfSpan &&
-        hit.y>=screen(channels-1,floor).y-halfHeight-.16f && hit.y<=screen(0,floor).y+halfHeight;
+    const auto& wall=walls.front();
+    const float approach=glm::dot(direction,wall.inward);
+    const float distance=glm::dot(eye-wall.center,wall.inward);
+    if(!officeOverlook::inGuardRoom(eye) || approach>=-.05f || distance<=0.f) return false;
+    const auto hit=eye-direction*(distance/approach);
+    return std::abs(glm::dot(hit-wall.center,wall.right))<=columnOffset+halfWidth &&
+        hit.y>=floor+bottomRow-halfHeight-.17f && hit.y<=floor+topRow+halfHeight;
+}
+inline unsigned visibleWalls(const glm::mat4& vp,glm::vec3 eye,float floor) {
+    unsigned mask=0;
+    for(size_t index=0;index<walls.size();++index) {
+        const auto& wall=walls[index];
+        if(glm::dot(eye-wall.center,wall.inward)<=0.f) continue;
+        const auto center=wall.center+glm::vec3(0,floor+(topRow+bottomRow)*.5f-.07f,0);
+        const auto extent=glm::abs(wall.right)*(columnOffset+halfWidth+.08f)+glm::vec3(.08f,1.42f,.08f);
+        if(school::Renderer::visible(vp,center,extent)) mask|=1u<<index;
+    }
+    return mask;
 }
 
 inline void drawRoom(const glm::mat4& vp,glm::vec3 eye,float base,school::Renderer& hud) {
@@ -40,27 +66,26 @@ inline void drawRoom(const glm::mat4& vp,glm::vec3 eye,float base,school::Render
     box({guardCenter,1.83f,guardBack-.06f},{width,3.66f,.12f},concrete);
     box({guardEast-.065f,1.83f,(balconyEdgeZ+guardBack)*.5f},{.13f,3.66f,depth},concrete);
     box({guardCenter,3.66f,(balconyEdgeZ+guardBack)*.5f},{width,.18f,depth},concrete*.83f);
-    // The lower wall and window frame leave the original balcony view unobstructed.
-    box({guardCenter,.38f,balconyEdgeZ+.06f},{width,.76f,.12f},concrete);
-    box({guardCenter,3.26f,balconyEdgeZ+.06f},{width,.8f,.12f},concrete);
-    for(float x:{passageRight+.12f,guardEast-.12f})
-        box({x,1.82f,balconyEdgeZ+.06f},{.24f,2.4f,.15f},frame);
-    box({guardCenter,.77f,balconyEdgeZ+.06f},{width,.08f,.21f},frame);
-    box({guardCenter,2.86f,balconyEdgeZ+.06f},{width,.08f,.21f},frame);
+    box({guardCenter,1.83f,balconyEdgeZ+.06f},{width,3.66f,.12f},concrete);
     box({guardCenter,3.54f,-41.f},{2.15f,.09f,.23f},{.92f,.87f,.72f});
-    box({9.66f,.78f,-41.1f},{1.42f,.095f,1.58f},{.50f,.36f,.23f});
-    box({10.04f,.37f,-41.1f},{.56f,.74f,1.4f},frame);
-    box({9.49f,.85f,-41.24f},{.34f,.06f,.44f},{.25f,.32f,.33f});
-    box({9.94f,.91f,-40.75f},{.19f,.21f,.15f},{.62f,.62f,.52f});
+    box({9.66f,.70f,-38.77f},{1.42f,.095f,1.16f},{.50f,.36f,.23f});
+    box({10.04f,.33f,-38.77f},{.56f,.66f,1.04f},frame);
+    box({9.49f,.77f,-38.92f},{.34f,.06f,.44f},{.25f,.32f,.33f});
+    box({9.94f,.84f,-38.55f},{.19f,.18f,.15f},{.62f,.62f,.52f});
     for(int index=0;index<channels;++index) {
         const auto p=screen(index,0);
-        box(p+glm::vec3(0,0,.055f),{2.f*halfWidth+.11f,2.f*halfHeight+.145f,.095f},{.085f,.11f,.12f});
-        box(p+glm::vec3(0,-halfHeight-.091f,-.005f),{2.f*halfWidth,.164f,.025f},{.075f,.112f,.128f});
+        const auto& wall=walls[index/columns];
+        const auto width=glm::abs(wall.right);
+        const auto depth=glm::abs(wall.inward);
+        box(p-wall.inward*.055f,width*(2.f*halfWidth+.11f)+glm::vec3(0,2.f*halfHeight+.145f,0)+depth*.095f,{.085f,.11f,.12f});
+        box(p+glm::vec3(0,-halfHeight-.091f,0)+wall.inward*.005f,
+            width*(2.f*halfWidth)+glm::vec3(0,.164f,0)+depth*.025f,{.075f,.112f,.128f});
     }
     hud.flush();
     for(int index=0;index<channels;++index) {
-        const auto p=screen(index,base)+glm::vec3(0,-halfHeight-.091f,-.021f);
-        hud.label(channel[index].name,p,{-.66f,0,0},{0,.068f,0},channel[index].tint);
+        const auto& wall=walls[index/columns];
+        const auto p=screen(index,base)+glm::vec3(0,-halfHeight-.091f,0)+wall.inward*.021f;
+        hud.label(channel[index].name,p,wall.right*.84f,{0,.068f,0},channel[index].tint);
     }
 }
 
@@ -79,9 +104,22 @@ public:
         glDeleteTextures(channels,textures_.data());
     }
     template<class Draw>
-    void update(float clock,Draw draw) {
-        if(clock<nextRefresh_ || failed_) return;
-        nextRefresh_=clock+.18f;
+    void update(float clock,unsigned visible,int liveChannel,Draw draw) {
+        if(clock<nextRefresh_ || failed_ || !visible) return;
+        const auto onVisibleWall=[visible](int index) { return index>=0 && (visible&(1u<<(index/columns))); };
+        int index=-1;
+        for(int channel=0;channel<channels;++channel) {
+            if(!ready_[channel] && onVisibleWall(channel)) {
+                index=channel;
+                break;
+            }
+        }
+        const bool initializing=index>=0;
+        // Retire the old live image when the moon moves to a different camera.
+        const bool retire=!initializing && lastLive_!=liveChannel && onVisibleWall(lastLive_);
+        if(!initializing) index=retire?lastLive_:(onVisibleWall(liveChannel)?liveChannel:-1);
+        if(index<0) return;
+        nextRefresh_=clock+.075f;
         GLint read,drawBuffer,viewport[4],renderbuffer,texture,activeTexture;
         glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&read);
         glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&drawBuffer);
@@ -94,7 +132,6 @@ public:
         glDisable(GL_SCISSOR_TEST);
         if(!framebuffer_) initialize();
         if(!failed_) {
-            const int index=nextChannel_;
             glBindFramebuffer(GL_FRAMEBUFFER,framebuffer_);
             glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,textures_[index],0);
             failed_=glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE;
@@ -103,11 +140,10 @@ public:
                 glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);
                 glClearColor(.075f,.10f,.125f,1.f);
                 glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-                draw(index);
+                draw(index,index==liveChannel && (!initializing || lastLive_<0));
                 ready_[index]=true;
-                // Fixed exterior and exit-architecture views are captured once.
-                nextChannel_=index+1;
-                if(nextChannel_==channels || (ready_.back() && nextChannel_==2*columns)) nextChannel_=columns;
+                if(retire) lastLive_=-1;
+                else if(index==liveChannel && (!initializing || lastLive_<0)) lastLive_=index;
             }
         }
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER,drawBuffer);glBindFramebuffer(GL_READ_FRAMEBUFFER,read);
@@ -115,15 +151,18 @@ public:
         glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,texture);glActiveTexture(activeTexture);
         if(scissor) glEnable(GL_SCISSOR_TEST);
     }
-    void draw(const glm::mat4& vp,float floor) const {
+    void draw(const glm::mat4& vp,glm::vec3 eye,float floor) const {
         if(!program_ || !vao_) return;
+        const unsigned visible=visibleWalls(vp,eye,floor);
+        if(!visible) return;
         glEnable(GL_DEPTH_TEST);
         glUseProgram(program_);glBindVertexArray(vao_);glActiveTexture(GL_TEXTURE0);
         glUniformMatrix4fv(vp_,1,GL_FALSE,glm::value_ptr(vp));
         for(int index=0;index<channels;++index) {
-            if(!ready_[index]) continue;
+            if(!ready_[index] || !(visible&(1u<<(index/columns)))) continue;
             const auto p=screen(index,floor);
             glUniform3fv(center_,1,glm::value_ptr(p));
+            glUniform3fv(right_,1,glm::value_ptr(walls[index/columns].right));
             glBindTexture(GL_TEXTURE_2D,textures_[index]);glDrawArrays(GL_TRIANGLE_STRIP,0,4);
         }
     }
@@ -139,12 +178,13 @@ private:
         const GLuint vertex=compile(GL_VERTEX_SHADER,R"(#version 330 core
 uniform mat4 vp;
 uniform vec3 center;
+uniform vec3 screenRight;
 uniform vec2 halfSize;
 out vec2 uv;
 void main() {
     uv=vec2(gl_VertexID&1,gl_VertexID>>1);
     vec2 point=(uv*2.0-1.0)*halfSize;
-    gl_Position=vp*vec4(center+vec3(-point.x,point.y,0),1.0);
+    gl_Position=vp*vec4(center+screenRight*point.x+vec3(0,point.y,0),1.0);
 })");
         const GLuint fragment=compile(GL_FRAGMENT_SHADER,R"(#version 330 core
 uniform sampler2D cameraFeed;
@@ -164,6 +204,7 @@ void main() {
         if(fragment) glDeleteShader(fragment);
         if(!program_) {failed_=true;return;}
         vp_=glGetUniformLocation(program_,"vp");center_=glGetUniformLocation(program_,"center");
+        right_=glGetUniformLocation(program_,"screenRight");
         glUseProgram(program_);
         glUniform2f(glGetUniformLocation(program_,"halfSize"),halfWidth,halfHeight);
         glUniform1i(glGetUniformLocation(program_,"cameraFeed"),0);
@@ -185,8 +226,8 @@ void main() {
     std::array<GLuint,channels> textures_{};
     std::array<bool,channels> ready_{};
     GLuint framebuffer_=0,depth_=0,program_=0,vao_=0;
-    GLint vp_=-1,center_=-1;
-    int nextChannel_=0;
+    GLint vp_=-1,center_=-1,right_=-1;
+    int lastLive_=-1;
     float nextRefresh_=0.f;
     bool failed_=false;
 };

@@ -102,23 +102,53 @@ inline void OfficeCorridor::drawMoon(school::Renderer& hud,glm::vec3 eye,glm::ve
     if(moonState_==MoonState::Sky) { center=skyMoon(eye);radius=10.5f; }
     else if(moonState_==MoonState::Held) { const auto pose=carriedMoon(eye,direction);center=pose.center;radius=pose.scale;rotation=moonRotation_; }
     else { center=moonPosition();radius=moonRadius_;rotation=moonRotation_; }
-    // Unit-sphere triangles with fixed crater patches; rolling visibly rotates the surface.
-    auto unit=[](int row,int col) {
-        const float latitude=-glm::half_pi<float>()+row*glm::pi<float>()/16,longitude=col*glm::two_pi<float>()/28;
-        return glm::vec3(std::cos(latitude)*std::cos(longitude),std::sin(latitude),std::cos(latitude)*std::sin(longitude));
+    constexpr int rows=16,columns=28,stride=columns+1;
+    struct Triangle {int a,b,c;float shade;};
+    struct MoonMesh {
+        std::array<glm::vec3,(rows+1)*stride> vertices;
+        std::array<Triangle,rows*columns*2> triangles;
     };
-    auto triangle=[&](glm::vec3 a,glm::vec3 b,glm::vec3 c) {
-        const auto normal=glm::normalize(a+b+c);
-        float shade=.96f+.04f*glm::dot(normal,glm::normalize(glm::vec3(-1,1,1)));
-        for(auto crater:{glm::vec3(-.8f,.3f,.5f),glm::vec3(-.7f,-.6f,-.2f),glm::vec3(.4f,.7f,-.6f),glm::vec3(.8f,-.4f,.4f)})
-            if(glm::dot(normal,glm::normalize(crater))>.93f) shade*=.86f;
-        const glm::vec3 color=glm::vec3(1.f,.97f,.80f)*(shade*brightness);
-        auto world=[&](glm::vec3 p) { return officeStairSpace::stair(center+glm::vec3(rotation*glm::vec4(p*radius,0))); };
-        hud.triangle(world(a),world(b),world(c),color);
-    };
-    for(int row=0;row<16;++row) for(int col=0;col<28;++col) {
-        const auto a=unit(row,col),b=unit(row,col+1),c=unit(row+1,col+1),d=unit(row+1,col);
-        triangle(a,b,c);triangle(a,c,d);
+    static const auto mesh=[] {
+        MoonMesh result{};
+        for(int row=0;row<=rows;++row) for(int col=0;col<=columns;++col) {
+            const float lat=-glm::half_pi<float>()+row*glm::pi<float>()/rows;
+            const float lon=col*glm::two_pi<float>()/columns;
+            result.vertices[row*stride+col]={std::cos(lat)*std::cos(lon),std::sin(lat),std::cos(lat)*std::sin(lon)};
+        }
+        size_t next=0;
+        auto add=[&](int a,int b,int c) {
+            const auto normal=glm::normalize(result.vertices[a]+result.vertices[b]+result.vertices[c]);
+            float shade=.96f+.04f*glm::dot(normal,glm::normalize(glm::vec3(-1,1,1)));
+            for(auto crater:{glm::vec3(-.8f,.3f,.5f),glm::vec3(-.7f,-.6f,-.2f),glm::vec3(.4f,.7f,-.6f),glm::vec3(.8f,-.4f,.4f)})
+                if(glm::dot(normal,glm::normalize(crater))>.93f) shade*=.86f;
+            result.triangles[next++]={a,b,c,shade};
+        };
+        for(int row=0;row<rows;++row) for(int col=0;col<columns;++col) {
+            const int a=row*stride+col;
+            add(a,a+1,a+stride+1);add(a,a+stride+1,a+stride);
+        }
+        return result;
+    }();
+    const auto model=officeStairSpace::model()*glm::translate(glm::mat4(1),center)*
+                     glm::scale(rotation,glm::vec3(radius));
+    glm::vec3 low(1e9f),high(-1e9f);
+    bool bounded=true;
+    for(float x:{-1.f,1.f}) for(float y:{-1.f,1.f}) for(float z:{-1.f,1.f}) {
+        const auto p=model*glm::vec4(x,y,z,1);
+        if(p.w<=.001f) bounded=false;
+        else {
+            const auto point=glm::vec3(p)/p.w;
+            low=glm::min(low,point);high=glm::max(high,point);
+        }
     }
+    if(bounded && !hud.visible((low+high)*.5f,(high-low)*.5f)) return;
+    auto vertices=mesh.vertices;
+    for(auto& vertex:vertices) {
+        const auto p=model*glm::vec4(vertex,1);
+        vertex=glm::vec3(p)/p.w;
+    }
+    const glm::vec3 tint=glm::vec3(1.f,.97f,.80f)*brightness;
+    for(const auto& t:mesh.triangles)
+        hud.triangle(vertices[t.a],vertices[t.b],vertices[t.c],tint*t.shade);
     hud.flush();
 }

@@ -732,19 +732,32 @@ void corridorChecks() {
         const auto gateStop=corridor.resolve(at,balconyGate,&grounded);
         check(gateStop.x>officeOverlook::passageRight && grounded,
               "the guard room shutter blocks the balcony before viewing CCTV");
-        const auto deskStop=corridor.resolve({8.1f,at.y,-41.f},{9.6f,at.y,-41.f},&grounded);
+        const auto deskStop=corridor.resolve({8.1f,at.y,-38.85f},{9.6f,at.y,-38.85f},&grounded);
         check(deskStop.x<8.75f && grounded,"the guard desk blocks movement at the edge of the room");
         const glm::vec3 board{corridor.carHandle(at).x+1.35f,at.y,-39.7f};
         corridor.interact(board,face(board,corridor.carHandle(board)));
         check(!corridor.busy(),"the car cannot be boarded before watching the guard monitors");
-        const auto screens=face(at,{at.x,base+1.84f,officeGuard::screenZ});
+        const auto screens=face(at,{at.x,base+1.84f,officeGuard::walls.front().center.z});
         corridor.update(1.f,at,-screens);
         check(!corridor.guardViewed(),"entering the guard room without looking does not open the shutter");
+        shot("78a-guard-window-wall.ppm",at,{0,0,-1},false);
+        check(std::abs(viewDistance()-(at.z-officeStairSpace::balconyEdgeZ-.12f))<.16f,
+              "the former window is a solid wall that hides the exterior staircase");
         for(int channel=0;channel<officeGuard::channels;++channel) {
             corridor.update(.20f,at,screens);
             shot(channel==officeGuard::channels-1?"78-stair-guard-monitors.ppm":nullptr,at,screens,false);
         }
         check(corridor.guardViewed(),"looking at the monitor wall opens the balcony shutter");
+        const glm::vec3 guardCenter{officeOverlook::guardCenter,at.y,
+            (officeOverlook::guardBack+officeStairSpace::balconyEdgeZ)*.5f};
+        for(unsigned wall=1;wall<officeGuard::walls.size();++wall) {
+            const auto heading=face(guardCenter,officeGuard::walls[wall].center+glm::vec3(0,base+1.84f,0));
+            for(int channel=0;channel<officeGuard::columns;++channel) {
+                corridor.update(.20f,guardCenter,heading);
+                shot(channel==officeGuard::columns-1?(wall==1?"78b-guard-interior.ppm":"78c-guard-exit-route.ppm"):nullptr,
+                     guardCenter,heading,false);
+            }
+        }
         at=drive(corridor,drive(corridor,at,balconyGate,60),overlook,60);
         at=corridor.resolve(at,overlook,&grounded);
         check(glm::distance(at,overlook)<.06f && grounded && !corridor.busy(),
@@ -792,6 +805,20 @@ void corridorChecks() {
               "boarding blackout completely hides the scene replacement");
         check(corridor.trafficActive() && glm::distance(corridor.carEye(),officeCar::cityApproachEye)<.01f,
               "boarding jumps straight to the city behind the blackout");
+        const float aspect=float(officeGuard::feedWidth)/officeGuard::feedHeight;
+        const auto aligned=officeShowcase::comparisonCamera(1,aspect).vp;
+        const auto separated=officeShowcase::comparisonCamera(2,aspect).vp;
+        auto project=[](const glm::mat4& vp,glm::vec3 point) {
+            const auto p=vp*glm::vec4(point,1);
+            return glm::vec2(p)/p.w;
+        };
+        for(int vertex=0;vertex<3;++vertex) {
+            const auto a=officeShowcase::comparisonCorner(vertex,vertex);
+            const auto b=officeShowcase::comparisonCorner((vertex+2)%3,vertex);
+            check(glm::distance(project(aligned,a),project(aligned,b))<.0001f &&
+                  glm::distance(project(separated,a),project(separated,b))>.08f,
+                  "CCTV front joins the landings and the side camera exposes their gap");
+        }
         for(float z:{-38.1f,-39.f,-39.7f}) {
             const glm::vec3 edge{officeStairSpace::passageLeft,base+1.65f,z};
             const glm::vec3 step{.002f,0,0};

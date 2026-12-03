@@ -89,6 +89,105 @@ inline quadmesh::Mesh landingMesh(int arm,int end) {
     // One footprint replaces the overlapping pad, neck and flat approach.
     return quadmesh::prism(quadmesh::hullXZ(footprint),{0,-.32f*scale,0});
 }
+inline const auto& flightMeshes() {
+    static const std::array<quadmesh::Mesh,3> meshes{{flightMesh(0),flightMesh(1),flightMesh(2)}};
+    return meshes;
+}
+inline const auto& landingMeshes() {
+    static const std::array<quadmesh::Mesh,6> meshes{{
+        landingMesh(0,0),landingMesh(0,1),landingMesh(1,0),landingMesh(1,1),landingMesh(2,0),landingMesh(2,1)
+    }};
+    return meshes;
+}
+// CCTV maquette. Each end uses the same sight rays as the next start, but sits
+// at a different depth. The staircase is still one fixed 3D model for all cameras.
+inline constexpr std::array<glm::vec2,3> comparisonOutline{{
+    {-.79f,-.08f},{.56f,.58f},{.43f,-.59f}
+}};
+inline constexpr float comparisonNear=13.f,comparisonFar=25.f;
+inline glm::vec3 comparisonPoint(glm::vec2 ray,float depth) {
+    return {ray.x*depth,ray.y*depth,-depth};
+}
+inline glm::vec3 comparisonCorner(int arm,int vertex) {
+    return comparisonPoint(comparisonOutline[vertex],arm==vertex?comparisonNear:comparisonFar);
+}
+struct ComparisonFace {std::array<glm::vec3,4> vertices;glm::vec3 color;};
+inline const std::vector<ComparisonFace>& comparisonFaces() {
+    static const auto faces=[] {
+        std::vector<ComparisonFace> result;
+        constexpr int steps=16;
+        result.reserve(3*(steps*2+4)*3+6);
+        const glm::vec3 tread{.91f,.84f,.69f},riser{.38f,.33f,.26f};
+        const glm::vec3 fascia{.33f,.32f,.28f},edge{.86f,.62f,.29f};
+        const auto center=(comparisonOutline[0]+comparisonOutline[1]+comparisonOutline[2])/3.f;
+        const auto add=[&](glm::vec3 a,glm::vec3 b,glm::vec3 c,glm::vec3 d,glm::vec3 color) {
+            result.push_back({{a,b,c,d},color});
+        };
+        const auto underside=[](glm::vec3 p) { return p+glm::vec3(0,p.z*.075f,0); };
+        for(int arm=0;arm<3;++arm) {
+            const auto start=comparisonOutline[arm],end=comparisonOutline[(arm+1)%3];
+            const auto direction=glm::normalize(end-start);
+            const auto stepLip=direction*.011f+glm::vec2(-direction.y,direction.x)*.026f;
+            const auto point=[&](float t,float scale,glm::vec2 offset) {
+                const auto ray=center+(glm::mix(start,end,t)-center)*scale+offset;
+                return comparisonPoint(ray,glm::mix(comparisonNear,comparisonFar,t));
+            };
+            const auto segment=[&](float from,float to,glm::vec2 fromOffset,glm::vec2 toOffset,glm::vec3 color) {
+                const auto a=point(from,1.13f,fromOffset),b=point(from,.73f,fromOffset);
+                const auto c=point(to,.73f,toOffset),d=point(to,1.13f,toOffset);
+                add(a,b,c,d,color);
+                add(a,d,underside(d),underside(a),fascia);
+                add(b,c,underside(c),underside(b),fascia*.85f);
+            };
+            segment(0.f,.024f,{},{},edge);
+            segment(.024f,.09f,{},{},tread);
+            for(int step=0;step<steps;++step) {
+                const float t0=.09f+.82f*step/steps,t1=.09f+.82f*(step+1)/steps;
+                segment(t0,t1,{},-stepLip,tread);
+                segment(t1,t1,-stepLip,{},riser);
+            }
+            segment(.91f,.976f,{},{},tread);
+            segment(.976f,1.f,{},{},edge);
+            for(float t:{0.f,1.f}) {
+                const auto a=point(t,1.13f,{}),b=point(t,.73f,{});
+                add(a,b,underside(b),underside(a),fascia);
+            }
+        }
+        return result;
+    }();
+    return faces;
+}
+struct ComparisonCamera {glm::vec3 eye;glm::mat4 vp;};
+inline ComparisonCamera comparisonCamera(int index,float aspect) {
+    constexpr std::array<glm::vec3,4> eyes{{
+        {0.f,4.5f,1.f},{0.f,0.f,0.f},{-6.4f,3.4f,1.f},{6.5f,-1.5f,2.f}
+    }};
+    const auto eye=eyes[index];
+    const auto view=glm::lookAt(eye,glm::vec3(0,0,-19.f),glm::vec3(0,1,0));
+    glm::vec2 low(1e9f),high(-1e9f);
+    for(const auto& face:comparisonFaces()) for(const auto& vertex:face.vertices) {
+        const auto p=view*glm::vec4(vertex,1);
+        const auto uv=glm::vec2(p)/-p.z;
+        low=glm::min(low,uv);high=glm::max(high,uv);
+    }
+    const auto center=(low+high)*.5f;
+    const auto span=(high-low)*.57f;
+    const float halfY=std::max(span.y,span.x/aspect),halfX=halfY*aspect;
+    constexpr float near=.1f;
+    return {eye,glm::frustum((center.x-halfX)*near,(center.x+halfX)*near,
+                            (center.y-halfY)*near,(center.y+halfY)*near,near,180.f)*view};
+}
+inline void drawComparison(int index,float aspect,school::Renderer& hud) {
+    const auto camera=comparisonCamera(index,aspect);
+    glClearColor(.035f,.055f,.075f,1.f);
+    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    hud.begin(camera.vp,camera.eye);
+    for(const auto& face:comparisonFaces()) {
+        const auto& p=face.vertices;
+        quadmesh::face(hud,p[0],p[1],p[2],p[3],face.color);
+    }
+    hud.flush();
+}
 inline void drawFacilityLanding(school::Renderer& hud,const BalconyView& balcony) {
     const glm::vec3 entry{-27.3f,ground+4.6f,-18.4f};
     const glm::vec3 band{.26f,.36f,.36f},plaster{.64f,.67f,.63f},frame{.16f,.29f,.27f};
@@ -205,8 +304,7 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,scho
         if(glm::dot(side,(points[1]+points[2])*.5f-observation)<0) side=-side;
         const float yaw=std::atan2(along.x,along.z);
         auto scaleAt=[&](float t){return glm::mix(startScale,endScale,t);};
-        static const std::array<quadmesh::Mesh,3> flights{{flightMesh(0),flightMesh(1),flightMesh(2)}};
-        flights[arm].draw(hud,routeFloor);
+        flightMeshes()[arm].draw(hud,routeFloor);
         const float run=glm::length(glm::vec2(delta.x,delta.z));
         for(int step=0;step<stepsPerFlight;++step) {
             const float t=(step+.5f)/stepsPerFlight,scale=scaleAt(.12f+.76f*t);
@@ -250,8 +348,7 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,scho
         }
         const auto signAt=glm::mix(backA,backB,.13f)+glm::vec3(0,2.25f*sa,0)-side*.08f;
         hud.label(L"3F",signAt,along*((fromBalcony?.55f:-.55f)*sa),{0,.38f*sa,0});
-        static const std::array<quadmesh::Mesh,6> landings{{landingMesh(0,0),landingMesh(0,1),landingMesh(1,0),landingMesh(1,1),landingMesh(2,0),landingMesh(2,1)}};
-        for(int end=0;end<2;++end)landings[arm*2+end].draw(hud,routeFloor);
+        for(int end=0;end<2;++end) landingMeshes()[arm*2+end].draw(hud,routeFloor);
 
     }
     if(fromBalcony) {
