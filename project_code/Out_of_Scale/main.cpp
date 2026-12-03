@@ -2,11 +2,11 @@
 #include "src/core/MovementAudio.h"
 #include "src/core/Player.h"
 #include "src/core/PauseMenu.h"
-#include "../../rooms/home/HomeRoom.h"
-#include "../../rooms/military/MilitaryRoom.h"
-#include "../../rooms/office/OfficeRoom.h"
-#include "../../rooms/school/SchoolPreview.h"
-#include "../../rooms/test/TestRoom.h"
+#include "rooms/home/HomeRoom.h"
+#include "rooms/military/MilitaryRoom.h"
+#include "rooms/office/OfficeRoom.h"
+#include "rooms/school/SchoolPreview.h"
+#include "rooms/test/TestRoom.h"
 
 #include <GL/glew.h>
 #include <GL/glfw3.h>
@@ -22,7 +22,7 @@
 namespace {
 constexpr char lockedTitle[] = "Out of Scale | Return the cube | E Grab/Place | WASD Move | Esc Pause";
 
-enum class Map { School, Military, Office, Home, Test, OfficeStairs, HomeSummit };
+enum class Map { School, Military, Office, Home, Test, OfficeStairs, OfficeRoad, HomeSummit };
 
 std::optional<Map> mapForKey(int key) {
     switch (key) {
@@ -31,6 +31,7 @@ std::optional<Map> mapForKey(int key) {
     case GLFW_KEY_F3: return Map::Office;
     case GLFW_KEY_F4: return Map::Home;
     case GLFW_KEY_F5: return Map::HomeSummit;
+    case GLFW_KEY_F6: return Map::OfficeRoad;
     case GLFW_KEY_F9: return Map::OfficeStairs;
     default: return std::nullopt;
     }
@@ -41,6 +42,7 @@ RoomMusic musicForMap(Map map) {
     case Map::School: return RoomMusic::School;
     case Map::Military: return RoomMusic::Military;
     case Map::Office:
+    case Map::OfficeRoad:
     case Map::OfficeStairs: return RoomMusic::Office;
     case Map::Home:
     case Map::HomeSummit: return RoomMusic::Home;
@@ -49,27 +51,59 @@ RoomMusic musicForMap(Map map) {
     return RoomMusic::None;
 }
 
-bool restoreFullscreen(GLFWwindow* window) {
-    // GLFW makes a fullscreen window windowed when its monitor disconnects.
-    if (glfwGetWindowMonitor(window)) {
-        return false;
-    }
+bool fitBorderlessWindow(GLFWwindow* window) {
     GLFWmonitor* monitor = glfwGetPrimaryMonitor();
     const GLFWvidmode* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
-    if (!mode) {
-        return false;
-    }
-    glfwSetWindowMonitor(window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
-    return glfwGetWindowMonitor(window) == monitor;
+    if (!mode) return false;
+
+    int monitorX, monitorY, windowX, windowY, width, height;
+    glfwGetMonitorPos(monitor, &monitorX, &monitorY);
+    glfwGetWindowPos(window, &windowX, &windowY);
+    glfwGetWindowSize(window, &width, &height);
+    if (windowX == monitorX && windowY == monitorY &&
+        width == mode->width && height == mode->height) return false;
+
+    // Cover the monitor in windowed mode so desktop capture keeps receiving frames.
+    glfwSetWindowMonitor(window, nullptr, monitorX, monitorY, mode->width, mode->height, GLFW_DONT_CARE);
+    return true;
 }
 
-bool updateAudioAndRestoreFullscreen(GLFWwindow* window) {
+bool fitGameWindow(GLFWwindow* window) {
+    if (glfwGetWindowAttrib(window, GLFW_DECORATED)) return false;
+    // Display changes can resize or replace the primary monitor.
+    static double lastCheck = -1.0;
+    const double now = glfwGetTime();
+    if (now >= lastCheck && now - lastCheck < 0.25) return false;
+    lastCheck = now;
+    return !glfwGetWindowAttrib(window, GLFW_ICONIFIED) && fitBorderlessWindow(window);
+}
+
+void fitRemoteWindow(GLFWwindow* window) {
+    int x = 0, y = 0, workWidth = 1280, workHeight = 800;
+    if (GLFWmonitor* monitor = glfwGetPrimaryMonitor())
+        glfwGetMonitorWorkarea(monitor, &x, &y, &workWidth, &workHeight);
+    const int width = std::clamp(workWidth * 4 / 5, 1, 1280);
+    const int height = std::clamp(workHeight * 4 / 5, 1, 720);
+    glfwSetWindowMonitor(window, nullptr, x + (workWidth - width) / 2, y + (workHeight - height) / 2,
+                         width, height, GLFW_DONT_CARE);
+}
+
+bool handlePlayModeShortcut(GLFWwindow* window, int key, bool& remotePlay) {
+    if (key != GLFW_KEY_F8) return false;
+    remotePlay = !remotePlay;
+    glfwSetWindowAttrib(window, GLFW_DECORATED, remotePlay ? GLFW_TRUE : GLFW_FALSE);
+    if (remotePlay) fitRemoteWindow(window);
+    else fitBorderlessWindow(window);
+    return true;
+}
+
+bool updateAudioAndFitWindow(GLFWwindow* window) {
     const double now = glfwGetTime();
     static double previous = now;
     const auto elapsed = static_cast<float>(std::clamp(now - previous, 0.0, 0.10));
     previous = now;
     Audio::instance().update(elapsed);
-    return restoreFullscreen(window);
+    return fitGameWindow(window);
 }
 
 void playMovement(MovementAudio::Cue cue) {
@@ -166,6 +200,7 @@ struct Scene {
     PauseMenu* pause = nullptr;
     double carMouseX=0,carMouseY=0;
     bool carMouseSample=false;
+    bool remotePlay=false, dragging=false;
 };
 
 template<class Room>
@@ -176,10 +211,11 @@ Scene<Room>& sceneFor(GLFWwindow* window) {
 template<class Room>
 void updatePauseCursor(GLFWwindow* window, Scene<Room>& scene, bool wasPaused) {
     const bool pointer = scene.pause->isPaused();
-    const int cursor = pointer ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED;
+    const int cursor = pointer || scene.remotePlay ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED;
     if (scene.pause->isPaused() != wasPaused || glfwGetInputMode(window,GLFW_CURSOR) != cursor) {
         scene.player.resetMouseSample();
         scene.carMouseSample=false;
+        scene.dragging=false;
         if constexpr (std::is_same_v<Room, HomeRoom>) scene.room.computerClearInput();
         glfwSetInputMode(window, GLFW_CURSOR, cursor);
     }
@@ -217,7 +253,9 @@ void drawFrame(const Player& player, const Room& room, int width, int height, bo
 }
 
 template<class Room>
-int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause, bool revealOnArrival = false) {
+int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause, bool& remotePlay, Scene<HomeRoom>* nextHome = nullptr,
+        const OfficeRoom* previousOffice = nullptr, bool revealOnArrival = false) {
+    bool entranceVisible = previousOffice != nullptr;
     if (!scene.initialized) {
         if (!scene.room.initialize()) {
             return 1;
@@ -226,6 +264,8 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
     }
     scene.destination.reset();
     scene.pause = &pause;
+    scene.remotePlay = remotePlay;
+    scene.dragging = false;
     scene.player.resetMouseSample();
     MovementAudio movement;
     movement.reset(scene.player.eyePosition(), scene.player.isGrounded());
@@ -243,6 +283,7 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
     glfwSetWindowUserPointer(window, &scene);
     glfwSetCursorPosCallback(window, [](GLFWwindow* target, double x, double y) {
         auto& scene = sceneFor<Room>(target);
+        if (scene.remotePlay && (!scene.dragging || !glfwGetWindowAttrib(target, GLFW_FOCUSED))) return;
         if constexpr (std::is_same_v<Room, OfficeRoom>) {
             if(scene.room.carControls()) {
                 if(!scene.pause->isPaused() && scene.carMouseSample)
@@ -259,6 +300,7 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
     glfwSetWindowFocusCallback(window, [](GLFWwindow* target, int) {
         sceneFor<Room>(target).player.resetMouseSample();
         sceneFor<Room>(target).carMouseSample=false;
+        sceneFor<Room>(target).dragging=false;
         if constexpr (std::is_same_v<Room, HomeRoom>) sceneFor<Room>(target).room.computerClearInput();
     });
     glfwSetKeyCallback(window, [](GLFWwindow* target, int key, int, int action, int mods) {
@@ -273,6 +315,10 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
             return;
         }
         const bool wasPaused = scene.pause->isPaused();
+        if (handlePlayModeShortcut(target, key, scene.remotePlay)) {
+            updatePauseCursor(target, scene, wasPaused);
+            return;
+        }
         if (scene.pause->keyPressed(target, key)) {
             updatePauseCursor(target, scene, wasPaused);
             return;
@@ -307,6 +353,11 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
         }
         auto& scene = sceneFor<Room>(target);
         const bool wasPaused = scene.pause->isPaused();
+        if (scene.remotePlay && button == GLFW_MOUSE_BUTTON_LEFT) {
+            scene.dragging = !wasPaused && action == GLFW_PRESS;
+            scene.player.resetLookSample();
+            scene.carMouseSample = false;
+        }
         if (wasPaused) {
             if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS) scene.pause->click(target);
             updatePauseCursor(target, scene, wasPaused);
@@ -329,7 +380,7 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
         if (glfwWindowShouldClose(window)) {
             break;
         }
-        if (updateAudioAndRestoreFullscreen(window)) {
+        if (updateAudioAndFitWindow(window)) {
             scene.player.resetMouseSample();
         }
         // F2 can return from the training ground within the military map.
@@ -338,7 +389,7 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
                 scene.room.closeComputer();
             }
             scene.player.resetMouseSample();
-            glfwSetInputMode(window,GLFW_CURSOR,GLFW_CURSOR_DISABLED);
+            if (!scene.remotePlay) glfwSetInputMode(window,GLFW_CURSOR,GLFW_CURSOR_DISABLED);
             activeMap = *scene.destination;
             break;
         }
@@ -413,6 +464,25 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
         if (width > 0 && height > 0) {
             drawFrame(scene.player, scene.room, width, height,
                       !pause.isPaused() && glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE);
+            if constexpr (std::is_same_v<Room, OfficeRoom>) {
+                if (nextHome && scene.room.carControls() && scene.room.corridor().roadPuzzles().billboardOpen) {
+                    if (!nextHome->initialized) {
+                        if (!nextHome->room.initialize()) return 1;
+                        nextHome->initialized = true;
+                    }
+                    if (scene.room.seesHomeEntrance()) scene.room.drawHomeEntrance(width, height, nextHome->room);
+                    if (scene.room.corridor().roadPuzzles().stage == OfficeRoadPuzzles::Stage::Desk)
+                        Audio::instance().selectMusic(RoomMusic::Home);
+                }
+            } else if constexpr (std::is_same_v<Room, HomeRoom>) {
+                if (previousOffice) {
+                    const auto eye = scene.player.eyePosition();
+                    if (eye.z < HomeRoom::spawnEye.z - 2.f && scene.player.viewDirection().z < 0)
+                        entranceVisible = false;
+                    const auto projection = glm::perspective(glm::radians(68.f), float(width)/height, .05f, 600.f);
+                    previousOffice->drawDeskFromHome(projection * scene.player.view(), eye, HomeRoom::spawnEye, entranceVisible);
+                }
+            }
             if (revealRemaining > 0.0f) {
                 pause.drawDoorLight(glm::smoothstep(0.0f, revealDuration, revealRemaining));
                 if (updating) revealRemaining = std::max(0.0f, revealRemaining - elapsed);
@@ -433,23 +503,25 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
     glfwSetScrollCallback(window, nullptr);
     glfwSetWindowUserPointer(window, nullptr);
     scene.pause = nullptr;
+    remotePlay = scene.remotePlay;
     return 0;
 }
 
-int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
+int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false, bool remotePlay = false) {
     PauseMenu pause;
     if (!pause.initialize()) {
         return 1;
     }
     if (showTitle) {
         const auto selectRoom = [&](int key) {
+            if (handlePlayModeShortcut(window, key, remotePlay)) return false;
             const auto destination = mapForKey(key);
             if (!destination) return false;
             activeMap = *destination;
             showTitle = false;
             return true;
         };
-        if (!pause.showTitle(window, restoreFullscreen, selectRoom)) return 1;
+        if (!pause.showTitle(window, fitGameWindow, selectRoom)) return 1;
         if (glfwWindowShouldClose(window)) return 0;
     }
     school::PreviewState schoolState;
@@ -474,7 +546,6 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
     Scene<TestRoom> test{Player{}, {}};
 
     glEnable(GL_DEPTH_TEST);
-    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
     auto& audio = Audio::instance();
     bool throughDoor = false;
     while (!glfwWindowShouldClose(window)) {
@@ -488,9 +559,11 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
             glfwSetWindowTitle(window, "Out of Scale | School");
             schoolAudio.reset();
             school::PreviewNavigation navigation{
-                0, updateAudioAndRestoreFullscreen, &schoolPause, &schoolAudio,
+                0, updateAudioAndFitWindow, &schoolPause, &schoolAudio,
                 [](void* context, GLFWwindow* target) { static_cast<SchoolAudio*>(context)->frame(target); }
             };
+            navigation.remotePlay = remotePlay;
+            navigation.handleWindowShortcut = handlePlayModeShortcut;
             if (showTitle) {
                 navigation.drawEntrance = [&](int width, int height, float progress) {
                     return pause.drawSchoolEntrance(window, width, height, progress);
@@ -498,6 +571,7 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
                 showTitle = false;
             }
             result = school::runPreview(window, schoolState, {}, &navigation);
+            remotePlay = navigation.remotePlay;
             if (const auto map = mapForKey(navigation.requestedKey)) {
                 activeMap = *map;
             } else if (result == 0 && schoolState.room.escaped() && !glfwWindowShouldClose(window)) {
@@ -517,18 +591,20 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
                 arrival && military.room.returnToBarracks()) {
                 military.player = Player{*arrival, MilitaryRoom::spawnYaw};
             }
-            result = run(window, military, activeMap, pause, revealOnArrival);
+            result = run(window, military, activeMap, pause, remotePlay, nullptr, nullptr, revealOnArrival);
             throughDoor = activeMap == Map::Office && !military.destination;
             break;
         case Map::OfficeStairs:
-            office.player = Player{office.room.startStairTest(), OfficeRoom::spawnYaw};
+        case Map::OfficeRoad:
+            office.player = Player{activeMap == Map::OfficeRoad ? office.room.startRoadTest() : office.room.startStairTest(),
+                                   OfficeRoom::spawnYaw};
             activeMap = Map::Office;
             [[fallthrough]];
         case Map::Office:
-            result = run(window, office, activeMap, pause, revealOnArrival);
+            result = run(window, office, activeMap, pause, remotePlay, &home, nullptr, revealOnArrival);
             if (activeMap == Map::Home && !office.destination && office.room.escaped()) {
-                home.player = Player{HomeRoom::spawnEye, HomeRoom::spawnYaw};
-                throughDoor = true;
+                const auto& road = office.room.corridor().roadPuzzles();
+                home.player = Player{HomeRoom::spawnEye + (road.eye() - road.homeThreshold), road.lookYaw, road.lookPitch};
             }
             break;
         case Map::HomeSummit:
@@ -539,8 +615,9 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
             home.player = Player{home.room.startFinaleSummitTest(), HomeRoom::finaleSummitYaw};
             activeMap = Map::Home;
             [[fallthrough]];
-        case Map::Home: result = run(window, home, activeMap, pause, revealOnArrival); break;
-        case Map::Test: result = run(window, test, activeMap, pause); break;
+        case Map::Home: result = run(window, home, activeMap, pause, remotePlay, nullptr,
+                                    office.room.escaped() ? &office.room : nullptr); break;
+        case Map::Test: result = run(window, test, activeMap, pause, remotePlay); break;
         }
         if (result != 0) {
             return result;
@@ -558,7 +635,7 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
         }
         if (pause.isPaused() && !glfwWindowShouldClose(window)) {
             pause.setPaused(false);
-            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+            if (!remotePlay) glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
         }
     }
     return 0;
@@ -567,6 +644,7 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
 
 int main(int argc, char* argv[]) {
     const std::string_view modeArgument = argc > 1 ? argv[1] : "";
+    const bool remotePlay = modeArgument == "--remote";
     const Map startMap = modeArgument == "--test-room" ? Map::Test : Map::School;
     glfwSetErrorCallback([](int, const char* message) { std::cerr << message << '\n'; });
     if (!glfwInit()) {
@@ -576,17 +654,11 @@ int main(int argc, char* argv[]) {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    const char* initialTitle = startMap == Map::Test ? lockedTitle : "Out of Scale";
-    GLFWmonitor* monitor = glfwGetPrimaryMonitor();
-    const GLFWvidmode* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
-    if (mode) {
-        glfwWindowHint(GLFW_RED_BITS, mode->redBits);
-        glfwWindowHint(GLFW_GREEN_BITS, mode->greenBits);
-        glfwWindowHint(GLFW_BLUE_BITS, mode->blueBits);
-        glfwWindowHint(GLFW_REFRESH_RATE, mode->refreshRate);
-    }
-    GLFWwindow* window = glfwCreateWindow(mode ? mode->width : 1024, mode ? mode->height : 640,
-                                         initialTitle, mode ? monitor : nullptr, nullptr);
+    glfwWindowHint(GLFW_DECORATED, remotePlay ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    const char* initialTitle = remotePlay ? "Out of Scale | Remote play" :
+        (startMap == Map::Test ? lockedTitle : "Out of Scale");
+    GLFWwindow* window = glfwCreateWindow(1024, 640, initialTitle, nullptr, nullptr);
     if (!window) {
         glfwTerminate();
         return 1;
@@ -602,7 +674,10 @@ int main(int argc, char* argv[]) {
         if (!audio.initialize()) {
             std::cerr << "Audio initialization failed; continuing without audio\n";
         }
-        result = runGame(window, startMap, startMap == Map::School);
+        if (remotePlay) fitRemoteWindow(window);
+        else fitBorderlessWindow(window);
+        glfwShowWindow(window);
+        result = runGame(window, startMap, startMap == Map::School, remotePlay);
         audio.shutdown();
     } else {
         std::cerr << glewGetErrorString(status) << '\n';

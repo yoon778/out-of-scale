@@ -1,7 +1,6 @@
 @echo off
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\play-release.ps1" %*
-if errorlevel 1 (
-    echo Release build or game failed. See the error above.
-    pause
-    exit /b 1
-)
+echo Open project_code\Out_of_Scale\Out_of_Scale.slnx in Visual Studio.
+echo Select Debug / x64 and press F5.
+echo Legacy command-line launch is disabled. See README.md.
+pause
+exit /b 1
