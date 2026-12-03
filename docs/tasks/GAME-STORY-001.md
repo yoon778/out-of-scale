@@ -35,3 +35,33 @@
 ## 날짜별 진행 및 AI 활용
 
 - 2026-12-03 사용자가 스토리에 맞는 1인칭 독백 계획 후 구현 요청. 기존 기획과 실제 진행 상태에 맞춰 대본과 표시 조건 작성. 사용자 플레이 평가는 미확인.
+
+## 2026-12-03 추가 작업 — 플레이 중 안내를 독백으로 통합
+
+- 김새누·Codex / saenu / 5425ba8. 사용자가 열쇠 크기 안내 화면을 예로 들어 네 방의 진행 안내를 모두 독백으로 바꾸도록 요청했다.
+- 학교의 열쇠 크기·재집기·잠금, 공책 배치, 칠판과 투사 진행, 군대와 내 방의 배치 불가, 회사의 업무·반복 계단·달·조명·경비실·도로 안내를 공통 독백 자막으로 연결했다. 동작 자체로 드러나는 업무 중계는 제거했다. 공책도 주인공이 쓴 짧은 메모로 바꿨다.
+- 상황이 약 0.42초 유지될 때 독백을 시도하고 조준 상태가 바뀌면 이전 안내를 지운다. 너무 빨리 끊긴 말은 다시 볼 수 있다. 조작 키와 동작, 조준점, 정렬 막대, 일시정지 조작법, 환경 표지는 유지했다. 처음에 뜨던 별도 이동 안내는 제거했다.
+- 학교·회사 문구 검사 기대값을 수정하고 소스 흐름과 git diff --check를 확인했다. 직접 검증 요청에 따라 빌드와 실행은 하지 않았다. 열쇠를 가까이·멀리 겨눌 때의 대사와 방별 자막 가독성은 사용자 확인 예정.
+- origin/main과 origin/yoon778의 bd196a4, B-060 확인. 별도 엔딩 변경은 건드리지 않았다. 이 기록과 같은 로컬 커밋, 푸시·main 병합 미수행.
+
+### 추가 수정 파일
+
+- docs/office-room-design.md
+- illusion-escape-game-plan.md
+- project_code/Out_of_Scale/main.cpp
+- project_code/Out_of_Scale/rooms/home/HomeFinale.cpp
+- project_code/Out_of_Scale/rooms/home/HomeRoom.cpp
+- project_code/Out_of_Scale/rooms/military/MilitaryRoom.cpp
+- project_code/Out_of_Scale/rooms/office/OfficeCorridorInteraction.inc
+- project_code/Out_of_Scale/rooms/office/OfficeRoadPuzzles.h
+- project_code/Out_of_Scale/rooms/office/OfficeRoom.h
+- project_code/Out_of_Scale/rooms/office/OfficeTrafficPuzzle.h
+- project_code/Out_of_Scale/rooms/office/tests/OfficeBlockoutTests.cpp
+- project_code/Out_of_Scale/rooms/school/README.md
+- project_code/Out_of_Scale/rooms/school/SchoolCorridor.cpp
+- project_code/Out_of_Scale/rooms/school/SchoolRoom.cpp
+- project_code/Out_of_Scale/rooms/school/SchoolRoom.h
+- project_code/Out_of_Scale/rooms/school/tests/SchoolRoomTests.cpp
+- project_code/Out_of_Scale/rooms/shared/InteractionHud.h
+- project_code/Out_of_Scale/rooms/shared/Monologue.h
+- docs/tasks/GAME-STORY-001.md

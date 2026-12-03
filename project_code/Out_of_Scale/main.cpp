@@ -523,19 +523,30 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
             pause.gradeScene(width,height);
             if constexpr (std::is_same_v<Room,HomeRoom>) scene.room.drawEndingOverlay();
             if (!pause.isPaused() && glfwGetWindowAttrib(window,GLFW_FOCUSED)) {
-                if constexpr (std::is_same_v<Room, MilitaryRoom> || std::is_same_v<Room, HomeRoom>) {
-                    if (scene.room.exitState()!=Room::ExitState::Escaped)
-                        interactionHud::draw(promptRenderer,width,height,scene.room.interactionLabel(
-                            scene.player.eyePosition(),scene.player.viewDirection()));
-                } else if constexpr (std::is_same_v<Room, TestRoom>) {
+                if constexpr (std::is_same_v<Room, TestRoom>) {
                     interactionHud::draw(promptRenderer,width,height,L"");
-                }
-                if constexpr (std::is_same_v<Room,MilitaryRoom> || std::is_same_v<Room,OfficeRoom> ||
-                              std::is_same_v<Room,HomeRoom>) {
-                    if(updating) story.observe(scene.room,scene.player.eyePosition(),scene.player.viewDirection(),elapsed);
-                    if constexpr (std::is_same_v<Room,HomeRoom>) {
-                        if(!scene.room.usingComputer()) story.draw(promptRenderer,width,height);
-                    } else story.draw(promptRenderer,width,height);
+                } else {
+                    const auto eye=scene.player.eyePosition(), dir=scene.player.viewDirection();
+                    const wchar_t* label=nullptr;
+                    bool showStory=true;
+                    if constexpr (std::is_same_v<Room,OfficeRoom>) {
+                        const auto& c=scene.room.corridor();
+                        if(scene.room.carControls()) {
+                            const auto& road=c.roadPuzzles();
+                            label=road.started?road.prompt():c.traffic().prompt(c.carTime());
+                        } else if(!scene.room.arriving) label=scene.room.interactionLabel(eye,dir);
+                    } else {
+                        if(scene.room.exitState()!=Room::ExitState::Escaped) {
+                            label=scene.room.interactionLabel(eye,dir);
+                            interactionHud::draw(promptRenderer,width,height,label);
+                        }
+                        if constexpr (std::is_same_v<Room,HomeRoom>) showStory=!scene.room.usingComputer();
+                    }
+                    if(updating && showStory) {
+                        story.observe(scene.room,eye,dir,elapsed);
+                        story.guide(label,elapsed);
+                    }
+                    if(showStory) story.draw(promptRenderer,width,height);
                 }
             }
             if (pause.isPaused()) {
@@ -652,7 +663,9 @@ int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePl
                 pause.gradeScene(w,h);
                 const double now=glfwGetTime();
                 if(!pause.isPaused() && glfwGetWindowAttrib(window,GLFW_FOCUSED) && !schoolState.room.readingNotebook(camera)) {
-                    story.classroom(schoolState.room,camera,float(std::clamp(now-storyTime,0.,.05)));
+                    const float dt=float(std::clamp(now-storyTime,0.,.05));
+                    story.classroom(schoolState.room,camera,dt);
+                    story.guide(schoolState.room.thought(camera),dt);
                     story.draw(r,w,h);
                 }
                 storyTime=now;

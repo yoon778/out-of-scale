@@ -764,7 +764,7 @@ const wchar_t* HomeRoom::interactionLabel(const glm::vec3& eye,const glm::vec3& 
         if (heldPortable_==completeKeyObject && socketInstalled_ &&
             aimsAt(eye,direction,{portable_[socketObject].center,{.28f,.36f,.10f}},limit)) return L"E · 열쇠 꽂기";
         return carriedPortable(heldPortable_,eye,direction) || portableFits(heldPortable_,portable_[heldPortable_],eye)
-            ? L"E · 놓기" : L"! 놓을 공간이 없어요";
+            ? L"E · 놓기" : L"! 여기엔 안 들어가네. 옆으로 좀 옮겨 볼까?";
     }
     if (held_!=HeldItem::None) return L"E · 놓기";
     if (computerCube_) {

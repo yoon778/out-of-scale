@@ -983,11 +983,11 @@ const wchar_t* MilitaryRoom::interactionLabel(const glm::vec3& eye,const glm::ve
     if (exitState_==ExitState::Escaped) return L"";
     if (!inBarracks()) {
         if (!moonHeld_) return moonTarget(eye,direction)?L"E · 달 집기":L"";
-        return canPlaceMoon(carriedMoonPose(eye,direction)) ? L"E · 놓기    휠 · 크기" : L"! 놓을 공간이 없어요";
+        return canPlaceMoon(carriedMoonPose(eye,direction)) ? L"E · 놓기    휠 · 크기" : L"! 여긴 안 되겠어. 좀 더 넓은 데가 없나?";
     }
     if (!heldObject_) return pickupTarget(eye,direction)?L"E · 집기":L"";
     const auto pose=placement(eye,direction);
-    if (!pose) return L"! 놓을 공간이 없어요";
+    if (!pose) return L"! 여긴 안 되겠어. 좀 더 넓은 데가 없나?";
     return pose->support==Support::Hook?L"E · 걸기":L"E · 놓기";
 }
 

@@ -56,6 +56,7 @@ class SchoolRoom {
     glm::vec3 notebookCenter() const { return notebook_.center; }
     bool isCarrying() const { return notebookRatio_ > 0.0f || corridor_.holdingClassroomKey(); }
     bool readingNotebook(const Camera& camera) const { return mirrorGuide_ && canReadNotebook(camera); }
+    const wchar_t* thought(const Camera& camera) const;
     bool holdingNotebook() const { return notebookRatio_ > 0.f; }
     bool boardsReady() const;
     static constexpr std::array<float, 4> boardX{-3.04f, -1.58f, -.12f, 1.34f};

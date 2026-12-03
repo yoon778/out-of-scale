@@ -1,5 +1,6 @@
 #pragma once
 
+#include "InteractionHud.h"
 #include "../school/SchoolRoom.h"
 #include "../school/SchoolRenderer.h"
 #include "../military/MilitaryRoom.h"
@@ -20,6 +21,8 @@ class Monologue {
     Beat beat_ = Beat::None;
     std::set<std::wstring_view> spoken_; // All entries refer to script literals.
     std::wstring line_;
+    std::wstring_view candidate_, activeThought_;
+    float steady_=0;
     float age_=0, duration_=0, quiet_=0, here_=0, still_=0, gaze_=0;
     int progress_=-1;
     bool recognizedModel_=false;
@@ -48,6 +51,7 @@ class Monologue {
     bool said(std::wstring_view text) const { return spoken_.contains(text); }
     bool say(std::wstring_view text,float delay=.25f) {
         if(!line_.empty() || quiet_>0 || here_<delay || said(text)) return false;
+        activeThought_={};
         spoken_.insert(text);
         line_.assign(text);
         age_=0;
@@ -61,10 +65,27 @@ public:
     void changeRoom(bool toBarracks,bool toOffice) {
         // A short line can finish across a continuous doorway, even at full walking speed.
         const bool crossing=(beat_==Beat::Lobby && toBarracks) || (beat_==Beat::Gate && toOffice);
+        candidate_={};
+        activeThought_={};
+        steady_=0;
         if(crossing) return;
         beat_=Beat::None;
         line_.clear();
         quiet_=.55f;
+    }
+    // A momentary sweep across an object is not an observation. Use the same
+    // frame's target as the prompt, never a delayed queue of obsolete advice.
+    void guide(const wchar_t* label,float dt) {
+        const auto next=interactionHud::thought(label);
+        if(candidate_!=next) { candidate_=next; steady_=0; }
+        steady_+=dt;
+        if(!activeThought_.empty() && activeThought_!=next && (steady_>=.12f || !next.empty())) {
+            if(age_<.85f) spoken_.erase(activeThought_);
+            if(!line_.empty()) { line_.clear(); quiet_=.18f; }
+            activeThought_={};
+        }
+        if(next.empty() || steady_<.42f || said(next)) return;
+        if(say(next,0)) activeThought_=next;
     }
     void draw(school::Renderer& r,int w,int h) const {
         if(line_.empty() || w<=0 || h<=0) return;
@@ -166,10 +187,15 @@ public:
                 advance(Beat::Mirror,dt,int(traffic.holdingMirror));
                 say(L"오늘따라 되는 일이 없네.",.6f);
                 if(!traffic.holdingMirror) hint(L"뒤쪽은 어떻지?");
+                else if(traffic.recognition<traffic.recognitionTime)
+                    say(L"거울을 돌리니까 저 선들이 이어지는데?",1.5f);
             } else if(traffic.stage==Stage::Approach) {
                 advance(Beat::Car,dt);
                 say(L"하… 집에 좀 가자.",1.f);
-            } else advance(Beat::Drive,dt);
+            } else {
+                advance(Beat::Drive,dt);
+                if(traffic.stage==Stage::Stopped && traffic.formation>=1.f) say(L"저 골목으로 차를 빼면 되겠다.");
+            }
             return;
         }
         using Stage=OfficeRoadPuzzles::Stage;

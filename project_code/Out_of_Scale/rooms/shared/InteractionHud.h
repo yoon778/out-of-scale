@@ -45,14 +45,21 @@ inline void dot(school::Renderer& r,int w,int h,bool available=false,bool invali
     r.panel(x-radius-unit,y-radius-unit,2*(radius+unit),2*(radius+unit),ink);
     r.panel(x-radius,y-radius,2*radius,2*radius,invalid?blocked:available?active:paper);
 }
-// Action key and reticle stay near the target. Longer status messages stay below it.
+// Only input bindings appear on the HUD. Descriptions go to the subtitle channel.
+inline std::wstring_view thought(const wchar_t* label) {
+    std::wstring_view text=label?label:L"";
+    if(text.starts_with(L"! ")) return text.substr(2);
+    if(text.starts_with(L"E · ") || text.starts_with(L"W · ") || text.starts_with(L"S · ") ||
+       text.starts_with(L"A/D ") || text.starts_with(L"마우스 / ")) return {};
+    return text;
+}
 inline void draw(school::Renderer& r,int w,int h,const wchar_t* label,bool reticle=true) {
     if(w<=0 || h<=0) return;
     std::wstring_view text=label?label:L"";
     const bool action=text.starts_with(L"E · ");
     const bool invalid=text.starts_with(L"! ");
     if(action) text.remove_prefix(4);
-    if(invalid) text.remove_prefix(2);
+    if(!thought(label).empty() || invalid) text={};
     r.overlay(w,h);
     if(reticle) dot(r,w,h,action,invalid);
     if(!text.empty()) {

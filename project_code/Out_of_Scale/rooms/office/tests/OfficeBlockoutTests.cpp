@@ -141,7 +141,7 @@ void solve(OfficeRoom& room,bool screenshots) {
     room.interact(monitorEye,monitorAim);
     tick(room,2.3f);
     check(!room.monitorOn() && room.actionCount()==2,"repeating monitor after its animation has no effect");
-    check(std::wstring(room.interactionLabel(monitorEye,monitorAim)).find(L"사용 완료")!=std::wstring::npos,
+    check(std::wstring(room.interactionLabel(monitorEye,monitorAim)).find(L"아까 했지")!=std::wstring::npos,
           "used monitor displays completion instead of an E prompt");
     eye=walk(room,eye,{1.8f,1.65f,5.1f});
     eye=walk(room,eye,chairEye);

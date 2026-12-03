@@ -110,23 +110,11 @@ public:
     }
     const wchar_t* interactionLabel(glm::vec3 eye,glm::vec3 direction) const {
         if(phase_==Phase::Corridor) return corridor_.label(eye-stairOrigin_,direction);
-        if(phase_==Phase::Working) return timer_<.9f?L"의자에 앉는 중":
-            (timer_<3.3f?L"앉아서 업무 중":L"업무를 마치고 일어나는 중");
-        if(phase_==Phase::Drinking) return timer_<1.15f?L"커피잔을 집는 중":
-            (timer_<2.35f?L"커피를 마시는 중":L"커피잔을 내려놓는 중");
+        if(phase_==Phase::Working || phase_==Phase::Drinking) return L"";
         if(phase_==Phase::Day || phase_==Phase::Night) {
-            if(cooldown_>0) {
-                switch(activeProp_) {
-                    case Action::Stamp: return L"결재 도장을 찍습니다";
-                    case Action::Shredder: return L"문서를 세단합니다";
-                    case Action::Calendar: return L"일력을 한 장 넘깁니다";
-                    case Action::Board: return L"업무 카드를 옮깁니다";
-                    default: return L"소품 조작 중 · 맞은편 방이 조금 다가옵니다";
-                }
-            }
-            if(actionCount()==approachSteps) return L"맞은편 회사방이 창가로 다가옵니다";
+            if(cooldown_>0 || actionCount()==approachSteps) return L"";
             const auto action=actionAt(eye,direction).action;
-            if(actionComplete(action)) return L"사용 완료 · 다른 소품을 찾아보세요";
+            if(actionComplete(action)) return L"이건 아까 했지. 또 뭐가 남았더라?";
             switch(action) {
                 case Action::Work: return night_>.5f?L"E · 아침까지 업무 계속하기":L"E · 밤까지 업무 계속하기";
                 case Action::Monitor: return monitorOn_?L"E · 모니터 끄기":L"E · 모니터 켜기";
@@ -143,12 +131,12 @@ public:
             return L"";
 
         }
-        if(phase_==Phase::Opening) return L"맞은편 회사방으로 통로가 열립니다";
+        if(phase_==Phase::Opening) return L"창턱이 내려가네. 저쪽으로 건너갈 수 있겠어.";
         if(phase_==Phase::Connected && eye.z<-twinDistance() && lookingAt(eye,direction,twinPoint(exitHandle),2.5f))
             return L"E · 맞은편 방의 출구 열기";
         if(phase_==Phase::Connected) return L"";
-        if(phase_==Phase::ExitOpening) return L"출구가 열립니다";
-        return L"열린 EXIT로 걸어가세요";
+        if(phase_==Phase::ExitOpening) return L"드디어 문이 열리네.";
+        return L"이제 계단만 내려가면 되겠지.";
     }
     void interact(glm::vec3 eye,glm::vec3 direction) {
         if(arriving || usingWorkProp()) return;

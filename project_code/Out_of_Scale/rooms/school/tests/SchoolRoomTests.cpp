@@ -1859,7 +1859,7 @@ int runTests() {
             keyCamera.pitch = -glm::radians(degrees);
             const auto preview = key.keyPlacement(keyCamera, world);
             broadFloorRange = broadFloorRange && preview && preview->scale >= .39f && preview->scale <= .51f &&
-                              std::wstring_view(key.classroomKeyStatus(keyCamera, world)).find(L"놓으면 맞는") != std::wstring_view::npos;
+                              std::wstring_view(key.classroomKeyStatus(keyCamera, world)).find(L"딱 맞겠다") != std::wstring_view::npos;
         }
         check(broadFloorRange, "distant recovery gives a matching release across a broad downward aim range");
         const auto floorCamera = keyCamera;
@@ -1946,7 +1946,7 @@ int runTests() {
                 check(keyRoom.interactCorridor(keyCamera), "recover the undersized key from the floor");
                 keyCamera.face(SchoolCorridor::classroomLock);
                 check(key.classroomAction(keyCamera, world) != SchoolCorridor::ClassroomAction::unlockDoor &&
-                          std::wstring_view(key.classroomKeyStatus(keyCamera, world)).find(L"작아요") != std::wstring_view::npos,
+                          std::wstring_view(key.classroomKeyStatus(keyCamera, world)).find(L"너무 작") != std::wstring_view::npos,
                       "a recovered undersized key is still rejected by the lock");
             }
         }

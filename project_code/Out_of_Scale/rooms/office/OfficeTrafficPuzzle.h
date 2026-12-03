@@ -296,11 +296,11 @@ public:
         }
     }
     const wchar_t* prompt(float time) const {
-        if(holdingMirror) return recognition>=recognitionTime?L"E · 이어진 길 실물화":L"마우스 / WASD · 흩어진 실선을 한 굽이로 잇기     E · 놓기";
-        if(stage==Stage::Stopped && !connected) return aimed(time)?L"E · 룸미러 잡기":L"전방 통제 중";
-        if(stage==Stage::Stopped && formation>=1.f) return L"S · 열린 골목으로 후진";
-        if(stage==Stage::Reversing) return reverseDistance>=reverseLength?L"W · 전진 기어로 출발":L"S · 후진     키를 놓으면 정지";
-        if(stage==Stage::Departing) return L"W · 우회로 주행";
+        if(holdingMirror) return recognition>=recognitionTime?L"E · 이어진 길 실물화":L"마우스 / WASD · 각도 조절    E · 놓기";
+        if(stage==Stage::Stopped && !connected) return aimed(time)?L"E · 룸미러 잡기":L"";
+        if(stage==Stage::Stopped && formation>=1.f) return L"S · 후진";
+        if(stage==Stage::Reversing) return reverseDistance>=reverseLength?L"W · 전진":L"S · 후진";
+        if(stage==Stage::Departing) return L"W · 전진";
         return L"";
     }
 };

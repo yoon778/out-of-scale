@@ -39,11 +39,11 @@ inline std::optional<glm::vec3> OfficeCorridor::lampPlacement(glm::vec3 eye,glm:
 }
 inline const wchar_t* OfficeCorridor::label(glm::vec3 eye,glm::vec3 direction) const {
     if(busy()) return L"";
-    if(carAimed(eye,direction)) return guardGate_>=1.f?L"E · 차에 타고 퇴근하기":L"먼저 경비실 CCTV를 확인하세요";
+    if(carAimed(eye,direction)) return guardGate_>=1.f?L"E · 차에 타고 퇴근하기":L"경비실 화면에 뭐가 있었지?";
     if(exitAimed(eye,direction)) {
-        if(exitRequested_) return exitAngle_>=88.f?L"열린 출구로 걸어가세요":L"출구가 열리는 중";
+        if(exitRequested_) return exitAngle_>=88.f?L"이제 저기로 나가면 되겠다.":L"열린다…";
         if(exitReveal_>=1.f) return L"E · 출구 열기";
-        if(holdingLamp_) return L"문이 드러날 때까지 스탠드 빛을 비추세요";
+        if(holdingLamp_) return L"빛을 비추니까 문이 보이네. 조금만 더…";
     }
     if(lampAimed(eye,direction)) {
         if(floorLamp_) return L"E · 스탠드 다시 들기";
@@ -52,32 +52,32 @@ inline const wchar_t* OfficeCorridor::label(glm::vec3 eye,glm::vec3 direction) c
     if(lampPlacement(eye,direction)) return L"E · 스탠드 내려놓기";
     if(exitAngle_>75.f && eye.z<panelZ && officeOverlook::contains(eye.x,eye.z)) {
         if(officeOverlook::inGuardRoom(eye))
-            return guardViewed_?L"CCTV 확인 완료 · 발코니 출구로":L"경비실 · CCTV 연결됨";
+            return guardViewed_?L"저 소리… 발코니 쪽 문이 열렸나?":L"저 화면에 내가 내려온 계단이 보이네.";
         if(eye.z>officeOverlook::passageEnd)
-            return L"통로 끝의 경비실로 들어가세요";
-        return L"발코니를 따라 승차장으로 이동하세요";
+            return L"통로 끝에 불 켜진 방이 있네.";
+        return L"저쪽으로 가면 차가 있겠지.";
     }
     if(holdingLamp_) {
         if((moonState_==MoonState::Sky && skyAimed(eye,direction)) || catchAimed(eye,direction))
-            return L"바닥을 보고 E로 스탠드를 내려놓으면 달을 잡을 수 있어요";
-        return L"스탠드로 비상구 표지 비추기 · 바닥을 보고 E로 내려놓기";
+            return L"달을 잡으려면 이걸 먼저 내려놔야겠어.";
+        return L"아까 그 비상구 표지에 이걸 비춰 볼까?";
     }
     if(holdingMoon())
-        return canRoll(eye,direction)?L"E · 바라보는 방향으로 달 굴리기":L"달을 들고 계단 바닥을 바라보세요";
+        return canRoll(eye,direction)?L"E · 바라보는 방향으로 달 굴리기":L"이걸 계단에 굴리면 어디까지 갈까?";
     if(moonState_==MoonState::Sky && skyAimed(eye,direction)) return L"E · 하늘의 달 잡기";
     if(catchAimed(eye,direction)) return L"E · 달 잡기";
     if(door_<.999f && aimed(eye,direction,doorHandle(eye),2.6f)) {
-        if(!roomUnlocked()) return L"시설관리실 · 문이 잠겨 있다";
-        return doorRequested_?L"시설관리실 문이 열리는 중":L"E · 시설관리실 문 열기";
+        if(!roomUnlocked()) return L"잠겼네. 안에 뭐가 있길래…";
+        return doorRequested_?L"어, 아까는 잠겨 있었는데.":L"E · 시설관리실 문 열기";
     }
     if(inSideRoom(eye)) return L"";
     if(!floorLamp_ && moonState_==MoonState::Rolling && glm::distance(eye,ceilingLamp(eye))<3.f)
-        return L"계단 중간의 천장에 작업 스탠드가 달려 있다.";
+        return L"저 위에 달린 거, 떼어 갈 수 있으려나?";
     if(moonState_==MoonState::Rolling && glm::length(moonVelocity_)<.08f)
-        return L"달이 멈췄다. 다시 집어 굴릴 수 있다.";
-    if(moonReturns_>0) return L"아래로 굴린 달이 위에서 돌아왔다. 세 계단이 한 바퀴로 이어져 있다.";
-    if(moonState_==MoonState::Rolling) return L"굴러가는 달빛이 다음 계단의 방향을 보여 준다.";
-    if(roomUnlocked() && !doorRequested_) return L"중간 참의 시설관리실 잠금이 풀렸다.";
+        return L"멈췄네. 다시 굴려 볼까?";
+    if(moonReturns_>0) return L"아래로 굴렸는데 위에서 왔어. 한 바퀴 돈 건가?";
+    if(moonState_==MoonState::Rolling) return L"달빛을 따라가 보자.";
+    if(roomUnlocked() && !doorRequested_) return L"철컥… 시설관리실 쪽에서 난 소린데?";
     return L"";
 }
 inline void OfficeCorridor::interact(glm::vec3 eye,glm::vec3 direction) {

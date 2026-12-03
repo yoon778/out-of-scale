@@ -812,28 +812,30 @@ void SchoolCorridor::drawHeldKey(Renderer& r, const Camera& camera, const std::v
     drawKey(r, pose.center, axes[0], axes[1], pose.scale);
 }
 const wchar_t* SchoolCorridor::classroomKeyStatus(const Camera& camera, const std::vector<Box>& world) const {
-    if (!holdingClassroomKey())
+    if (!holdingClassroomKey()) {
+        if (looseClassroomKey() && key_.scale > maxFittedKeyScale &&
+            classroomAction(camera, world) == ClassroomAction::takeKey)
+            return L"좀 떨어져서 다시 집으면 더 작게 보이겠지?";
         return nullptr;
-    const bool atLock = keyAtLock(camera, world).has_value();
-    if (atLock && keyFits(key_.scale))
-        return L"자물쇠에 맞는 크기예요";
-    if (keyFits(key_.scale))
-        return L"맞는 크기의 열쇠를 들고 있어요 · 자물쇠에 사용해 보세요";
-    if (const auto placement = keyPlacement(camera, world)) {
-        if (keyFits(placement->scale))
-            return L"놓으면 맞는 크기예요 · 놓고 다시 집으세요";
-        if (placement->scale > maxFittedKeyScale)
-            return L"놓을 열쇠가 커요 · 가까운 곳에 놓거나 멀리서 다시 집으세요";
-        return L"놓을 열쇠가 작아요 · 더 먼 곳을 겨누세요";
     }
-    if (atLock && key_.scale < minFittedKeyScale)
-        return L"열쇠가 작아요 · 더 먼 곳에 놓고 다시 집으세요";
-    return L"열쇠를 들고 있어요 · 조금 물러나 놓을 곳을 바라보세요";
+    if (keyAtLock(camera, world)) {
+        if (keyFits(key_.scale)) return L"딱 맞네. 한번 돌려 볼까?";
+        return key_.scale < minFittedKeyScale ? L"너무 작네. 좀 더 멀리 놨다 집어 볼까?"
+                                             : L"열쇠가 안 들어가네. 내 발밑에 놓으면 좀 작아질까?";
+    }
+    if (keyFits(key_.scale)) return L"이 정도면 자물쇠에 맞겠는데?";
+    if (const auto placement = keyPlacement(camera, world)) {
+        if (keyFits(placement->scale)) return L"여기 놓고 다시 집으면 딱 맞겠다.";
+        if (placement->scale > maxFittedKeyScale)
+            return L"이대로 놓으면 너무 크겠어. 좀 더 가까이 놔 볼까?";
+        return L"여기 놓으면 너무 작겠어. 좀 더 멀리 놔 볼까?";
+    }
+    return L"여긴 자리가 없네. 한 발 물러서 볼까?";
 }
 const wchar_t* SchoolCorridor::classroomUnlockStatus() const {
     if (!classroomDoorUnlocked_ || classroomUnlockTime_ >= 1.8f)
         return nullptr;
-    return classroomUnlockTime_ < lockReleaseEnd ? L"잠금을 풀고 있어요" : L"잠금이 풀렸어요";
+    return L"됐다. 잠금이 풀린다.";
 }
 SchoolCorridor::ClassroomAction SchoolCorridor::classroomAction(const Camera& camera, const std::vector<Box>& world) const {
     const auto eye = camera.eye(), direction = camera.direction();

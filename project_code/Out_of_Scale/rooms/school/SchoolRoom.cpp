@@ -85,8 +85,8 @@ constexpr float maxNotebookScale = 5.5f;
 constexpr float minNotebookScale = .30f;
 constexpr float notebookHalfHeight = notebookSize.y * .5f;
 constexpr const wchar_t* notebookSteps[][3]{
-    {L"1. 칠판 숫자 맞추기", L"왼쪽부터", L"바꿀 칠판을 보고 E를 눌러요."},
-    {L"2. 프로젝터 돌리기", L"숫자를 다 맞추면", L"바닥에 있는 종이에 빛을 비춰요."},
+    {L"1. 칠판 숫자", L"왼쪽부터", L"칠판을 보고 E를 누르면 돼."},
+    {L"2. 프로젝터", L"숫자를 다 맞추면", L"바닥에 있는 종이에 빛을 비추자."},
 };
 constexpr const wchar_t* boardNumbers[]{L"1", L"2", L"3", L"4", L"5", L"6", L"7", L"8"};
 static_assert(std::size(boardNumbers) == SchoolRoom::boardStopCount);
@@ -1872,6 +1872,20 @@ void SchoolRoom::drawNotebookPages(Renderer& r, int width, int height, float sca
     r.text(L"E", closeX + 5 * scale, closeY + scale, 23 * scale);
     r.text(L"닫기", closeX + 32 * scale, closeY + scale, 23 * scale, ink);
 }
+const wchar_t* SchoolRoom::thought(const Camera& camera) const {
+    if (corridor_.holdingClassroomKey() || corridor_.looseClassroomKey())
+        return corridor_.classroomKeyStatus(camera, collisionBoxes());
+    if (const auto unlocked = corridor_.classroomUnlockStatus()) return unlocked;
+    if (holdingNotebook() && !notebookPlacement(camera))
+        return camera.direction().y > 0 ? L"공책을 내려놓으려면 아래를 봐야겠지."
+                                        : L"여긴 너무 좁네. 조금 물러서 볼까?";
+    if (!boardsReady() || stairsReady_ || camera.feet.z < -4.9f) return nullptr;
+    if (materializing_) return L"저 선들이… 계단이 되잖아?";
+    if (!projectorAligned_) return L"숫자는 맞았고… 이제 저 종이에 빛을 비춰 볼까?";
+    if (adjustingProjector_) return L"빛이 딱 맞네. 이쯤에서 손을 떼자.";
+    return L"오른쪽에서 보면 저 선들이 이어질 것 같은데…";
+}
+
 void SchoolRoom::hud(Renderer& r, const Camera& camera, int width, int height,
                      const std::optional<perspective::Pose>& placement) const {
     const float scale = std::min(width / 1280.0f, height / 800.0f);
@@ -1880,10 +1894,6 @@ void SchoolRoom::hud(Renderer& r, const Camera& camera, int width, int height,
         drawNotebookPages(r, width, height, scale);
         glEnable(GL_DEPTH_TEST);
         return;
-    }
-    if (escaped_) {
-        r.panel(24 * scale, 24 * scale, 254 * scale, 45 * scale, {.12f, .22f, .18f});
-        r.text(L"학교를 마쳤습니다.", 39 * scale, 31 * scale, 27 * scale);
     }
     const auto action = placement ? (onReflectionStand(*placement) ? L"거치" : L"놓기") : interactionLabel(camera);
     if (action) {
@@ -1899,34 +1909,6 @@ void SchoolRoom::hud(Renderer& r, const Camera& camera, int width, int height,
             r.panel(x, y, trackWidth * fill, trackHeight, {.96f, .96f, .86f});
         if (feedback->holdProgress > 0)
             r.panel(x, y, trackWidth * feedback->holdProgress, trackHeight, {.43f, .86f, .65f});
-    }
-    if (const auto keyStatus = corridor_.holdingClassroomKey()
-                                   ? corridor_.classroomKeyStatus(camera, collisionBoxes()) : corridor_.classroomUnlockStatus()) {
-        const float textWidth = r.textWidth(keyStatus, 23 * scale);
-        const float x = (width - textWidth) * .5f;
-        r.panel(x - 12 * scale, height - 60 * scale, textWidth + 24 * scale, 36 * scale, {.12f, .22f, .18f});
-        r.text(keyStatus, x, height - 54 * scale, 23 * scale);
-    } else if (notebookRatio_ > 0 && !placement) {
-        const wchar_t* status = camera.direction().y > 0 ? L"놓을 공간이 없어요 · 시선을 내려 주세요"
-                                                       : L"놓을 공간이 없어요 · 조금 물러나 주세요";
-        const float textWidth = r.textWidth(status, 23 * scale);
-        const float x = (width - textWidth) * .5f;
-        r.panel(x - 12 * scale, height - 60 * scale, textWidth + 24 * scale, 36 * scale,
-                {.12f, .22f, .18f});
-        r.text(status, x, height - 54 * scale, 23 * scale);
-    } else if (boardsReady() && !stairsReady_ && camera.feet.z >= -4.9f) {
-        const wchar_t* status = materializing_ ? L"계단이 만들어지고 있어요"
-                                : !projectorAligned_ ? L"칠판 완료 · 프로젝터 방향을 맞춰 주세요"
-                                : adjustingProjector_ ? L"투사 완료 · E로 조정을 마쳐 주세요"
-                                : L"투사 완료 · 오른쪽 통로에서 그림을 맞춘 뒤 E를 누르세요";
-        const float textWidth = r.textWidth(status, 23 * scale);
-        const float x = (width - textWidth) * .5f;
-        r.panel(x - 12 * scale, height - 60 * scale, textWidth + 24 * scale, 36 * scale,
-                {.12f, .22f, .18f});
-        r.text(status, x, height - 54 * scale, 23 * scale);
-    } else if (time_ < 5.0f) {
-        r.panel(24 * scale, height - 60 * scale, 255 * scale, 36 * scale, {.12f, .22f, .18f});
-        r.text(L"WASD 이동 · 마우스 시점", 36 * scale, height - 54 * scale, 23 * scale);
     }
     interactionHud::dot(r,width,height,action!=nullptr,notebookRatio_>0 && !placement);
     glEnable(GL_DEPTH_TEST);
