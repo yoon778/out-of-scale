@@ -248,11 +248,16 @@ void testPoll() {
             check(view.z / std::hypot(view.x, view.z) > .999f, "F5 faces the final exit door");
             check(state.room.exitState() == HomeRoom::ExitState::Explore && !state.pause->isPaused(),
                   "F5 leaves the exit closed and accepts input");
+        }
+        if (phaseFrames == 10) {
+            school::Renderer capture;
+            check(capture.saveFrame((output / "home-summit-arrival.ppm").string(), 1280, 800),
+                  "capture the F5 arrival view");
             press(GLFW_KEY_E);
         }
-        if (phaseFrames == 3)
+        if (phaseFrames == 11)
             check(state.room.exitState() == HomeRoom::ExitState::ExitOpen, "E opens the exit right after F5");
-        if (phaseFrames == 60) walking = true;
+        if (phaseFrames == 70) walking = true;
         if (state.room.exitState() == HomeRoom::ExitState::Escaped) {
             summitEscaped = true;
             walking = false;

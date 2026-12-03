@@ -1047,7 +1047,7 @@ glm::vec3 HomeRoom::startFinaleSummitTest() {
     keyTurn_ = 1.0f;
     cabinetSwing_ = 1.0f;
     cabinetOpen_ = true;
-    const glm::vec3 eye{home_finale::hallCenterX, home_finale::exitHeight + spawnEye.y, 33.4f};
+    const glm::vec3 eye{home_finale::hallCenterX, home_finale::exitHeight + spawnEye.y, 32.2f};
     lastEye_ = eye;
     return eye;
 }
