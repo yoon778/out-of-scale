@@ -25,6 +25,7 @@ float advanceAlignmentHold(float held, float score, float threshold, float dt);
 class SchoolCorridor {
   public:
     SchoolCorridor();
+    float lobbyOpening() const { return lobbyDoorOpening_; }
     void reset();
     void update(const Camera& camera, float dt);
     bool canInteract(const Camera& camera) const;
@@ -41,6 +42,7 @@ class SchoolCorridor {
     void drawHeldKey(Renderer& renderer, const Camera& camera, const std::vector<Box>& world) const;
     void updateKey(float dt, const std::vector<Box>& world);
     bool finished(const Camera& camera) const;
+    bool rearUnlocked() const { return classroomDoorUnlocked_; }
     bool doorOpen() const { return targetOpen_; }
     float doorAngle() const { return angle_; }
     float alignment(const Camera& camera) const { return doorViewAlignment(camera).value_or(0); }
@@ -83,7 +85,7 @@ class SchoolCorridor {
     struct Window {
         float start, end;
     };
-    enum class DoorMaterial { infill, timber, paper, ruling };
+    enum class DoorMaterial { infill, timber, glass, pull };
     struct InkPatch {
         std::array<glm::vec3, 4> target, receiver;
         glm::vec3 color;
@@ -96,7 +98,6 @@ class SchoolCorridor {
     std::optional<float> bridgeViewAlignment(const Camera& camera) const;
     void updateIllusion(const Camera& camera, float dt);
     void drawIllusion(Renderer& renderer) const;
-    void drawCupboardNotices(Renderer& renderer) const;
     void buildBridgeDrawing();
     void drawFalseHall(Renderer& renderer) const;
     void drawClassroomLock(Renderer& renderer) const;

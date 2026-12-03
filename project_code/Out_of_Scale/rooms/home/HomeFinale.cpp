@@ -219,17 +219,59 @@ std::optional<Prop> Room::placement(glm::vec3 eye, glm::vec3 direction) const {
     return std::nullopt;
 }
 
-bool Room::interact(glm::vec3 eye, glm::vec3 direction, float maxDistance) {
-    if (escaped_ || eye.z < entranceZ || !std::isfinite(maxDistance) || maxDistance <= .025f) return false;
+Room::Action Room::target(glm::vec3 eye, glm::vec3 direction, float maxDistance,std::size_t& index) const {
+    if (escaped_ || eye.z < entranceZ || !std::isfinite(maxDistance) || maxDistance <= .025f) return Action::None;
     if (eye.z < frontZ) {
         if (held_ || direction.z <= .0001f ||
             std::abs(eye.x - hallCenterX) + playerRadius > entranceHalfWidth ||
-            eye.y - eyeHeight < -.025f || eye.y + headClearance > portalHeight) return false;
+            eye.y - eyeHeight < -.025f || eye.y + headClearance > portalHeight) return Action::None;
         const auto throughEntrance = eye + direction * ((frontZ - eye.z) / direction.z);
         if (std::abs(throughEntrance.x - hallCenterX) > entranceHalfWidth ||
-            throughEntrance.y < depthInset || throughEntrance.y > portalHeight - depthInset) return false;
+            throughEntrance.y < depthInset || throughEntrance.y > portalHeight - depthInset) return Action::None;
     }
-    if (held_) {
+    if (held_) return Action::Place;
+    const auto hit = sight(eye, direction, std::min(reach, maxDistance));
+    if (!exitOpen_ && hit.box && !hit.prop && hit.box->center.z == backZ &&
+        hit.box->center.y == exitDoor.center.y &&
+        hit.distance < 2.65f && eye.y - eyeHeight >= exitHeight - .05f &&
+        eye.z > exitLanding.center.z - exitLanding.size.z * .5f &&
+        std::abs(eye.x - hallCenterX) < exitHalfWidth) {
+        return Action::Door;
+    }
+    if (!hit.prop) return Action::None;
+    index=*hit.prop;
+    return Action::Grab;
+}
+
+Room::Memory Room::memoryInView(glm::vec3 eye, glm::vec3 direction) const {
+    std::size_t index{};
+    if (held_) index = *held_;
+    else if (target(eye, direction, 5.f, index) != Action::Grab) return Memory::None;
+    const auto& entry = catalog::entries[index];
+    if (std::holds_alternative<catalog::Notebook>(entry.model)) return Memory::Notebook;
+    switch (entry.bookmark) {
+    case catalog::Bookmark::Envelope: return Memory::Letter;
+    case catalog::Bookmark::Badge: return Memory::Badge;
+    case catalog::Bookmark::Together: return Memory::Together;
+    default: return Memory::None;
+    }
+}
+
+const wchar_t* Room::interactionLabel(glm::vec3 eye,glm::vec3 direction,float maxDistance) const {
+    std::size_t index{};
+    switch(target(eye,direction,maxDistance,index)) {
+    case Action::Door: return L"E · 문 열기";
+    case Action::Grab: return L"E · 집기";
+    case Action::Place: return placement(eye,direction) ? L"E · 놓기    휠 · 크기    R · 회전" : L"! 이대로는 자리가 안 나오네.";
+    default: return L"";
+    }
+}
+
+bool Room::interact(glm::vec3 eye, glm::vec3 direction, float maxDistance) {
+    std::size_t index{};
+    const auto action=target(eye,direction,maxDistance,index);
+    if (action==Action::Door) { exitOpen_=true; return true; }
+    if (action==Action::Place) {
         // Re-evaluate at the exact cursor and player pose of the click.
         if (const auto pose = placement(eye, direction)) {
             props_[*held_] = *pose;
@@ -241,18 +283,8 @@ bool Room::interact(glm::vec3 eye, glm::vec3 direction, float maxDistance) {
         return false;
     }
 
-    const auto hit = sight(eye, direction, std::min(reach, maxDistance));
-    if (!exitOpen_ && hit.box && !hit.prop && hit.box->center.z == backZ &&
-        hit.box->center.y == exitDoor.center.y &&
-        hit.distance < 2.65f && eye.y - eyeHeight >= exitHeight - .05f &&
-        eye.z > exitLanding.center.z - exitLanding.size.z * .5f &&
-        std::abs(eye.x - hallCenterX) < exitHalfWidth) {
-        exitOpen_ = true;
-        return true;
-    }
-    if (!hit.prop) return false;
-
-    held_ = hit.prop;
+    if (action!=Action::Grab) return false;
+    held_ = index;
     const auto& prop = props_[*held_];
     const float largest = std::max({prop.baseSize.x, prop.baseSize.y, prop.baseSize.z});
     carryRatio_ = perspective::grabRatio(eye, direction, prop.center, prop.scale, largest);

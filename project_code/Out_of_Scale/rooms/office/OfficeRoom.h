@@ -19,13 +19,15 @@ public:
     static constexpr glm::vec3 spawnEye{0,eyeHeight,6};
     static constexpr float spawnYaw=0;
     OfficeRoom() { build(); }
+    // Only a first arrival from the discharge gate uses the glazed entry walk.
+    bool arriving=false;
     bool initialize() { return renderer_.initialize() && hudRenderer_.initialize(); }
     const char* title() const { return "Out of Scale | Office | E Interact | WASD Move | Esc Pause"; }
     bool inspectingWindow() const { return phase_==Phase::Working || phase_==Phase::Drinking || usingWorkProp() || (phase_==Phase::Corridor && corridor_.busy()); }
     const OfficeCorridor& corridor() const { return corridor_; }
     // Development shortcut: restart only the stair stage, preserving office props.
     glm::vec3 startStairTest() {
-        phase_=Phase::Corridor;escaped_=false;timer_=0;stairOrigin_={};
+        arriving=false;phase_=Phase::Corridor;escaped_=false;timer_=0;stairOrigin_={};
         return corridor_.enter();
     }
     glm::vec3 startRoadTest() {
@@ -42,6 +44,25 @@ public:
     Phase phase() const { return phase_; }
     float nightAmount() const { return night_; }
     int actionCount() const { return static_cast<int>(completedActions_.count()); }
+    const wchar_t* unfinishedTask() const {
+        // Match the actual outstanding actions even if the player chose a different order.
+        static constexpr const wchar_t* thoughts[]{
+            L"내 자리만 의자가 쭉 빠져 있네.",
+            L"모니터가 눈부셔서 그런가. 눈이 뻑뻑하네.",
+            L"책상 위가 어쩐지 어둡더라. 스탠드가 꺼져 있었네.",
+            L"아까 프린터에 뭐 하나 걸어 뒀는데…",
+            L"서류가 언제 이렇게 쌓였지?",
+            L"커피 다 식었겠다.",
+            L"결재란이 비어 있네. 내 건가?",
+            L"이 종이들, 그냥 버리긴 좀 찜찜한데…",
+            L"일력이 아직도 어제네.",
+            L"다 끝난 줄 알았는데… 보드에 카드가 남았네."
+        };
+        static_assert(sizeof(thoughts)/sizeof(*thoughts)==approachSteps);
+        for(int i=0;i<approachSteps;++i)
+            if(!completedActions_.test(i)) return thoughts[i];
+        return nullptr;
+    }
     bool monitorOn() const { return monitorOn_; }
     float passageOpening() const { return passage_; }
     bool lampOn() const { return lampOn_; }
@@ -108,23 +129,11 @@ public:
     }
     const wchar_t* interactionLabel(glm::vec3 eye,glm::vec3 direction) const {
         if(phase_==Phase::Corridor) return corridor_.label(eye-stairOrigin_,direction);
-        if(phase_==Phase::Working) return timer_<.9f?L"의자에 앉는 중":
-            (timer_<3.3f?L"앉아서 업무 중":L"업무를 마치고 일어나는 중");
-        if(phase_==Phase::Drinking) return timer_<1.15f?L"커피잔을 집는 중":
-            (timer_<2.35f?L"커피를 마시는 중":L"커피잔을 내려놓는 중");
+        if(phase_==Phase::Working || phase_==Phase::Drinking) return L"";
         if(phase_==Phase::Day || phase_==Phase::Night) {
-            if(cooldown_>0) {
-                switch(activeProp_) {
-                    case Action::Stamp: return L"결재 도장을 찍습니다";
-                    case Action::Shredder: return L"문서를 세단합니다";
-                    case Action::Calendar: return L"일력을 한 장 넘깁니다";
-                    case Action::Board: return L"업무 카드를 옮깁니다";
-                    default: return L"소품 조작 중 · 맞은편 방이 조금 다가옵니다";
-                }
-            }
-            if(actionCount()==approachSteps) return L"맞은편 회사방이 창가로 다가옵니다";
+            if(cooldown_>0 || actionCount()==approachSteps) return L"";
             const auto action=actionAt(eye,direction).action;
-            if(actionComplete(action)) return L"사용 완료 · 다른 소품을 찾아보세요";
+            if(actionComplete(action)) return L"이건 아까 했지. 또 뭐가 남았더라?";
             switch(action) {
                 case Action::Work: return night_>.5f?L"E · 아침까지 업무 계속하기":L"E · 밤까지 업무 계속하기";
                 case Action::Monitor: return monitorOn_?L"E · 모니터 끄기":L"E · 모니터 켜기";
@@ -138,18 +147,18 @@ public:
                 case Action::Board: return L"E · 업무 카드를 완료 칸으로 옮기기";
                 default: break;
             }
-            return L"아직 사용하지 않은 소품을 찾아보세요";
+            return L"";
 
         }
-        if(phase_==Phase::Opening) return L"맞은편 회사방으로 통로가 열립니다";
+        if(phase_==Phase::Opening) return L"창턱이 내려가더니… 건너편이 이렇게 가까웠나?";
         if(phase_==Phase::Connected && eye.z<-twinDistance() && lookingAt(eye,direction,twinPoint(exitHandle),2.5f))
             return L"E · 맞은편 방의 출구 열기";
-        if(phase_==Phase::Connected) return L"열린 통로를 건너 맞은편 회사방으로 가세요";
-        if(phase_==Phase::ExitOpening) return L"출구가 열립니다";
-        return L"열린 EXIT로 걸어가세요";
+        if(phase_==Phase::Connected) return L"";
+        if(phase_==Phase::ExitOpening) return L"드디어 문이 열리네.";
+        return L"이제 계단만 내려가면 되겠지.";
     }
     void interact(glm::vec3 eye,glm::vec3 direction) {
-        if(usingWorkProp()) return;
+        if(arriving || usingWorkProp()) return;
         if(phase_==Phase::Corridor) { corridor_.interact(eye-stairOrigin_,direction); return; }
         if((phase_==Phase::Day || phase_==Phase::Night) && cooldown_<=0) {
             const auto target=actionAt(eye,direction);

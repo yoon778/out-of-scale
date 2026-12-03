@@ -83,7 +83,7 @@ void movePointer() {
 }
 void approachExit(school::Camera& camera) {
     camera = school::Camera();
-    camera.feet = {23.55f, .6f, -21.05f};
+    camera.feet = {23.55f, .6f, -20.12f};
     camera.face({23.55f, 2.25f, -22.4f});
     camera.resetMotion();
 }
@@ -147,6 +147,10 @@ void walkToOffice() {
         }
         if (state.player.eyePosition().z > 10.f && state.player.eyePosition().z < 11.f)
             crossedMidpoint = state.player.isGrounded();
+        if(state.player.eyePosition().z>14.91f && state.player.eyePosition().z<14.98f) {
+            school::Renderer capture;
+            check(capture.saveFrame((output/"discharge-door.ppm").string(),1280,800),"capture the opening gate");
+        }
         if (state.player.eyePosition().z > 14.4f && state.player.isGrounded())
             walkedAcrossBank = true;
         if (state.room.exitState() == MilitaryRoom::ExitState::Escaped) {
@@ -163,22 +167,29 @@ void walkToOffice() {
             check(crossedMidpoint, "the player walks on the projected shadow across the trench");
             check(walkedAcrossBank, "the player reaches the far bank and walks up to the door before transfer");
             check(state.room.phase() == OfficeRoom::Phase::Day &&
-                  glm::distance(state.player.eyePosition(), OfficeRoom::spawnEye) < .001f,
-                  "military completion enters the daytime office at its spawn");
+                  state.room.arriving && glm::distance(state.player.eyePosition(), passage::walkway) < .09f,
+                  "discharge gate leads onto the office walkway");
             check(!state.pause->isPaused(), "the destination accepts normal movement");
+            check(state.player.walkingVelocity().z < -3.9f,"discharge gate preserves walking momentum");
             walking = true;
         }
         if (officeFrame == 6) {
-            check(glm::distance(state.player.eyePosition(), OfficeRoom::spawnEye) > .05f, "the office player can move");
-            walking = false;
+            check(state.player.eyePosition().z < passage::walkway.z-.05f, "the office player can move");
         }
-        if (officeFrame == 61) {
+        if (officeFrame == 30) {
+            school::Renderer capture;
+            check(capture.saveFrame((output/"office-walkway.ppm").string(),1280,800),"capture the covered walkway");
+        }
+        if (officeFrame == 100) {
+            walking=false;
+            check(!state.room.arriving && state.player.eyePosition().z<OfficeRoom::spawnEye.z,
+                  "a continuous walk reaches the office through the entry");
+
             savedOffice = state.player.eyePosition();
-            check(officeFirst == 255 && officeFirst > officeHalfway && officeHalfway > officeRevealed &&
-                  officeRevealed >= 0, "the white doorway progressively reveals the office");
+            check(officeFirst < 250 && officeHalfway < 250 && officeRevealed >= 0, "the walkway is visible immediately without white frames");
             press(GLFW_KEY_F2);
         }
-        if (officeFrame == 62) {
+        if (officeFrame == 101) {
             check(glm::distance(state.player.eyePosition(), savedOffice) < .001f,
                   "manual F3 retains the existing office position");
             glfwSetWindowShouldClose(testWindow, GLFW_TRUE);
@@ -214,7 +225,7 @@ void testSwap(GLFWwindow* window) {
     } else if (!standalone && !stairShortcut && !militaryTransfer &&
                phase == Phase::military && phaseFrames == 1) {
         if (militaryVisits == 1)
-            check(brightness() == 255, "school exit reveals the barracks from white");
+            check(brightness() < 250, "school exit keeps the barracks visible");
         else
             check(brightness() < 250, "shortcut to the barracks bypasses the white arrival");
     }
@@ -434,6 +445,10 @@ void testPoll() {
                 press(GLFW_KEY_ESCAPE);
                 stoppedSchool = state.camera.feet;
             }
+            if (phaseFrames == 17 && !standalone) {
+                school::Renderer capture;
+                check(capture.saveFrame((output/"school-doorway.ppm").string(),1280,800),"capture the school doorway");
+            }
             if (phaseFrames == 5) {
                 check(state.paused && state.camera.feet == stoppedSchool && !state.room.escaped(),
                       "pause stops walking through the school exit");
@@ -456,9 +471,10 @@ void testPoll() {
         if (militaryVisits == 1) {
             if (phaseFrames == 1) {
                 check(schoolVisits == 1, "walking out of school reaches the military room without F2");
+                check(state.player.walkingVelocity().x > 3.9f,"school exit turns velocity with the doorway");
                 check(glm::distance(state.player.eyePosition(), MilitaryRoom::spawnEye) < .001f,
                       "school exit arrives at the barracks spawn");
-                check(glm::dot(state.player.viewDirection(), Player{MilitaryRoom::spawnEye, MilitaryRoom::spawnYaw}.viewDirection()) > .999f,
+                check(glm::dot(state.player.viewDirection(), glm::vec3(1,0,0)) > .999f,
                       "arrival faces the intended barracks direction");
                 check(!state.pause->isPaused() && state.initialized, "arrival uses initialized military input and pause state");
             }

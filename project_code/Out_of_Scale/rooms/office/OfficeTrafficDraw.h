@@ -1,4 +1,5 @@
 #pragma once
+#include "../shared/InteractionHud.h"
 #include "OfficeTrafficPuzzle.h"
 #include "OfficeRoadDraw.h"
 #include "../shared/QuadMesh.h"
@@ -394,7 +395,6 @@ inline void draw(const glm::mat4& projection,float time,const OfficeTrafficPuzzl
     hud.quad(center,right*mirrorHalfSize.x,up*mirrorHalfSize.y,{.09f,.13f,.14f});hud.flush();
     hud.mirror(center+normal*.008f,right*.33f,up*.128f,reflectionVP);
     const auto prompt=state.prompt(time);
-    if(showUI && prompt[0]) {hud.overlay(width,height);const float size=std::max(16.f,height*.026f);
-        hud.text(prompt,(width-hud.textWidth(prompt,size))*.5f,height*.9f,size);hud.flush();glEnable(GL_DEPTH_TEST);}
+    if(showUI) interactionHud::draw(hud,width,height,prompt,state.stage==OfficeTrafficPuzzle::Stage::Stopped);
 }
 }

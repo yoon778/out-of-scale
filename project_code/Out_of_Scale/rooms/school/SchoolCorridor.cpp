@@ -288,6 +288,15 @@ void SchoolCorridor::build() {
         detail({23.545f, .78f, z}, {3.31f, 1.56f, .2f}, plaster);
     }
     floor(21.99f, 25.1f, gapFar - .72f, gapFar);
+    // The low service duct leaves 2.1 m headroom over the grating. Without
+    // it a 4 m/s jump clears the entire missing span, even from the side rail.
+    solid({23.545f,4.20f,-13.45f},{3.11f,.60f,2.90f},{.44f,.50f,.48f});
+    for(float z:{-12.04f,-13.45f,-14.86f}) {
+        detail({23.545f,3.897f,z},{3.11f,.018f,.055f},metal);
+        for(float side:{22.13f,24.96f})
+            detail({side,4.76f,z},{.04f,.52f,.05f},metal);
+    }
+    detail({23.545f,3.891f,-13.45f},{1.52f,.025f,.15f},{.96f,.93f,.79f});
     // Return stairs serve the inspection level, without providing a route up the far wall.
     for (int i = 0; i < 6; ++i) {
         const float top = floorHeight - (i + 1) * .30f;
@@ -380,19 +389,11 @@ void SchoolCorridor::buildDrawing() {
     rectangle(4.10f, 4.2f, -10.65f, -9.15f, frame, true, DoorMaterial::timber);
     rectangle(1.82f, 1.87f, -10.65f, -9.15f, frame, true, DoorMaterial::timber);
     rectangle(1.87f, 4.10f, -10.65f, -9.15f, timber);
-    rectangle(2.81f, 4.01f, -10.55f, -9.25f, frame, false, DoorMaterial::timber);
-    rectangle(2.86f, 3.96f, -10.50f, -9.30f, glass, false, DoorMaterial::paper);
-    // Cleaning/check sheets read as ordinary notices nearby. Their rows become wired glass on formation.
-    for (float z = -10.30f; z < -9.30f; z += .20f)
-        rectangle(2.86f, 3.72f, z, z + .006f, glass * .90f, false, DoorMaterial::ruling);
-    for (float y = 3.04f; y < 3.73f; y += .18f)
-        rectangle(y, y + .006f, -10.50f, -9.30f, glass * .90f, false, DoorMaterial::ruling);
-    // Close both sheets locally: neither should look like half of a missing drawing.
-    rectangle(2.81f, 4.01f, split - .025f, split + .025f, frame, false, DoorMaterial::timber);
-    rectangle(2.03f, 2.72f, -10.55f, -9.25f, frame * 1.2f);
-    rectangle(2.07f, 2.68f, -10.51f, -9.29f, timber * .91f);
-    rectangle(2.51f, 2.77f, -9.39f, -9.30f, {.23f, .29f, .28f});
-    rectangle(2.55f, 2.73f, -9.37f, -9.32f, {.70f, .74f, .71f});
+    // One frosted pane and a recessed pull span the two projection surfaces.
+    rectangle(2.99f, 3.94f, -10.44f, -9.36f, frame, false, DoorMaterial::timber);
+    rectangle(3.04f, 3.89f, -10.39f, -9.41f, glass, false, DoorMaterial::glass);
+    rectangle(2.59f, 2.94f, -9.39f, -9.26f, metal, false, DoorMaterial::pull);
+    rectangle(2.63f, 2.90f, -9.36f, -9.29f, metal * .48f, false, DoorMaterial::pull);
     for (const auto& rect : rectangles)
         for (bool leaf : {true, false}) {
             const float a = leaf ? rect.z0 : std::max(rect.z0, split);
@@ -811,28 +812,30 @@ void SchoolCorridor::drawHeldKey(Renderer& r, const Camera& camera, const std::v
     drawKey(r, pose.center, axes[0], axes[1], pose.scale);
 }
 const wchar_t* SchoolCorridor::classroomKeyStatus(const Camera& camera, const std::vector<Box>& world) const {
-    if (!holdingClassroomKey())
+    if (!holdingClassroomKey()) {
+        if (looseClassroomKey() && key_.scale > maxFittedKeyScale &&
+            classroomAction(camera, world) == ClassroomAction::takeKey)
+            return L"같은 열쇠인데 보는 거리에 따라 크기가 영 다르네.";
         return nullptr;
-    const bool atLock = keyAtLock(camera, world).has_value();
-    if (atLock && keyFits(key_.scale))
-        return L"자물쇠에 맞는 크기예요";
-    if (keyFits(key_.scale))
-        return L"맞는 크기의 열쇠를 들고 있어요 · 자물쇠에 사용해 보세요";
-    if (const auto placement = keyPlacement(camera, world)) {
-        if (keyFits(placement->scale))
-            return L"놓으면 맞는 크기예요 · 놓고 다시 집으세요";
-        if (placement->scale > maxFittedKeyScale)
-            return L"놓을 열쇠가 커요 · 가까운 곳에 놓거나 멀리서 다시 집으세요";
-        return L"놓을 열쇠가 작아요 · 더 먼 곳을 겨누세요";
     }
-    if (atLock && key_.scale < minFittedKeyScale)
-        return L"열쇠가 작아요 · 더 먼 곳에 놓고 다시 집으세요";
-    return L"열쇠를 들고 있어요 · 조금 물러나 놓을 곳을 바라보세요";
+    if (keyAtLock(camera, world)) {
+        if (keyFits(key_.scale)) return L"딱 맞네. 손에 감기는 느낌이 달라.";
+        return key_.scale < minFittedKeyScale ? L"너무 작네. 안에서 헛돌겠어."
+                                             : L"열쇠 끝이 구멍보다 굵잖아.";
+    }
+    if (keyFits(key_.scale)) return L"이 정도면 자물쇠에 맞겠는데?";
+    if (const auto placement = keyPlacement(camera, world)) {
+        if (keyFits(placement->scale)) return L"이 정도면 딱 맞겠다.";
+        if (placement->scale > maxFittedKeyScale)
+            return L"여기선 아직도 꽤 커 보이네.";
+        return L"이만하면 너무 작겠는데…";
+    }
+    return L"여긴 열쇠 하나 놓을 틈도 없네.";
 }
 const wchar_t* SchoolCorridor::classroomUnlockStatus() const {
     if (!classroomDoorUnlocked_ || classroomUnlockTime_ >= 1.8f)
         return nullptr;
-    return classroomUnlockTime_ < lockReleaseEnd ? L"잠금을 풀고 있어요" : L"잠금이 풀렸어요";
+    return L"철컥… 풀렸다.";
 }
 SchoolCorridor::ClassroomAction SchoolCorridor::classroomAction(const Camera& camera, const std::vector<Box>& world) const {
     const auto eye = camera.eye(), direction = camera.direction();
@@ -1022,8 +1025,6 @@ void SchoolCorridor::drawIllusion(Renderer& r) const {
         r.box({20.44f, 4.26f, -10.70f}, {.14f, .065f, 3.30f}, metal);
     }
     for (const auto& patch : drawing_) {
-        if (patch.material == DoorMaterial::infill && !forming_)
-            continue;
         std::array<glm::vec3, 4> p;
         for (int i = 0; i < 4; ++i) {
             // From the aligned view each vertex travels along its original projection ray.
@@ -1032,18 +1033,8 @@ void SchoolCorridor::drawIllusion(Renderer& r) const {
             if (!patch.frame)
                 p[i].z -= slide;
         }
-        auto color = patch.color;
-        if (patch.material != DoorMaterial::infill) {
-            const auto ordinary = patch.material == DoorMaterial::timber ? paint * .82f :
-                                  patch.material == DoorMaterial::paper ? plaster * 1.04f : paint * .70f;
-            color = glm::mix(ordinary, patch.color, formed);
-        } else if (formed < 1) {
-            // A complete painted door is not exposed before recognition. Its panels fill in as it forms.
-            r.opacity(formed);
-        }
+        const auto color = patch.color;
         quadmesh::face(r,p[0],p[1],p[2],p[3],color);
-        if (patch.material == DoorMaterial::infill && formed < 1)
-            r.opacity(1);
         if (patch.material == DoorMaterial::timber && formed < 1) {
             const auto normal = patch.onLeaf && !forming_ ? -cupboardOutside(angle_)
                                                           : glm::vec3(-1, 0, 0);
@@ -1055,105 +1046,7 @@ void SchoolCorridor::drawIllusion(Renderer& r) const {
             quadmesh::face(r,p[0]+lip,p[1]+lip,p[2]+lip,p[3]+lip,color);
         }
     }
-    drawCupboardNotices(r);
     r.sign(L"계단실", {20.485f, 4.55f, -9.9f}, {0, 0, .55f}, {0, .18f, 0});
-}
-void SchoolCorridor::drawCupboardNotices(Renderer& r) const {
-    const float nearX = hinge.x - .042f, farX = 20.478f;
-    const float nearScale = (nearX - illusionEye.x) / (illusionFocus.x - illusionEye.x);
-    const float split = illusionEye.z + (hinge.z + doorWidth - illusionEye.z) / nearScale;
-    for (bool leaf : {true, false}) {
-        const float low = leaf ? -10.50f : split, high = leaf ? split : -9.30f;
-        const float scale = ((leaf ? nearX : farX) - illusionEye.x) / (illusionFocus.x - illusionEye.x);
-        const glm::vec3 right = leaf ? cupboardAlong(angle_) : glm::vec3(0, 0, 1);
-        const auto normal = glm::cross(right, glm::vec3(0, 1, 0));
-        auto at = [&](float y, float z) {
-            InkPatch point{};
-            point.onLeaf = leaf;
-            point.receiver[0] = illusionEye + (glm::vec3(illusionFocus.x, y, z) - illusionEye) * scale;
-            return paintedPoint(point, 0) + normal * .004f;
-        };
-        if (leaf) {
-            // Shallow, matching paint reads as pressed cabinet panels instead of applied wooden strips.
-            const float hingeZ = illusionEye.z + (hinge.z + .075f - illusionEye.z) / scale;
-            const float bottomY = illusionEye.y + (floorHeight + .10f - illusionEye.y) / scale;
-            auto strip = [&](float y0, float y1, float z0, float z1) {
-                r.quad(at((y0 + y1) * .5f, (z0 + z1) * .5f), right * ((z1 - z0) * scale * .5f),
-                       {0, (y1 - y0) * scale * .5f, 0}, paint * .82f);
-            };
-            strip(4.10f, 4.20f, hingeZ, -10.75f);
-            strip(1.82f, 1.87f, hingeZ, -10.75f);
-            strip(bottomY, 4.20f, hingeZ, hingeZ + .08f);
-            strip(bottomY, 1.82f, -10.75f, -10.65f);
-            strip(bottomY, bottomY + .08f, hingeZ, -10.65f);
-        } else {
-            // A complete school notice rack gives the distant edges a purpose before the cupboard opens.
-            const float remaining = 1 - glm::smoothstep(0.f, 1.f, formation_);
-            auto backing = [&](float z0, float z1, float alpha) {
-                if (alpha <= 0)
-                    return;
-                if (alpha < 1)
-                    r.opacity(alpha);
-                r.quad(at(3.425f, (z0 + z1) * .5f) - normal * .006f,
-                       right * ((z1 - z0) * scale * .5f), {0, .675f * scale, 0}, {.61f, .64f, .54f});
-                r.quad(at(2.75f, (z0 + z1) * .5f), right * ((z1 - z0) * scale * .5f),
-                       {0, .025f * scale, 0}, paint * .82f);
-                if (alpha < 1)
-                    r.opacity(1);
-            };
-            backing(-11.42f, -10.75f, 1);
-            backing(-10.75f, -9.05f, remaining);
-            backing(-9.05f, -8.43f, 1);
-            const glm::vec2 span{-11.46f, -8.35f};
-            for (float y : {4.15f, 1.845f}) {
-                r.quad(at(y, (span.x + span.y) * .5f), right * ((span.y - span.x) * scale * .5f),
-                       {0, (y > 4 ? .05f : .025f) * scale, 0}, paint * .82f);
-            }
-            for (float z : {-11.46f, -8.39f})
-                r.quad(at(3.01f, z), right * (.04f * scale), {0, 1.19f * scale, 0}, paint * .82f);
-            // Only the portion across the future passage dissolves; the side notices stay on their wall.
-            auto notice = [&](float y, float z, glm::vec2 half, const wchar_t* title, float alpha) {
-                if (alpha <= 0)
-                    return;
-                if (alpha < 1)
-                    r.opacity(alpha);
-                const auto face = at(y, z) + normal * .002f;
-                r.quad(face, right * (half.x * scale), {0, half.y * scale, 0}, plaster * 1.02f);
-                for (int row = 0; row < 4; ++row) {
-                    const float lineY = y + half.y * (.22f - row * .23f);
-                    r.line(at(lineY, z - half.x * .73f) + normal * .004f,
-                           at(lineY, z + half.x * (row == 3 ? .22f : .73f)) + normal * .004f,
-                           .006f * scale, paint);
-                }
-                // A short strip of tape makes these sheets distinct from the framed inspection chart.
-                r.quad(at(y + half.y, z) + normal * .005f, right * (.07f * scale),
-                       {0, .024f * scale, 0}, {.79f, .75f, .59f});
-                r.label(title, at(y + half.y * .65f, z) + normal * .005f,
-                        right * (half.x * .72f * scale), {0, .043f * scale, 0}, metal);
-                if (alpha < 1)
-                    r.opacity(1);
-            };
-            notice(3.38f, -11.10f, {.22f, .32f}, L"알림", 1);
-            notice(3.42f, -10.52f, {.22f, .37f}, L"이번 주", remaining);
-            r.quad(at(3.24f, -8.72f) + normal * .002f, right * (.25f * scale),
-                   {0, .43f * scale, 0}, plaster * 1.04f);
-            r.label(L"관리 일지", at(3.50f, -8.72f) + normal * .003f,
-                    right * (.22f * scale), {0, .045f * scale, 0}, metal);
-            for (int row = 0; row < 5; ++row)
-                r.line(at(3.35f - row * .13f, -8.91f) + normal * .003f,
-                       at(3.35f - row * .13f, -8.53f) + normal * .003f, .008f, paint);
-        }
-        if (forming_)
-            continue;
-        r.label(leaf ? L"청소 당번" : L"시설 점검", at(3.83f, (low + high) * .5f),
-                right * ((high - low) * scale * .42f), {0, .042f * scale, 0}, metal);
-        for (int row = 0; row < 4; ++row) {
-            const float y = 3.66f - row * .18f;
-            const float z = low + (high - low) * (.24f + .12f * (row % 2));
-            r.line(at(y, z), at(y - .035f, z + .028f), .008f * scale, metal);
-            r.line(at(y - .035f, z + .028f), at(y + .035f, z + .09f), .008f * scale, metal);
-        }
-    }
 }
 std::vector<Box> SchoolCorridor::doorBoxes(float angle) const {
     std::vector<Box> result;
@@ -1314,7 +1207,7 @@ void SchoolCorridor::draw(Renderer& r) const {
             r.box(leaf + glm::vec3{0, .32f, .035f}, {.64f, 1.30f, .014f}, {.55f, .66f, .64f});
             r.box(leaf + glm::vec3{-side * .30f, -.02f, .058f}, {.030f, .28f, .05f}, metal);
         }
-        r.quad({lobbyX, 1.85f, lobbyThresholdZ - .06f}, {.80f, 0, 0}, {0, 1.25f, 0}, {1.50f, 1.46f, 1.39f});
+        r.quad({lobbyX, 1.75f, lobbyThresholdZ - .06f}, {.80f, 0, 0}, {0, 1.15f, 0}, {.58f, .60f, .55f});
     }
     r.box({3.95f, 3.45f, -11.47f}, {1.7f, 1.35f, .07f}, wood);
     r.box({3.95f, 3.45f, -11.42f}, {1.58f, 1.23f, .015f}, {.73f, .68f, .54f});

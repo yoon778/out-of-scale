@@ -55,6 +55,12 @@ class SchoolRoom {
     static constexpr glm::vec3 notebookStart{-6.27f, 1.328f, 3.80f};
     glm::vec3 notebookCenter() const { return notebook_.center; }
     bool isCarrying() const { return notebookRatio_ > 0.0f || corridor_.holdingClassroomKey(); }
+    bool readingNotebook(const Camera& camera) const { return mirrorGuide_ && canReadNotebook(camera); }
+    const wchar_t* thought(const Camera& camera) const;
+    bool readNotebook() const { return notebookRead_; }
+    bool notebookLargeEnough() const;
+    const SchoolCorridor& corridor() const { return corridor_; }
+    bool holdingNotebook() const { return notebookRatio_ > 0.f; }
     bool boardsReady() const;
     static constexpr std::array<float, 4> boardX{-3.04f, -1.58f, -.12f, 1.34f};
     static constexpr int boardStopCount = 8;
@@ -71,6 +77,7 @@ class SchoolRoom {
     bool stairsReady() const { return stairsReady_; }
     bool materializing() const { return materializing_; }
     float stairFormation() const { return glm::smoothstep(0.0f, 1.0f, formation_); }
+    float lobbyOpening() const { return corridor_.lobbyOpening(); }
     bool escaped() const { return escaped_; }
     bool canUseCupboard(const Camera& camera) const { return corridor_.canInteract(camera); }
     bool toggleCupboard(const Camera& camera) { return corridor_.interact(camera); }
@@ -184,7 +191,7 @@ class SchoolRoom {
     std::array<float, 4> boardOffsets_{};
     std::array<float, 4> boardFrom_{};
     float boardMotion_ = 0;
-    bool mirrorGuide_ = false, adjustingMirror_ = false;
+    bool notebookRead_ = false, mirrorGuide_ = false, adjustingMirror_ = false;
     float mirrorYaw_ = 0;
     perspective::Pose notebook_{notebookStart, 1.f};
     float notebookRatio_ = 0.f, notebookFallSpeed_ = 0.f;

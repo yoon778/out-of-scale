@@ -1183,11 +1183,11 @@ int runTests() {
     check(camera.feet.x > 14.0f && camera.feet.x < 14.025f,
           "walking eases into motion without an instant speed jump");
     tick(room, camera, {1, 0, false}, 118);
-    check(glm::length(camera.movement) > 2.99f, "eased movement preserves the original maximum walk speed");
+    check(std::abs(glm::length(camera.movement)-4.f)<.001f, "school reaches the shared 4 m/s walking speed");
     auto stoppedAt = camera.feet;
     tick(room, camera, {}, 30);
-    check(glm::distance(stoppedAt, camera.feet) < .09f && glm::length(camera.movement) == 0,
-          "release stops within nine centimetres without lingering drift");
+    check(std::abs(glm::distance(stoppedAt, camera.feet)-4.f/42.f) < .001f && glm::length(camera.movement) == 0,
+          "release matches the shared exponential braking distance without drift");
     glm::vec3 ratePositions[2];
     int rateIndex = 0;
     for (int rate : {30, 144}) {
@@ -1859,7 +1859,7 @@ int runTests() {
             keyCamera.pitch = -glm::radians(degrees);
             const auto preview = key.keyPlacement(keyCamera, world);
             broadFloorRange = broadFloorRange && preview && preview->scale >= .39f && preview->scale <= .51f &&
-                              std::wstring_view(key.classroomKeyStatus(keyCamera, world)).find(L"놓으면 맞는") != std::wstring_view::npos;
+                              std::wstring_view(key.classroomKeyStatus(keyCamera, world)).find(L"딱 맞겠다") != std::wstring_view::npos;
         }
         check(broadFloorRange, "distant recovery gives a matching release across a broad downward aim range");
         const auto floorCamera = keyCamera;
@@ -1946,7 +1946,7 @@ int runTests() {
                 check(keyRoom.interactCorridor(keyCamera), "recover the undersized key from the floor");
                 keyCamera.face(SchoolCorridor::classroomLock);
                 check(key.classroomAction(keyCamera, world) != SchoolCorridor::ClassroomAction::unlockDoor &&
-                          std::wstring_view(key.classroomKeyStatus(keyCamera, world)).find(L"작아요") != std::wstring_view::npos,
+                          std::wstring_view(key.classroomKeyStatus(keyCamera, world)).find(L"너무 작") != std::wstring_view::npos,
                       "a recovered undersized key is still rejected by the lock");
             }
         }

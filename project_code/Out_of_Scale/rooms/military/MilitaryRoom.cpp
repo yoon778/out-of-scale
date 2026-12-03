@@ -944,6 +944,53 @@ void MilitaryRoom::update(float elapsed, const glm::vec3& playerEye) {
     }
 }
 
+std::optional<std::size_t> MilitaryRoom::pickupTarget(const glm::vec3& eye,const glm::vec3& direction) const {
+    std::optional<std::size_t> target;
+    RoomSolids storage;
+    float closest = nearestSolidDepth(eye, direction, fixedBarracksSolids(storage, equipmentCabinetOpen_));
+    for (std::size_t index = 0; index < objects_.size(); ++index) {
+        if ((index == televisionIndex && exitState_ == ExitState::Locked) ||
+            (index < belongingsCount && returned_[index])) {
+            continue;
+        }
+        const auto& object = objects_[index];
+        const auto hit = perspective::rayBoxDistance(eye, direction, object.center,
+                                                     objectSpecs[index].size * (object.scale * 0.5f));
+        if (hit && *hit > 0.05f && *hit < closest) {
+            closest = *hit;
+            target = index;
+        }
+    }
+    return target;
+}
+
+bool MilitaryRoom::moonTarget(const glm::vec3& eye,const glm::vec3& direction) const {
+    const float scale = placedMoon_ ? moonScale_ : 1.40f;
+    const auto hit = perspective::rayBoxDistance(
+        eye, direction, placedMoon_.value_or(moonWorldCenter), moonWorldSize * (scale * 0.5f));
+    if (!hit || *hit <= 0.05f) {
+        return false;
+    }
+    const bool behindPillar = std::any_of(std::begin(pillarParts), std::end(pillarParts), [&](const Bounds& part) {
+        const auto obstacle = perspective::rayBoxDistance(eye, direction, (part.min + part.max) * 0.5f,
+                                                          (part.max - part.min) * 0.5f);
+        return obstacle && *obstacle < *hit;
+    });
+    return !behindPillar && caveWallDepth(eye,direction,*hit)>=*hit;
+}
+
+const wchar_t* MilitaryRoom::interactionLabel(const glm::vec3& eye,const glm::vec3& direction) const {
+    if (exitState_==ExitState::Escaped) return L"";
+    if (!inBarracks()) {
+        if (!moonHeld_) return moonTarget(eye,direction)?L"E · 달 집기":L"";
+        return canPlaceMoon(carriedMoonPose(eye,direction)) ? L"E · 놓기    휠 · 크기" : L"! 이대로는 자리가 안 나오네.";
+    }
+    if (!heldObject_) return pickupTarget(eye,direction)?L"E · 집기":L"";
+    const auto pose=placement(eye,direction);
+    if (!pose) return L"! 이대로는 자리가 안 나오네.";
+    return pose->support==Support::Hook?L"E · 걸기":L"E · 놓기";
+}
+
 void MilitaryRoom::interact(const glm::vec3& eye, const glm::vec3& direction) {
     if (exitState_ == ExitState::Escaped) {
         return;
@@ -966,21 +1013,7 @@ void MilitaryRoom::interact(const glm::vec3& eye, const glm::vec3& direction) {
         return;
     }
 
-    RoomSolids storage;
-    float closest = nearestSolidDepth(eye, direction, fixedBarracksSolids(storage, equipmentCabinetOpen_));
-    for (std::size_t index = 0; index < objects_.size(); ++index) {
-        if ((index == televisionIndex && exitState_ == ExitState::Locked) ||
-            (index < belongingsCount && returned_[index])) {
-            continue;
-        }
-        const auto& object = objects_[index];
-        const auto hit = perspective::rayBoxDistance(eye, direction, object.center,
-                                                     objectSpecs[index].size * (object.scale * 0.5f));
-        if (hit && *hit > 0.05f && *hit < closest) {
-            closest = *hit;
-            heldObject_ = index;
-        }
-    }
+    heldObject_ = pickupTarget(eye,direction);
     if (heldObject_) {
         const auto& object = objects_[*heldObject_];
         const auto& size = objectSpecs[*heldObject_].size;
@@ -1056,18 +1089,7 @@ void MilitaryRoom::interactMoon(const glm::vec3& eye, const glm::vec3& direction
         return;
     }
 
-    const float scale = placedMoon_ ? moonScale_ : 1.40f;
-    const auto hit = perspective::rayBoxDistance(
-        eye, direction, placedMoon_.value_or(moonWorldCenter), moonWorldSize * (scale * 0.5f));
-    if (!hit || *hit <= 0.05f) {
-        return;
-    }
-    const bool behindPillar = std::any_of(std::begin(pillarParts), std::end(pillarParts), [&](const Bounds& part) {
-        const auto obstacle = perspective::rayBoxDistance(eye, direction, (part.min + part.max) * 0.5f,
-                                                          (part.max - part.min) * 0.5f);
-        return obstacle && *obstacle < *hit;
-    });
-    if (!behindPillar && caveWallDepth(eye, direction, *hit) >= *hit) {
+    if (moonTarget(eye,direction)) {
         moonHeld_ = true;
         bridge_.clear();
         exitState_ = outpostState();
@@ -1077,12 +1099,57 @@ void MilitaryRoom::interactMoon(const glm::vec3& eye, const glm::vec3& direction
 void MilitaryRoom::scroll(double yOffset) {
     if (!inBarracks() && moonHeld_) {
         const auto step = static_cast<float>(std::clamp(yOffset, -8.0, 8.0));
-        moonScale_ = std::clamp(moonScale_ * std::pow(1.28f, -step), 0.08f, maximumMoonScale);
+        moonScale_ = std::clamp(moonScale_ * std::exp(-.17f * step), 0.08f, maximumMoonScale);
     }
 }
 
 MilitaryRoom::ExitState MilitaryRoom::outpostState() const {
     return bridge_.empty() ? ExitState::OutpostReached : ExitState::BridgeReady;
+}
+
+const wchar_t* MilitaryRoom::nextThought(glm::vec3 eye) const {
+    if (exitState_ == ExitState::Locked) {
+        if (heldObject_ == steelPlateIndex && !equipmentCabinetOpen_)
+            return L"발판 두 개를 나란히 보니까 이 철판이 참 좁아 보이네.";
+        if (heldObject_ == 0) {
+            const auto& slot = returnSlots[0];
+            // Compare the size at pickup with the hanging space, independent of the current aim.
+            const float scale = objects_[0].scale;
+            const auto center = slot.anchor - glm::vec3{0.f, objectSpecs[0].size.y * scale * .5f, 0.f};
+            if (!fitsReturnSlot(objectSolid(0, {center, scale}, true), slot))
+                return L"내 배낭만 왜 이렇게 불룩하지? 저 칸엔 어림도 없겠는데.";
+            return L"옆 칸 배낭은 저렇게 봉에 매달려 있네.";
+        }
+        if (heldObject_ == 1) return L"다들 관물대 위에 이불 각 잡아 놓은 것 좀 봐.";
+        if (heldObject_ == gasMaskIndex) return L"옆자리 애는 방독면을 맨 아래에 뒀네.";
+        if (equipmentCabinetOpen_ && !returned_[gasMaskIndex])
+            return L"철망 안에 있던 게 내 방독면이었구나.";
+        if (!returned_[1]) return L"바닥에 이불이 나뒹구는 건 내 자리뿐이네.";
+        if (!returned_[0]) return L"내 관물대에만 빈 봉이 덩그러니 남았네.";
+        return L"철망에서 나온 전선이 두 갈래네. 둘 다 바닥으로 가는데…";
+    }
+    if (exitState_ == ExitState::Open) {
+        if (heldObject_ == televisionIndex) return L"화면만 좀 더 컸어도 진짜 저기 서 있는 기분이겠어.";
+        if (objects_[televisionIndex].scale >= televisionEntryScale)
+            return L"화면 너머에서 바람이 불어오는 것 같은데…";
+        return L"TV가 저절로 켜졌어. 리모컨은 여기 없는데…";
+    }
+    if (gateProgress()>0 || exitState_==ExitState::Escaped) return nullptr;
+    if (eye.y<0) return L"저 벽에 사다리가 있었네. 살았다…";
+    if (inCavePassage(horizontal(eye))) return L"바위에 붙은 띠가 반짝이네. 이쪽으로 이어져 있어.";
+    if (clearing.contains(horizontal(eye))) {
+        if (moonHeld_) return L"달빛이 동굴 안까지 들어오네.";
+        return placedMoon_ ? L"달빛이 멀어지니까 발밑도 안 보여." : L"저렇게 달이 밝은데 동굴 안은 한 치 앞도 안 보이네.";
+    }
+    if (shadowReachesBank()) return L"그림자 끝이 건너편 땅에 걸렸어.";
+    if (placedMoon_) return bridge_.empty() ? L"기둥 그림자가 이쪽에선 영 안 보이네."
+                                          : L"조금만 더 길었으면 건너편에 닿았을 텐데…";
+    if (!moonHeld_) return L"저 달이 이렇게 가까웠나? 손에 닿겠는데…";
+    return L"손을 조금만 움직여도 그림자 끝이 한참씩 움직이네.";
+}
+
+bool MilitaryRoom::shadowReachesBank() const {
+    return std::any_of(bridge_.begin(), bridge_.end(), [](const auto& p) { return p.y >= gapFar - .01f; });
 }
 
 bool MilitaryRoom::supports(const glm::vec2& point) const {

@@ -166,7 +166,7 @@ inline void OfficeRoom::draw(const glm::mat4& inputVP,const glm::vec3& eye,const
             glm::lookAt(view.eye,view.eye+view.direction,glm::vec3(0,1,0));
     const auto sky=glm::mix(glm::vec3(.55f,.72f,.82f),glm::vec3(.025f,.04f,.085f),night_);
     glClearColor(sky.x,sky.y,sky.z,1);
-    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    if (!glIsEnabled(GL_STENCIL_TEST)) glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
     renderer_.begin(vp);
     drawCity();
@@ -202,8 +202,7 @@ inline void OfficeRoom::draw(const glm::mat4& inputVP,const glm::vec3& eye,const
     corridor_.limitSight(stairVP,localEye,passageBlend);
     if(width>0 && height>0 && !(phase_==Phase::ExitReady && inPassage)) {
         const auto label=interactionLabel(eye,direction);
-        const bool actionable=label[0]==L'E';
-        drawInteractionPrompt(actionable?label+4:label,width,height,actionable,72);
+        interactionHud::draw(hudRenderer_,width,height,label);
     }
 }
 inline glm::vec3 OfficeRoom::resolveMovement(const glm::vec3& previous,const glm::vec3& desired,bool* grounded) {
@@ -214,6 +213,15 @@ inline glm::vec3 OfficeRoom::resolveMovement(const glm::vec3& previous,const glm
             phase_=Phase::ExitReady;
         }
         return p+stairOrigin_;
+    }
+    if(arriving) {
+        auto p=desired;
+        p.z=std::min(p.z,12.45f);
+        p.x=std::clamp(p.x,-1.12f,1.12f);
+        p.y=std::max(p.y,eyeHeight);
+        *grounded=p.y<=eyeHeight;
+        if(p.z<=spawnEye.z) arriving=false;
+        return p;
     }
     if(restorePending_) { restorePending_=false; *grounded=true; return actionStartEye_; }
     if(usingWorkProp()) { *grounded=true; return actionStartEye_; }

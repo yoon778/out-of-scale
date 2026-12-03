@@ -54,12 +54,15 @@ struct Prop {
 class Room {
 public:
     Room();
+    const wchar_t* interactionLabel(glm::vec3 eye, glm::vec3 direction, float maxDistance = 28.f) const;
     bool interact(glm::vec3 eye, glm::vec3 direction, float maxDistance = 28.0f);
     void scroll(double yOffset);
     void rotate();
     void update(float elapsed, glm::vec3 eye, glm::vec3 direction);
     glm::vec3 resolveMovement(glm::vec3 previous, glm::vec3 desired, bool* grounded);
 
+    enum class Memory { None, Notebook, Letter, Badge, Together };
+    Memory memoryInView(glm::vec3 eye, glm::vec3 direction) const;
     bool isCarrying() const { return held_.has_value(); }
     bool exitOpen() const { return exitOpen_; }
     bool escaped() const { return escaped_; }
@@ -75,6 +78,8 @@ private:
         std::optional<Box> box;
     };
 
+    enum class Action { None, Door, Grab, Place };
+    Action target(glm::vec3 eye, glm::vec3 direction, float maxDistance, std::size_t& index) const;
     SightHit sight(glm::vec3 eye, glm::vec3 direction, float limit) const;
     std::optional<Prop> placement(glm::vec3 eye, glm::vec3 direction) const;
     bool placeable(const Prop& prop, glm::vec3 eye) const;

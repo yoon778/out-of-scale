@@ -70,7 +70,7 @@ void main() {
     if(mode==1) {
         float alpha=texture(image,texCoord).r;
         if(alpha<0.03) discard;
-        pixel=vec4(tint,alpha); return;
+        pixel=vec4(tint,alpha*opacity); return;
     }
     if(mode==2) {
         vec2 uv=reflected.xy/reflected.w*0.5+0.5;

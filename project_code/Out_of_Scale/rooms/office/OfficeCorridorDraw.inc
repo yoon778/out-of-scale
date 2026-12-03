@@ -359,13 +359,7 @@ inline void OfficeCorridor::drawScene(const glm::mat4& inputVP,glm::vec3 eye,glm
     }
     if(busy()) officeCar::drawFade(hud,carTime_,width,height);
     if(width>0 && height>0 && !busy()) {
-        hud.overlay(width,height);
-        const float scale=std::min(width/1280.f,height/800.f);
-        const auto text=label(eye,direction);
-        const float w=hud.textWidth(text,21*scale)+28*scale;
-        hud.panel((width-w)*.5f,height-68*scale,w,32*scale,{.12f,.2f,.19f});
-        hud.text(text,(width-w)*.5f+14*scale,height-63*scale,21*scale);
-
+        interactionHud::draw(hud,width,height,label(eye,direction));
         glEnable(GL_DEPTH_TEST);
     }
 }

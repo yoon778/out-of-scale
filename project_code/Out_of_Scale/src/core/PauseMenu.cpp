@@ -51,6 +51,9 @@ uniform vec2 titleMarker;
 uniform float entrance;
 uniform float doorLight;
 uniform float credits;
+uniform bool grade;
+uniform sampler2D sceneDepth;
+uniform float closingTime;
 out vec4 pixel;
 // Hall dimensions are measured on the far wall of the 1672 x 941 title painting.
 // Z=0 is the threshold. A unit of depth equals one source pixel on that wall.
@@ -147,7 +150,43 @@ void main() {
         pixel = vec4(1.0, 1.0, 1.0, doorLight);
         return;
     }
+
+    if (grade) {
+        vec2 size = vec2(textureSize(menuTexture, 0));
+        vec2 pos = gl_FragCoord.xy / size;
+        vec3 c = texture(menuTexture,pos).rgb;
+        float d = texture(sceneDepth,pos).r;
+        // Relative depth differences keep ink width independent of world scale.
+        vec2 px = vec2(clamp(size.y/800.0,1.0,2.0)) / size;
+        float edge = 0.0, contact = 0.0;
+        const vec2 axis[4] = vec2[4](vec2(1,0),vec2(-1,0),vec2(0,1),vec2(0,-1));
+        for (int i=0;i<4;++i) {
+            vec2 stepUV=px*axis[i];
+            float nearD=texture(sceneDepth,pos+stepUV).r;
+            float farD=texture(sceneDepth,pos+stepUV*5.0).r;
+            float delta=(d-nearD)/max(1.0-d,.0006);
+            edge=max(edge,smoothstep(.05,.22,delta));
+            float bend=(2.0*nearD-farD-d)/max(1.0-d,.0006);
+            contact+=smoothstep(.004,.075,bend)*(1.0-smoothstep(.12,.6,bend));
+        }
+        float lum=dot(c,vec3(.2126,.7152,.0722));
+        vec3 toned=mix(vec3(lum),c,.94)*vec3(1.02,1.005,.98);
+        toned+=vec3(.005,.011,.013)*(1.0-lum);
+        toned*=1.0-(.20*edge+.08*min(contact,1.6))*float(d<.99997);
+        pixel=vec4(mix(toned,c,smoothstep(.82,1.,lum)),1);
+        return;
+    }
     vec2 uv = (vec2(gl_FragCoord.x, frameHeight - gl_FragCoord.y) - panel.xy) / panel.zw;
+    if (closingTime > 0.0) {
+        vec2 p = uv * artSize;
+        float glow = exp(-length((p - vec2(836, 280)) * vec2(1.1, 0.8)) / 165.0);
+        vec3 ink = vec3(.028,.064,.075) + vec3(.23,.17,.09)*glow;
+        vec3 paper = texture(menuTexture, clamp(uv, 0.0, 1.0)).rgb;
+        float delay = p.y < 420.0 ? 0.0 : (p.y < 730.0 ? .48 : 1.35);
+        pixel = vec4(ink * smoothstep(0.0,1.0,closingTime) +
+                     paper * smoothstep(delay,delay+.85,closingTime), 1.0);
+        return;
+    }
     if (entrance >= 0.0) {
         pixel = schoolDoorway(uv, entrance);
         return;
@@ -519,6 +558,34 @@ bool paintCredits(HDC dc) {
     return y <= creditsHeight;
 }
 
+void fill(HDC dc, RECT rect, COLORREF color) {
+    const HBRUSH brush = CreateSolidBrush(color);
+    if (brush) {
+        FillRect(dc, &rect, brush);
+        DeleteObject(brush);
+    }
+}
+
+bool paintEnding(HDC dc) {
+    fill(dc, {0,0,titleWidth,titleHeight}, RGB(0,0,0));
+    // The last landing, the open door and the star from the school notebook.
+    const COLORREF warm = RGB(223,204,163);
+    fill(dc, {797,162,875,310}, warm);
+    for (int i=0; i<4; ++i) {
+        const int y = 310 + 12*i;
+        fill(dc, {775-20*i,y,897+20*i,y+3}, RGB(160-24*i,152-20*i,127-15*i));
+    }
+    const POINT star[] = {{835,201},{847,241},{814,217},{855,217},{823,241},{835,201}};
+    const auto pen = CreatePen(PS_SOLID, 3, RGB(92,101,86));
+    const auto old = SelectObject(dc, pen);
+    Polyline(dc, star, 6);
+    SelectObject(dc, old);
+    DeleteObject(pen);
+    return drawLabel(dc, L"나가도 되나요?", {0,422,titleWidth,528}, 74, FW_BOLD, RGB(236,227,204), DT_CENTER) &&
+           drawLabel(dc, L"김새누     ·     최윤서", {0,564,titleWidth,634}, 33, FW_MEDIUM, RGB(167,193,183), DT_CENTER) &&
+           drawLabel(dc, L"처음 화면으로     Enter  /  클릭", {0,771,titleWidth,841}, 27, FW_MEDIUM, RGB(156,180,174), DT_CENTER);
+}
+
 bool paintTitle(HDC dc) {
     wchar_t module[32768]{};
     if (!GetModuleFileNameW(nullptr, module, 32768)) return false;
@@ -656,6 +723,7 @@ private:
 } // namespace
 
 PauseMenu::~PauseMenu() {
+    glDeleteTextures(2,sceneTextures_);
     if (titleTexture_) glDeleteTextures(1, &titleTexture_);
     if (creditsTexture_) glDeleteTextures(1, &creditsTexture_);
     if (texture_) {
@@ -686,11 +754,65 @@ bool PauseMenu::initialize() {
     entranceLocation_ = glGetUniformLocation(program_, "entrance");
     doorLightLocation_ = glGetUniformLocation(program_, "doorLight");
     creditsLocation_ = glGetUniformLocation(program_, "credits");
+    gradeLocation_=glGetUniformLocation(program_,"grade");
+    glGenTextures(2,sceneTextures_);
+    GLint prior;
+    glGetIntegerv(GL_CURRENT_PROGRAM,&prior);
+    glUseProgram(program_);
+    glUniform1i(glGetUniformLocation(program_,"sceneDepth"),1);
+    // Binding our program can retire the previous scene's pending deletion.
+    glUseProgram(glIsProgram(prior) ? prior : 0);
     return vertexArray_ != 0;
 }
 
 bool PauseMenu::isPaused() const {
     return paused_;
+}
+
+bool PauseMenu::showEnding(GLFWwindow* window, bool (*updateWindow)(GLFWwindow*)) {
+    const GLuint texture = createMenuTexture(titleWidth, titleHeight, paintEnding);
+    if (!texture) return false;
+    const auto timeLocation = glGetUniformLocation(program_, "closingTime");
+    glfwSetWindowTitle(window, "Out of Scale | End");
+    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+    struct Input { bool ready = false, done = false; } input;
+    glfwSetWindowUserPointer(window, &input);
+    glfwSetKeyCallback(window, [](GLFWwindow* w, int key, int, int action, int) {
+        if (action != GLFW_PRESS || !glfwGetWindowAttrib(w, GLFW_FOCUSED)) return;
+        auto& state = *static_cast<Input*>(glfwGetWindowUserPointer(w));
+        if (state.ready && (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_ESCAPE))
+            state.done = true;
+    });
+    glfwSetMouseButtonCallback(window, [](GLFWwindow* w, int button, int action, int) {
+        if (button != GLFW_MOUSE_BUTTON_LEFT || action != GLFW_PRESS || !glfwGetWindowAttrib(w, GLFW_FOCUSED)) return;
+        auto& state = *static_cast<Input*>(glfwGetWindowUserPointer(w));
+        if (state.ready) state.done = true;
+    });
+    const double start = glfwGetTime();
+    while (!input.done && !glfwWindowShouldClose(window)) {
+        updateWindow(window);
+        int width, height;
+        glfwGetFramebufferSize(window, &width, &height);
+        const float t = float(glfwGetTime() - start);
+        if (width > 0 && height > 0) {
+            glViewport(0,0,width,height);
+            {
+                const OverlayState state;
+                glUseProgram(program_);
+                glUniform1f(timeLocation, std::max(.0001f,t));
+                drawMenu(window,width,height,texture,true);
+                glUniform1f(timeLocation, 0.f);
+            }
+            glfwSwapBuffers(window);
+            input.ready = t >= 1.35f;
+        }
+        glfwWaitEventsTimeout(t < 2.25f ? .01 : .2);
+    }
+    glfwSetKeyCallback(window, nullptr);
+    glfwSetMouseButtonCallback(window, nullptr);
+    glfwSetWindowUserPointer(window, nullptr);
+    glDeleteTextures(1, &texture);
+    return true;
 }
 
 bool PauseMenu::showTitle(GLFWwindow* window, bool (*restoreFullscreen)(GLFWwindow*),
@@ -866,6 +988,37 @@ void PauseMenu::draw(GLFWwindow* window, int width, int height) {
     drawMenu(window, width, height, texture_, false);
 }
 
+void PauseMenu::gradeScene(int width,int height) {
+    if (width<=0 || height<=0) return;
+    const OverlayState state;
+    glUseProgram(program_);
+    glBindVertexArray(vertexArray_);
+    GLint previousDepth;
+    glActiveTexture(GL_TEXTURE1);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D,&previousDepth);
+    for (int i=1;i>=0;--i) {
+        glActiveTexture(GL_TEXTURE0+i);
+        glBindTexture(GL_TEXTURE_2D,sceneTextures_[i]);
+        if (width!=sceneWidth_ || height!=sceneHeight_) {
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+            glTexImage2D(GL_TEXTURE_2D,0,i?GL_DEPTH_COMPONENT24:GL_RGB8,width,height,0,
+                         i?GL_DEPTH_COMPONENT:GL_RGB,i?GL_UNSIGNED_INT:GL_UNSIGNED_BYTE,nullptr);
+        }
+        glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,width,height);
+    }
+    sceneWidth_=width;
+    sceneHeight_=height;
+    glUniform1i(gradeLocation_,1);
+    glDrawArrays(GL_TRIANGLES,0,3);
+    glUniform1i(gradeLocation_,0);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D,previousDepth);
+    glActiveTexture(GL_TEXTURE0);
+}
+
 void PauseMenu::drawDoorLight(float opacity) const {
     const OverlayState state;
     glUseProgram(program_);
@@ -874,6 +1027,7 @@ void PauseMenu::drawDoorLight(float opacity) const {
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glUniform1f(doorLightLocation_, 0.0f);
 }
+
 
 void PauseMenu::drawCredits(int width, int height, float progress) {
     if (progress <= 0.0f || width <= 0 || height <= 0) return;

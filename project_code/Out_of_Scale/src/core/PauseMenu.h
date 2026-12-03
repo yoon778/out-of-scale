@@ -12,13 +12,16 @@ public:
     ~PauseMenu();
 
     bool initialize();
+    bool showEnding(GLFWwindow* window, bool (*updateWindow)(GLFWwindow*));
     bool showTitle(GLFWwindow* window, bool (*restoreFullscreen)(GLFWwindow*),
                    const std::function<bool(int)>& selectRoom);
     bool drawSchoolEntrance(GLFWwindow* window, int width, int height, float progress);
     void drawDoorLight(float opacity) const;
     // Ending credits over the dark final screen; progress runs 0..1 over the roll.
     void drawCredits(int width, int height, float progress);
+    void gradeScene(int width, int height);
     bool isPaused() const;
+    bool showingControls() const { return paused_ && showingControls_; }
     void setPaused(bool paused);
     bool keyPressed(GLFWwindow* window, int key);
     void click(GLFWwindow* window);
@@ -41,9 +44,12 @@ private:
     unsigned int texture_ = 0;
     unsigned int titleTexture_ = 0;
     unsigned int creditsTexture_ = 0;
+    int doorLightLocation_ = -1;
     int creditsLocation_ = -1;
     int entranceLocation_ = -1;
-    int doorLightLocation_ = -1;
+    unsigned int sceneTextures_[2]{};
+    int sceneWidth_=0, sceneHeight_=0;
+    int gradeLocation_=-1;
     int panelLocation_ = -1;
     int heightLocation_ = -1;
     int markerLocation_ = -1;
