@@ -204,3 +204,12 @@
 - 수정 파일은 `project_code/Out_of_Scale/`의 `main.cpp`, `src/core/Player.h`, `src/core/Player.cpp`, `rooms/office/OfficeRoadPuzzles.h`, `OfficeRoadDraw.h`, `OfficeRoom.h`, `tests/OfficeTrafficTests.cpp`, `tests/OfficeBlockoutTests.cpp`, `README.md`다. 공식 기획서와 `docs/office-city-illusion-puzzles.md`, `docs/office-desk-model-design.md`, 이 기록에 현행 동선을 반영했다.
 - Visual Studio Debug x64에서 도시·화면 검사 11,197개 통과. 마지막 주행과 자발적 하차, 문 옆 벽과 열린 문 통과를 30·60·144fps로 검사했다. 같은 시점에서 문턱 13.5cm 전과 실제 Home 렌더 1,024,000픽셀 중 1,023,960픽셀이 RGB 채널 차이 3 이내였다.
 - 기본 게임을 재빌드해 F5 실행과 타이틀 F6 진입을 확인했다. 디버거로 책상 정차 상태를 지정한 뒤 실제 게임 창에서 E로 하차하고 W로 걸어, 이미 렌더 중이던 Home 인스턴스가 플레이어를 인계받는 것까지 확인했다. 사용자 직접 플레이 검토 대기. 기능 단위 로컬 커밋, 원격 푸시·통합 미수행.
+
+## 2026-12-03 · 하차 후 돌아보는 책상 위 회사와 도시
+
+- 김새누 / Codex / saenu. 기존 책상 모형 기획대로, 하차 후 직접 돌아봤을 때 지나온 회사와 도시를 알아보게 해 달라는 요청을 반영했다. 구현과 로컬 검증 완료, 사용자 플레이 검토 대기.
+- 해안길이 받침에서 책상으로 내려온다. 도시 전체를 같은 비율로 축소하면 멀리 있는 회사가 잘 안 보여 주행 순서를 유지하며 주요 건물 사이 거리를 줄였다. 첫 화면 검토 후 다리를 높이고 업무동 계단과 받침 단면을 강조했다. 시점을 강제로 돌리지 않는다.
+- 책갈피를 올라 E로 현관을 열고 걸어서 기존 Home에 진입한다. 입장 직후 뒤돌면 문 너머에 차가 보인다. 방 책상에는 작은 도시와 차가 남는다. 기존 내 방 음악을 사용하며 Home 담당 파일과 직접 방 선택은 변경하지 않았다.
+- 변경 파일은 `project_code/Out_of_Scale/main.cpp`, 같은 프로젝트 `rooms/office/`의 `OfficeDeskScene.h`, `OfficeRoadDraw.h`, `OfficeRoadPuzzles.h`, `OfficeRoom.h`, `README.md`, `tests/OfficeTrafficTests.cpp`, `tests/OfficeBlockoutTests.cpp`다. `illusion-escape-game-plan.md`, `docs/office-city-illusion-puzzles.md`, `docs/office-desk-model-design.md`와 이 기록을 갱신했다.
+- Visual Studio Debug x64에서 도시·화면 검사 11,234개 통과. 30·60·144fps 이동과 현관 충돌 및 문 열기, 하차 시점 회전과 방 안팎을 렌더 캡처로 확인했다. 기본 게임 재빌드 후 F5와 타이틀 F6 진입 확인. 디버거로 책상 정차 상태에서 시작해 E 하차와 W 보행을 확인하고 현관 앞 위치·시선을 재설정한 뒤 E와 W로 실제 Home 진입과 좌표 인계를 확인했다. 임시 중단점 정리 후 잔여 0개 확인. 처음부터 연속 수동 플레이는 미검증.
+- 기준 커밋 `65d1cd3` 이후 이 변경만 기능 단위 로컬 커밋에 포함한다. 별도 작업 중인 회사 구간 변경은 제외했다. 원격 푸시와 통합은 하지 않았다.

@@ -213,12 +213,17 @@ public:
     }
     bool seesHomeEntrance() const {
         const auto& road=corridor_.roadPuzzles();
-        return carControls() && road.homeDoorAngle()>0;
+        return carControls() && road.inModel();
     }
     template<class Room>
     void drawHomeEntrance(int width,int height,const Room& room) const {
         const auto projection=glm::perspective(glm::radians(68.f),float(width)/height,.05f,600.f);
         officeRoadDraw::homePreview(projection,corridor_.roadPuzzles(),hudRenderer_,room);
+    }
+    void drawDeskFromHome(const glm::mat4& vp,glm::vec3 eye,glm::vec3 spawn,bool entranceVisible) const {
+        officeDesk::keepsakes(vp,eye,renderer_,hudRenderer_);
+        if(entranceVisible && eye.z<spawn.z+1.15f)
+            officeRoadDraw::lookBack(vp,eye,spawn,corridor_.roadPuzzles(),renderer_,hudRenderer_);
     }
     void draw(const glm::mat4&,const glm::vec3&,const glm::vec3&,int=0,int=0) const;
     glm::vec3 resolveMovement(const glm::vec3&,const glm::vec3&,bool*);

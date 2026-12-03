@@ -1088,6 +1088,7 @@ void officePoll() {
                     auto walkTo=[&](glm::vec3 target){if(glm::distance(r.foot,target)<.15f)return true;aimCar(target);carKey=GLFW_KEY_W;return false;};
                     if(r.stage==OfficeRoadPuzzles::Stage::Desk) {
                         if(!r.onFoot) press(GLFW_KEY_E);
+                        else if(!r.homeOpening && r.foot.z<r.gateZ+1.75f) {aimCar(r.homeHandle);press(GLFW_KEY_E);}
                         else {aimCar(r.homeThreshold);carKey=GLFW_KEY_W;}
                     } else if(!r.onFoot) {
                         if(done) carKey=GLFW_KEY_W;else press(GLFW_KEY_E);

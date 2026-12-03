@@ -305,7 +305,18 @@ int main(int argc,char** argv) {
         tick(2,1);check(!p.finished() && !p.onFoot,"the car stops on the desktop and waits for a passenger exit");
         p.interact();tick(1);
         check(!p.footClear(p.homeThreshold+glm::vec3(2,0,0)),"front wall blocks walking beside the doorway");
-        aim(p.homeThreshold);tick(3,1);
+        const auto carStop=p.foot;
+        p.lookYaw=glm::pi<float>();p.lookPitch=0;
+        check(p.direction().z>.999f && p.inModel() && !p.atHandle(),"free rear view of the model remains available at the car door");
+        check(!p.footClear({-21,-40.f-p.deskDrop,p.roadEndZ-39.f}),"the full-sized mug blocks walking");
+        check(p.footClear({-32,-40.f-p.deskDrop,p.roadEndZ-36.f}),"the player can walk round the car to inspect the diorama");
+        aim(p.homeThreshold);tick(12,1);
+        check(!p.finished() && !p.homeOpening && p.foot.z>=p.gateZ+.30f,"a closed door stops the walk on the porch");
+        check(std::abs(carStop.y+p.deskDrop+40.f)<.001f && std::abs(p.foot.y+40.f)<.001f,"the bookmark reaches the threshold height");
+        aim(p.carEye());p.interact();check(!p.homeOpening,"looking back from the porch cannot open the entrance");
+        aim(p.homeThreshold);tick(.42f,-1);aim(p.homeHandle);p.interact();tick(1.2f);
+        check(p.homeDoorAngle()>1.55f,"E turns the leaf into the vestibule");
+        aim(p.homeThreshold);tick(2,1);
         check(p.finished() && glm::distance(p.foot,p.homeThreshold)<.15f,"crossing the visible bedroom doorway hands off at the same eye position");
         p=OfficeRoadPuzzles{};check(!p.started && !p.bridgeCrossing && !p.billboardOpen,"all city stages reset");
     }

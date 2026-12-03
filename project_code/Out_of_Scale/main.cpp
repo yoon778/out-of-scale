@@ -251,7 +251,9 @@ void drawFrame(const Player& player, const Room& room, int width, int height, bo
 }
 
 template<class Room>
-int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause, bool& remotePlay, Scene<HomeRoom>* nextHome = nullptr) {
+int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause, bool& remotePlay, Scene<HomeRoom>* nextHome = nullptr,
+        const OfficeRoom* previousOffice = nullptr) {
+    bool entranceVisible = previousOffice != nullptr;
     if (!scene.initialized) {
         if (!scene.room.initialize()) {
             return 1;
@@ -461,6 +463,16 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
                         nextHome->initialized = true;
                     }
                     if (scene.room.seesHomeEntrance()) scene.room.drawHomeEntrance(width, height, nextHome->room);
+                    if (scene.room.corridor().roadPuzzles().stage == OfficeRoadPuzzles::Stage::Desk)
+                        Audio::instance().selectMusic(RoomMusic::Home);
+                }
+            } else if constexpr (std::is_same_v<Room, HomeRoom>) {
+                if (previousOffice) {
+                    const auto eye = scene.player.eyePosition();
+                    if (eye.z < HomeRoom::spawnEye.z - 2.f && scene.player.viewDirection().z < 0)
+                        entranceVisible = false;
+                    const auto projection = glm::perspective(glm::radians(68.f), float(width)/height, .05f, 600.f);
+                    previousOffice->drawDeskFromHome(projection * scene.player.view(), eye, HomeRoom::spawnEye, entranceVisible);
                 }
             }
             if (pause.isPaused()) {
@@ -579,7 +591,8 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false, bool remo
                 home.player = Player{HomeRoom::spawnEye + (road.eye() - road.homeThreshold), road.lookYaw, road.lookPitch};
             }
             break;
-        case Map::Home: result = run(window, home, activeMap, pause, remotePlay); break;
+        case Map::Home: result = run(window, home, activeMap, pause, remotePlay, nullptr,
+                                    office.room.escaped() ? &office.room : nullptr); break;
         case Map::Test: result = run(window, test, activeMap, pause, remotePlay); break;
         }
         if (result != 0) {
