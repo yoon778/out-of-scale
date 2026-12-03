@@ -21,6 +21,8 @@ public:
     void closeComputer();
     void computerKey(int key, int action, int mods);
     void computerClearInput();
+    // Development shortcut: opens the wardrobe and returns an eye on the 15 m exit landing.
+    glm::vec3 startFinaleSummitTest();
     ExitState exitState() const;
     void draw(const glm::mat4& viewProjection, const glm::vec3& eye, const glm::vec3& direction) const;
     void drawEndingOverlay() const;
@@ -31,6 +33,7 @@ public:
     static constexpr float halfSize = 40.0f;
     static constexpr glm::vec3 spawnEye{0.0f, 1.65f, 5.0f};
     static constexpr float spawnYaw = 0.0f;
+    static constexpr float finaleSummitYaw = 3.14159265f;
 
 private:
     enum class HeldItem { None, Cube, Key, Portable };

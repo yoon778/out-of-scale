@@ -564,7 +564,7 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
             if (consumed)
                 return;
         }
-        if (a.navigation && ((key >= GLFW_KEY_F2 && key <= GLFW_KEY_F4) || key == GLFW_KEY_F9)) {
+        if (a.navigation && ((key >= GLFW_KEY_F2 && key <= GLFW_KEY_F5) || key == GLFW_KEY_F9)) {
             a.navigation->requestedKey = key;
             return;
         }

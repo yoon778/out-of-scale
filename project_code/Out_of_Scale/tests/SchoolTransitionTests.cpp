@@ -40,8 +40,8 @@ GLFWwindow* testWindow = nullptr;
 int frames = 0, phaseFrames = 0, schoolVisits = 0, militaryVisits = 0;
 int checks = 0, failures = 0;
 bool walking = false, standalone = false, stairShortcut = false;
-bool militaryTransfer = false;
-enum class Phase { none, school, military, office } phase = Phase::none;
+bool militaryTransfer = false, summitShortcut = false, summitEscaped = false;
+enum class Phase { none, school, military, office, home } phase = Phase::none;
 glm::vec3 stoppedSchool{}, stoppedMilitary{}, lastMilitary{};
 int officeFirst = -1, officeHalfway = -1, officeRevealed = -1;
 std::filesystem::path output;
@@ -210,6 +210,9 @@ void testTitle(GLFWwindow*, const char* title) {
         phase = Phase::military;
         ++militaryVisits;
         phaseFrames = 0;
+    } else if (value.find("| Home") != std::string::npos) {
+        if (phase != Phase::home) phaseFrames = 0;
+        phase = Phase::home;
     } else if (militaryTransfer && phase == Phase::office && value.find("| TV on |") != std::string::npos) {
         phase = Phase::military;
         phaseFrames = 0;
@@ -225,6 +228,36 @@ void testPoll() {
     }
     if (militaryTransfer) {
         walkToOffice();
+        return;
+    }
+    if (summitShortcut) {
+        if (frames == 1) press(GLFW_KEY_F5);
+        if (frames < 2) return;
+        if (phase != Phase::home) {
+            check(false, "F5 routes school to the home summit");
+            glfwSetWindowShouldClose(testWindow, GLFW_TRUE);
+            return;
+        }
+        auto& state = sceneFor<HomeRoom>(testWindow);
+        const glm::vec3 eye = state.player.eyePosition();
+        if (phaseFrames == 2) {
+            check(std::abs(eye.y - (home_finale::exitHeight + HomeRoom::spawnEye.y)) < .01f &&
+                  std::abs(eye.x - home_finale::hallCenterX) < .01f && state.player.isGrounded(),
+                  "F5 stands on the 15 m exit landing");
+            const glm::vec3 view = state.player.viewDirection();
+            check(view.z / std::hypot(view.x, view.z) > .999f, "F5 faces the final exit door");
+            check(state.room.exitState() == HomeRoom::ExitState::Explore && !state.pause->isPaused(),
+                  "F5 leaves the exit closed and accepts input");
+            press(GLFW_KEY_E);
+        }
+        if (phaseFrames == 3)
+            check(state.room.exitState() == HomeRoom::ExitState::ExitOpen, "E opens the exit right after F5");
+        if (phaseFrames == 60) walking = true;
+        if (state.room.exitState() == HomeRoom::ExitState::Escaped) {
+            summitEscaped = true;
+            walking = false;
+            glfwSetWindowShouldClose(testWindow, GLFW_TRUE);
+        }
         return;
     }
     if (stairShortcut) {
@@ -376,6 +409,14 @@ int main(int argc, char** argv) {
     militaryTransfer = true;
     check(runGame(testWindow, Map::Military) == 0, "military-to-office route exits cleanly");
     check(glGetError() == GL_NO_ERROR, "military-to-office route renders without OpenGL errors");
+    glfwSetWindowShouldClose(testWindow, GLFW_FALSE);
+    frames = phaseFrames = 0;
+    militaryTransfer = walking = false;
+    phase = Phase::none;
+    summitShortcut = true;
+    check(runGame(testWindow, Map::School) == 0, "F5 summit shortcut flow completes");
+    check(summitEscaped, "walking through the opened exit after F5 escapes home");
+    check(glGetError() == GL_NO_ERROR, "F5 summit entry renders without OpenGL errors");
     glfwDestroyWindow(testWindow);
     glfwTerminate();
     std::cout << checks << " checks, " << failures << " failures\n";

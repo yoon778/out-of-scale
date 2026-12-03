@@ -1041,6 +1041,17 @@ glm::vec3 HomeRoom::resolveMovement(const glm::vec3& previous, const glm::vec3& 
     return position;
 }
 
+glm::vec3 HomeRoom::startFinaleSummitTest() {
+    // Skip the wardrobe puzzle so the hall is walkable, then stand facing the closed 15 m exit.
+    cabinetUnlocked_ = true;
+    keyTurn_ = 1.0f;
+    cabinetSwing_ = 1.0f;
+    cabinetOpen_ = true;
+    const glm::vec3 eye{home_finale::hallCenterX, home_finale::exitHeight + spawnEye.y, 33.4f};
+    lastEye_ = eye;
+    return eye;
+}
+
 HomeRoom::ExitState HomeRoom::exitState() const {
     if (finale_.escaped()) return ExitState::Escaped;
     return finale_.exitOpen() ? ExitState::ExitOpen : ExitState::Explore;
