@@ -484,7 +484,7 @@ void HomeRoom::updatePortables(float elapsed, const glm::vec3& eye, const glm::v
     }
 }
 
-bool HomeRoom::grabPortable(const glm::vec3& eye, const glm::vec3& direction) {
+int HomeRoom::portableTarget(const glm::vec3& eye, const glm::vec3& direction) const {
     float nearest = visibleRange(eye, direction, reach) + .001f;
     int found = -1;
     for (int index = 0; index < static_cast<int>(portable_.size()); ++index) {
@@ -497,6 +497,11 @@ bool HomeRoom::grabPortable(const glm::vec3& eye, const glm::vec3& direction) {
             nearest = *hit;
         }
     }
+    return found;
+}
+
+bool HomeRoom::grabPortable(const glm::vec3& eye, const glm::vec3& direction) {
+    const int found=portableTarget(eye,direction);
     if (found < 0) return false;
     heldPortable_ = found;
     held_ = HeldItem::Portable;
@@ -742,6 +747,40 @@ float HomeRoom::visibleRange(const glm::vec3& eye, const glm::vec3& direction, f
         if (hit) maxDistance = std::min(maxDistance,*hit);
     }
     return maxDistance;
+}
+
+const wchar_t* HomeRoom::interactionLabel(const glm::vec3& eye,const glm::vec3& direction) const {
+    if (finale_.escaped()) return L"";
+    if (finale_.isCarrying() || (cabinetOpen_ && held_==HeldItem::None && eye.z>=home_finale::frontZ))
+        return finale_.interactionLabel(eye,direction);
+    const float limit=visibleRange(eye,direction,reach);
+    if (cabinetOpen_ && held_==HeldItem::None && eye.z>=home_finale::entranceZ) {
+        const auto label=finale_.interactionLabel(eye,direction,limit);
+        if (*label) return label;
+    }
+    if (held_==HeldItem::Portable && heldPortable_>=0) {
+        if (heldPortable_==socketObject && !socketInstalled_ && aimsAt(eye,direction,cabinetFront,limit))
+            return L"E · 끼우기";
+        if (heldPortable_==completeKeyObject && socketInstalled_ &&
+            aimsAt(eye,direction,{portable_[socketObject].center,{.28f,.36f,.10f}},limit)) return L"E · 열쇠 꽂기";
+        return carriedPortable(heldPortable_,eye,direction) || portableFits(heldPortable_,portable_[heldPortable_],eye)
+            ? L"E · 놓기" : L"! 이대로는 자리가 안 나오네.";
+    }
+    if (held_!=HeldItem::None) return L"E · 놓기";
+    if (computerCube_) {
+        const auto t=cubeRay(eye,direction,computerCube_->center,computerCube_->edge,computerCube_->yaw);
+        if (t && *t<=limit) return L"E · 집기";
+    }
+    if (keyPiece_) {
+        const auto t=keyRay(eye,direction,keyPiece_->center,keyPiece_->yaw);
+        if (t && *t<=limit) return L"E · 집기";
+    }
+    if (!portable_[socketObject].active) {
+        const auto t=home_picture::hiddenKeyholeHit(eye,direction,reach);
+        if(t && *t<=limit && carriedPortable(socketObject,eye,direction)) return L"E · 집기";
+    }
+    if (computerUv(eye,direction)) return L"E · 클릭";
+    return portableTarget(eye,direction)>=0 ? L"E · 집기" : L"";
 }
 
 void HomeRoom::interact(const glm::vec3& eye, const glm::vec3& direction) {
@@ -1050,6 +1089,24 @@ glm::vec3 HomeRoom::startFinaleSummitTest() {
     const glm::vec3 eye{home_finale::hallCenterX, home_finale::exitHeight + spawnEye.y, 32.2f};
     lastEye_ = eye;
     return eye;
+}
+
+const wchar_t* HomeRoom::nextThought() const {
+    if (cabinetUnlocked_) return L"장롱 뒤가 이렇게 넓었나…?";
+    if (computerFocused_ && !portable_[completeKeyObject].active) {
+        if (computer_.onDesktop()) return L"파일 이름이 ‘열쇠’야? 내가 이런 걸 만들었나?";
+        if (computer_.showingKey()) return L"열쇠가 화면 밖으로 튀어나올 것 같아.";
+        return L"이 창에 가려서 바탕화면이 하나도 안 보이네.";
+    }
+    if (!socketInstalled_) {
+        if (heldPortable_==socketObject) return L"이 모양… 장롱에 파인 자국이랑 똑같잖아.";
+        if (portable_[socketObject].active) return L"그림에서 떨어진 조각이 꼭 열쇠 구멍처럼 생겼네.";
+        if (heldPortable_==completeKeyObject) return L"열쇠는 손에 있는데… 장롱에 구멍이 없잖아.";
+        return L"장롱에 빠진 조각… 부엉이 그림에 비슷한 모양이 있었는데.";
+    }
+    if (heldPortable_==completeKeyObject) return L"이제야 어릴 때 보던 장롱 같네.";
+    if (portable_[completeKeyObject].active) return L"화면에서 꺼낸 열쇠, 어디다 뒀더라…";
+    return L"열쇠… 컴퓨터에서 그 이름을 본 것 같은데.";
 }
 
 HomeRoom::ExitState HomeRoom::exitState() const {

@@ -115,14 +115,18 @@
     <ClCompile Include="rooms\home\HomeRoom.cpp">
       <AdditionalOptions>/bigobj /utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
-    <ClCompile Include="rooms\home\HomeFinale.cpp" />
+    <ClCompile Include="rooms\home\HomeFinale.cpp">
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
     <ClCompile Include="rooms\home\ComputerScreen.cpp">
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <ClCompile Include="rooms\home\CourseworkLabs.cpp">
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
-    <ClCompile Include="rooms\military\MilitaryRoom.cpp" />
+    <ClCompile Include="rooms\military\MilitaryRoom.cpp">
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
     <ClCompile Include="rooms\military\ParadeGround.cpp">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>

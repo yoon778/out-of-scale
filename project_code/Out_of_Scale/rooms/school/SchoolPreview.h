@@ -19,6 +19,7 @@ struct PreviewPause {
     bool (*keyPressed)(void*, GLFWwindow*, int);
     void (*click)(void*, GLFWwindow*);
     void (*draw)(void*, GLFWwindow*, int, int);
+    bool (*showingControls)(const void*) = nullptr;
 };
 
 struct PreviewNavigation {
@@ -31,6 +32,8 @@ struct PreviewNavigation {
     std::function<bool(int, int, float)> drawEntrance;
     bool remotePlay = false;
     bool (*handleWindowShortcut)(GLFWwindow*, int, bool&) = nullptr;
+    std::function<void(Renderer&,int,int)> finishScene;
+    glm::vec3 exitVelocity{};
 };
 
 int runPreview(GLFWwindow* window, PreviewState& preview, const std::string& captureFolder = {},

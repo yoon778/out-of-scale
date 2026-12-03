@@ -1,4 +1,5 @@
 #include "Player.h"
+#include "../../rooms/shared/FirstPerson.h"
 
 #include <GL/glfw3.h>
 #include <GL/glm/gtc/matrix_transform.hpp>
@@ -7,10 +8,6 @@
 #include <cmath>
 
 namespace {
-constexpr float walkSpeed = 4.0f;
-constexpr float jumpSpeed = 4.8f;
-constexpr float gravity = 9.8f;
-constexpr float mouseSensitivity = 0.0025f;
 constexpr glm::vec3 worldUp{0.0f, 1.0f, 0.0f};
 }
 
@@ -24,10 +21,10 @@ Player::Player(const glm::vec3& spawnEye, float spawnYaw, float spawnPitch)
 
 void Player::look(double x, double y) {
     if (hasMouseSample) {
-        yaw += static_cast<float>(x - lastMouseX) * mouseSensitivity;
-        const float limit = glm::radians(89.0f);
+        yaw += static_cast<float>(x - lastMouseX) * firstPerson::sensitivity;
+        const float limit = firstPerson::pitchLimit;
         const float dy = static_cast<float>(y - lastMouseY);
-        pitch = std::clamp(pitch - dy * mouseSensitivity, -limit, limit);
+        pitch = std::clamp(pitch - dy * firstPerson::sensitivity, -limit, limit);
     }
     lastMouseX = x;
     lastMouseY = y;
@@ -41,7 +38,7 @@ void Player::resetMouseSample() {
 
 void Player::jump() {
     if (grounded) {
-        verticalSpeed = jumpSpeed;
+        verticalSpeed = firstPerson::jumpSpeed;
         grounded = false;
     }
 }
@@ -98,15 +95,7 @@ void Player::move(GLFWwindow* window, float elapsed, float floorHalfSize) {
     const glm::vec3 facing = forwardOnFloor();
     const glm::vec3 sideways = glm::cross(facing, worldUp);
     glm::vec3 movement = facing * static_cast<float>(forward) + sideways * static_cast<float>(right);
-    movement /= std::max(1.0f, glm::length(movement));
-    const glm::vec3 target = movement * walkSpeed * (sprinting ? 1.8f : 1.0f);
-    const float response = glm::length(movement) > 0.001f ? 26.0f : 42.0f;
-    const float blend = -std::expm1(-response * elapsed);
-    // Integrate the exponential velocity, so distance as well as speed is FPS-independent.
-    eye += target * elapsed + (horizontalVelocity - target) * (blend / response);
-    horizontalVelocity += (target - horizontalVelocity) * blend;
-    if (glm::length(target) == 0.0f && glm::length(horizontalVelocity) < 0.001f)
-        horizontalVelocity = {};
+    eye += firstPerson::walk(horizontalVelocity, movement, elapsed);
 
     const float edge = floorHalfSize - 0.25f;
     setHorizontalPosition({std::clamp(eye.x, -edge, edge), eye.y, std::clamp(eye.z, -edge, edge)});
@@ -117,8 +106,7 @@ void Player::updateJump(float elapsed, bool roomControlsHeight) {
         return;
     }
 
-    eye.y += (verticalSpeed - 0.5f * gravity * elapsed) * elapsed;
-    verticalSpeed -= gravity * elapsed;
+    eye.y += firstPerson::rise(verticalSpeed, elapsed);
     if (!roomControlsHeight && verticalSpeed <= 0.0f && eye.y <= eyeHeight) {
         eye.y = eyeHeight;
         verticalSpeed = 0.0f;

@@ -1,5 +1,7 @@
+#include "../shared/InteractionHud.h"
 #include "../shared/QuadMesh.h"
 #include "SchoolRoom.h"
+#include "../shared/FirstPerson.h"
 #include "SchoolRenderer.h"
 #include "../shared/PerspectiveView.h"
 #include <GL/glm/gtc/matrix_transform.hpp>
@@ -82,20 +84,12 @@ constexpr float readableNotebookScale = 2.65f;
 constexpr float maxNotebookScale = 5.5f;
 constexpr float minNotebookScale = .30f;
 constexpr float notebookHalfHeight = notebookSize.y * .5f;
-constexpr const wchar_t* notebookClues[]{
-    L"칠판 위 숫자를 맞춰요",
-    L"높이 대신 숫자를 봐요",
-    L"다 맞춘 뒤 프로젝터를",
-    L"바닥 종이 쪽으로 돌려요",
+constexpr const wchar_t* notebookSteps[][3]{
+    {L"1. 칠판 숫자", L"왼쪽부터", L"칠판을 보고 E를 누르면 돼."},
+    {L"2. 프로젝터", L"숫자를 다 맞추면", L"바닥에 있는 종이에 빛을 비추자."},
 };
 constexpr const wchar_t* boardNumbers[]{L"1", L"2", L"3", L"4", L"5", L"6", L"7", L"8"};
 static_assert(std::size(boardNumbers) == SchoolRoom::boardStopCount);
-constexpr const wchar_t* notebookControls[]{
-    L"바라본 판만 한 칸 (+1)",
-    L"다른 판은 움직이지 않아요",
-    L"숫자는 1부터 8까지",
-    L"8 다음은 다시 1로",
-};
 constexpr float mirrorStartYaw = .10f;
 constexpr float mirrorMaxYaw = 1.32f;
 constexpr float mirrorHalfWidth = .683f, mirrorHalfHeight = .965f;
@@ -248,7 +242,7 @@ void SchoolRoom::reset() {
         boardOffsets_[i] = (boardPositions_[i] - boardGoal[i]) * boardTravel;
     boardFrom_ = boardOffsets_;
     boardMotion_ = 0;
-    mirrorGuide_ = adjustingMirror_ = false;
+    notebookRead_ = mirrorGuide_ = adjustingMirror_ = false;
     mirrorYaw_ = mirrorStartYaw;
     notebook_ = {notebookStart, 1.f};
     notebookRatio_ = notebookFallSpeed_ = 0;
@@ -330,14 +324,7 @@ void SchoolRoom::move(Camera& camera, const Input& input, float dt) {
     const auto book = notebookRatio_ == 0 ? std::optional{notebookBounds(notebook_)} : std::nullopt;
     glm::vec3 f{std::sin(camera.yaw), 0, -std::cos(camera.yaw)};
     glm::vec3 velocity = f * input.forward + glm::vec3(-f.z, 0, f.x) * input.right;
-    velocity /= std::max(1.0f, glm::length(velocity));
-    velocity *= 3.0f;
-    const float response = glm::length(velocity) > .01f ? 26.0f : 38.0f;
-    const float blend = -std::expm1(-response * dt);
-    const glm::vec3 displacement = velocity * dt + (camera.movement - velocity) * (blend / response);
-    camera.movement += (velocity - camera.movement) * blend;
-    if (glm::length(velocity) < .01f && glm::length(camera.movement) < .015f)
-        camera.movement = {};
+    const auto displacement = firstPerson::walk(camera.movement, velocity, dt);
     camera.stepOffset *= std::exp(-14.0f * dt);
     if (std::abs(camera.stepOffset) < .0001f)
         camera.stepOffset = 0;
@@ -362,8 +349,7 @@ void SchoolRoom::move(Camera& camera, const Input& input, float dt) {
             camera.movement[axis] = 0;
     }
     float oldY = camera.feet.y;
-    camera.verticalSpeed -= 9.8f * dt;
-    float newY = oldY + camera.verticalSpeed * dt;
+    float newY = oldY + firstPerson::rise(camera.verticalSpeed, dt);
     float support = 0;
     for (const Box& b : boxes)
         // Landing and side collision use the same body radius, including furniture corners.
@@ -407,7 +393,7 @@ void SchoolRoom::update(Camera& camera, const Input& input, float elapsed, bool 
     float dt = std::clamp(elapsed, 0.0f, 0.1f);
     time_ += dt;
     if (input.jump && camera.grounded) {
-        camera.verticalSpeed = 4.8f;
+        camera.verticalSpeed = firstPerson::jumpSpeed;
         camera.grounded = false;
     }
     int count = std::max(1, static_cast<int>(std::ceil(dt * 120)));
@@ -824,10 +810,14 @@ bool SchoolRoom::canReadNotebook(const Camera& camera) const {
     }
     return false;
 }
+bool SchoolRoom::notebookLargeEnough() const {
+    return notebook_.scale >= readableNotebookScale;
+}
 bool SchoolRoom::inspectMirror(const Camera& camera) {
     if (!canReadNotebook(camera))
         return false;
     mirrorGuide_ = !mirrorGuide_;
+    notebookRead_ = true;
     return true;
 }
 bool SchoolRoom::canAdjustProjector(const Camera& camera) const {
@@ -1376,27 +1366,20 @@ void SchoolRoom::drawNotebook(Renderer& r, const Camera& camera,
         return;
     }
     const auto ink = mint * .35f;
-    r.label(L"칠판 위 숫자", at(.104f, .123f, .049f), right * (-.082f * scale), up * (.014f * scale), ink);
-    r.label(L"E로 밀기", at(-.104f, .123f, .049f), right * (-.082f * scale), up * (.014f * scale), ink);
+    // Both the reflection and the enlarged notebook use the same two steps.
+    for (int page = 0; page < 2; ++page) {
+        const float x = page == 0 ? .104f : -.104f;
+        const auto& step = notebookSteps[page];
+        r.label(step[0], at(x, .105f, .049f), right * (-.083f * scale), up * (.015f * scale), ink);
+        r.label(step[1], at(x, .052f, .049f), right * (-(page ? .064f : .035f) * scale), up * (.013f * scale), ink);
+        r.label(step[2], at(x, page ? -.005f : -.075f, .052f), right * (-.088f * scale), up * (.011f * scale), ink);
+    }
     // Logical left-to-right is reversed on the paper, then restored by the mirror.
     for (int i = 0; i < 4; ++i) {
         const float x = .164f - i * .04f;
-        r.quad(at(x, .064f, .050f), right * (.016f * scale), up * (.026f * scale), mint * .65f);
-        r.label(boardNumbers[boardGoal[i]], at(x, .064f, .052f),
+        r.quad(at(x, -.005f, .050f), right * (.016f * scale), up * (.026f * scale), mint * .65f);
+        r.label(boardNumbers[boardGoal[i]], at(x, -.005f, .052f),
                 right * (-.012f * scale), up * (.017f * scale), chalkWhite);
-    }
-    for (int i = 0; i < 2; ++i) {
-        const float x = -.061f - i * .086f;
-        r.quad(at(x, .064f, .050f), right * (.034f * scale), up * (.030f * scale), mint * .65f);
-        r.label(i == 0 ? L"+1" : L"유지", at(x, .064f, .052f),
-                right * (-.025f * scale), up * (.018f * scale), chalkWhite);
-    }
-    for (int i = 0; i < 4; ++i) {
-        const float y = .004f - i * .038f;
-        const auto textRight = right * (-.088f * scale);
-        const auto textUp = up * (.013f * scale);
-        r.label(notebookClues[i], at(.104f, y, .052f), textRight, textUp, ink);
-        r.label(notebookControls[i], at(-.104f, y, .052f), textRight, textUp, ink);
     }
 }
 
@@ -1869,74 +1852,57 @@ void SchoolRoom::drawNotebookPages(Renderer& r, int width, int height, float sca
     r.panel(x + 470 * scale, y, 2 * scale, 480 * scale, {.78f, .75f, .64f});
 
     const float left = x + 38 * scale, right = x + 506 * scale;
-    for (float page : {left, right}) {
-        r.panel(page - 12 * scale, y + 24 * scale, scale, 403 * scale, {.85f, .70f, .69f});
-        for (int line = 0; line < 4; ++line)
-            r.panel(page - 6 * scale, y + (315 + line * 38) * scale, 398 * scale, scale, rule);
+    for (int page = 0; page < 2; ++page) {
+        const float start = page == 0 ? left : right;
+        const auto& step = notebookSteps[page];
+        r.panel(start - 12 * scale, y + 24 * scale, scale, 403 * scale, {.85f, .70f, .69f});
+        for (int line = 0; line < 6; ++line)
+            r.panel(start - 6 * scale, y + (94 + line * 58) * scale, 398 * scale, scale, rule);
+        r.text(step[0], start, y + 44 * scale, 39 * scale, ink);
+        r.text(step[1], start, y + 111 * scale, 32 * scale, ink);
+        r.text(step[2], start, y + (page ? 169 : 285) * scale, 32 * scale, ink);
     }
-    r.text(L"칠판 위 숫자", left, y + 24 * scale, 34 * scale, ink);
-    r.text(L"E로 칠판 밀기", right, y + 24 * scale, 34 * scale, ink);
-    r.text(L"칠판을 바라보고, 왼쪽부터", left, y + 70 * scale, 22 * scale, ink);
-    r.text(L"바라본 판만 한 칸 움직여요", right, y + 70 * scale, 22 * scale, ink);
-    const wchar_t* order[]{L"첫째", L"둘째", L"셋째", L"넷째"};
     for (int i = 0; i < 4; ++i) {
-        const float panelX = left + (8 + i * 96) * scale;
-        r.panel(panelX, y + 142 * scale, 74 * scale, 74 * scale, timber);
-        r.panel(panelX + 4 * scale, y + 146 * scale, 66 * scale, 66 * scale, mint * .65f);
-        r.panel(panelX + 7 * scale, y + 96 * scale, 60 * scale, 45 * scale, rule);
+        const float panelX = left + (3 + i * 98) * scale;
+        r.panel(panelX, y + 166 * scale, 86 * scale, 90 * scale, timber);
+        r.panel(panelX + 4 * scale, y + 170 * scale, 78 * scale, 82 * scale, mint * .65f);
         const auto number = boardNumbers[boardGoal[i]];
-        const float numberWidth = r.textWidth(number, 38 * scale);
-        r.text(number, panelX + (74 * scale - numberWidth) * .5f,
-               y + 96 * scale, 38 * scale, ink);
-        const float labelWidth = r.textWidth(order[i], 20 * scale);
-        r.text(order[i], panelX + (74 * scale - labelWidth) * .5f, y + 237 * scale, 20 * scale, ink);
-    }
-    for (int i = 0; i < 2; ++i) {
-        const float panelX = right + (8 + i * 190) * scale;
-        const auto label = i == 0 ? L"선택한 판" : L"다른 판";
-        const float labelWidth = r.textWidth(label, 22 * scale);
-        r.text(label, panelX + (156 * scale - labelWidth) * .5f, y + 103 * scale, 22 * scale, ink);
-        r.panel(panelX, y + 132 * scale, 156 * scale, 84 * scale, timber);
-        r.panel(panelX + 4 * scale, y + 136 * scale, 148 * scale, 76 * scale, mint * .65f);
-        const auto amount = i == 0 ? L"+1" : L"유지";
-        const float amountWidth = r.textWidth(amount, 44 * scale);
-        r.text(amount, panelX + (156 * scale - amountWidth) * .5f, y + 149 * scale, 44 * scale);
-        const auto example = i == 0 ? L"예: 1 → 2" : L"예: 3 → 3";
-        const float exampleWidth = r.textWidth(example, 24 * scale);
-        r.text(example, panelX + (156 * scale - exampleWidth) * .5f, y + 230 * scale, 24 * scale, ink);
-    }
-    for (int i = 0; i < 4; ++i) {
-        const float lineY = y + (282 + i * 38) * scale;
-        r.text(notebookClues[i], left, lineY, 30 * scale, ink);
-        r.text(notebookControls[i], right, lineY, 28 * scale, ink);
+        const float numberWidth = r.textWidth(number, 64 * scale);
+        r.text(number, panelX + (86 * scale - numberWidth) * .5f,
+               y + 179 * scale, 64 * scale, chalkWhite);
     }
     const float closeX = x + 826 * scale, closeY = y + 441 * scale;
     r.panel(closeX, closeY, 25 * scale, 25 * scale, {.25f, .35f, .29f});
     r.text(L"E", closeX + 5 * scale, closeY + scale, 23 * scale);
     r.text(L"닫기", closeX + 32 * scale, closeY + scale, 23 * scale, ink);
 }
+const wchar_t* SchoolRoom::thought(const Camera& camera) const {
+    if (corridor_.holdingClassroomKey() || corridor_.looseClassroomKey())
+        return corridor_.classroomKeyStatus(camera, collisionBoxes());
+    if (const auto unlocked = corridor_.classroomUnlockStatus()) return unlocked;
+    if (holdingNotebook() && !notebookPlacement(camera))
+        return camera.direction().y > 0 ? L"허공에선 손을 놓기가 좀 그런데…"
+                                        : L"공책 한 권 놓을 자리도 안 나오네.";
+    if (!boardsReady() || stairsReady_ || camera.feet.z < -4.9f) return nullptr;
+    if (materializing_) return L"저 선들이… 계단이 되잖아?";
+    if (!projectorAligned_) return L"칠판은 다 맞았는데… 바닥에 저 종이는 뭐지?";
+    if (adjustingProjector_) return L"어, 빛이 종이에 딱 들어맞네.";
+    return L"아까 옆에서 봤을 땐 저 선들이 거의 붙어 있었는데…";
+}
+
 void SchoolRoom::hud(Renderer& r, const Camera& camera, int width, int height,
                      const std::optional<perspective::Pose>& placement) const {
     const float scale = std::min(width / 1280.0f, height / 800.0f);
     r.overlay(width, height);
-    if (mirrorGuide_ && canReadNotebook(camera)) {
+    if (readingNotebook(camera)) {
         drawNotebookPages(r, width, height, scale);
         glEnable(GL_DEPTH_TEST);
         return;
     }
-    if (escaped_) {
-        r.panel(24 * scale, 24 * scale, 254 * scale, 45 * scale, {.12f, .22f, .18f});
-        r.text(L"학교를 마쳤습니다.", 39 * scale, 31 * scale, 27 * scale);
-    }
     const auto action = placement ? (onReflectionStand(*placement) ? L"거치" : L"놓기") : interactionLabel(camera);
     if (action) {
-        const float actionWidth = r.textWidth(action, 23 * scale);
-        const float x = width / 2.f - (39 * scale + actionWidth) / 2.f;
-        const float y = height / 2.f + 11 * scale;
-        r.panel(x, y, 39 * scale + actionWidth, 29 * scale, {.12f, .22f, .18f});
-        r.panel(x + 3 * scale, y + 3 * scale, 23 * scale, 23 * scale, {.89f, .89f, .80f});
-        r.text(L"E", x + 7 * scale, y + 4 * scale, 21 * scale, {.12f, .22f, .18f});
-        r.text(action, x + 32 * scale, y + 3 * scale, 23 * scale);
+        interactionHud::draw(r,width,height,(std::wstring(L"E · ")+action).c_str(),false);
+        r.overlay(width,height);
     } else if (const auto feedback = alignmentFeedback(camera)) {
         const float trackWidth = 58 * scale;
         const float trackHeight = std::max(2.f, 3 * scale);
@@ -1948,42 +1914,12 @@ void SchoolRoom::hud(Renderer& r, const Camera& camera, int width, int height,
         if (feedback->holdProgress > 0)
             r.panel(x, y, trackWidth * feedback->holdProgress, trackHeight, {.43f, .86f, .65f});
     }
-    if (const auto keyStatus = corridor_.holdingClassroomKey()
-                                   ? corridor_.classroomKeyStatus(camera, collisionBoxes()) : corridor_.classroomUnlockStatus()) {
-        const float textWidth = r.textWidth(keyStatus, 23 * scale);
-        const float x = (width - textWidth) * .5f;
-        r.panel(x - 12 * scale, height - 60 * scale, textWidth + 24 * scale, 36 * scale, {.12f, .22f, .18f});
-        r.text(keyStatus, x, height - 54 * scale, 23 * scale);
-    } else if (notebookRatio_ > 0 && !placement) {
-        const wchar_t* status = camera.direction().y > 0 ? L"놓을 공간이 없어요 · 시선을 내려 주세요"
-                                                       : L"놓을 공간이 없어요 · 조금 물러나 주세요";
-        const float textWidth = r.textWidth(status, 23 * scale);
-        const float x = (width - textWidth) * .5f;
-        r.panel(x - 12 * scale, height - 60 * scale, textWidth + 24 * scale, 36 * scale,
-                {.12f, .22f, .18f});
-        r.text(status, x, height - 54 * scale, 23 * scale);
-    } else if (boardsReady() && !stairsReady_ && camera.feet.z >= -4.9f) {
-        const wchar_t* status = materializing_ ? L"계단이 만들어지고 있어요"
-                                : !projectorAligned_ ? L"칠판 완료 · 프로젝터 방향을 맞춰 주세요"
-                                : adjustingProjector_ ? L"투사 완료 · E로 조정을 마쳐 주세요"
-                                : L"투사 완료 · 오른쪽 통로에서 그림을 맞춘 뒤 E를 누르세요";
-        const float textWidth = r.textWidth(status, 23 * scale);
-        const float x = (width - textWidth) * .5f;
-        r.panel(x - 12 * scale, height - 60 * scale, textWidth + 24 * scale, 36 * scale,
-                {.12f, .22f, .18f});
-        r.text(status, x, height - 54 * scale, 23 * scale);
-    } else if (time_ < 5.0f) {
-        r.panel(24 * scale, height - 60 * scale, 255 * scale, 36 * scale, {.12f, .22f, .18f});
-        r.text(L"WASD 이동 · 마우스 시점", 36 * scale, height - 54 * scale, 23 * scale);
-    }
-    const glm::vec3 dot{0.96f, 0.96f, 0.86f};
-    r.panel(width / 2.0f - 2.5f, height / 2.0f - 2.5f, 5, 5, {0.12f, 0.22f, 0.18f});
-    r.panel(width / 2.0f - 1.0f, height / 2.0f - 1.0f, 2, 2, dot);
+    interactionHud::dot(r,width,height,action!=nullptr,notebookRatio_>0 && !placement);
     glEnable(GL_DEPTH_TEST);
 }
 void SchoolRoom::draw(Renderer& r, const Camera& camera, int width, int height, bool showHud) const {
     glm::vec3 eye = camera.eye(), normal = mirrorNormal();
-    glm::mat4 projection = glm::perspective(glm::radians(68.0f), float(width) / height, 0.05f, 50.0f);
+    glm::mat4 projection = glm::perspective(glm::radians(firstPerson::fov), float(width) / height, 0.05f, 50.0f);
     const auto target = eye + camera.direction();
     const auto viewProjection = projection * glm::lookAt(eye, target, glm::vec3(0, 1, 0));
     const auto glass = mirrorCenter + normal * .006f;

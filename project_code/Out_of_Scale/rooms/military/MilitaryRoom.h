@@ -13,11 +13,19 @@ public:
 
     MilitaryRoom();
     bool initialize();
+    float gateProgress() const { return dischargeDoorProgress_; }
+    const wchar_t* interactionLabel(const glm::vec3& eye, const glm::vec3& direction) const;
     void interact(const glm::vec3& eye, const glm::vec3& direction);
     void update(float elapsed, const glm::vec3& playerEye);
     void scroll(double yOffset);
     std::optional<glm::vec3> barracksArrivalEye() const;
     bool returnToBarracks();
+    bool seesMoon(glm::vec3 eye, glm::vec3 direction) const {
+        return !inBarracks() && !placedMoon_ && !moonHeld_ && moonTarget(eye,direction);
+    }
+    bool handlingMoon() const { return moonHeld_ || placedMoon_.has_value(); }
+    bool shadowReachesBank() const;
+    const wchar_t* nextThought(glm::vec3 eye) const;
     glm::vec3 resolveMovement(const glm::vec3& previous, const glm::vec3& desired,
                               const glm::vec3& facing = {1.0f, 0.0f, 0.0f}, bool* grounded = nullptr);
     ExitState exitState() const;
@@ -49,6 +57,8 @@ private:
     void drawBarracks(const glm::vec3& eye, const glm::vec3& direction) const;
     void drawEquipmentPuzzle() const;
     void drawObject(std::size_t index, const perspective::Pose& pose, const glm::vec3& tint) const;
+    std::optional<std::size_t> pickupTarget(const glm::vec3&, const glm::vec3&) const;
+    bool moonTarget(const glm::vec3&, const glm::vec3&) const;
     void interactMoon(const glm::vec3& eye, const glm::vec3& direction);
     perspective::Pose carriedMoonPose(const glm::vec3& eye, const glm::vec3& direction) const;
     bool canPlaceMoon(const perspective::Pose& pose) const;

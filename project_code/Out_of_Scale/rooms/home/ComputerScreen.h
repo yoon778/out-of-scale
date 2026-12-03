@@ -24,6 +24,8 @@ public:
     int selectedLesson() const;
     void consumeKey(); // Only after the world successfully receives the key.
     bool keyTaken() const;
+    bool onDesktop() const { return view_==View::Desktop; }
+    bool showingKey() const { return view_==View::KeyDocument; }
     void draw(const glm::mat4& viewProjection) const;
     void drawCube(const glm::mat4& viewProjection, const glm::mat4& model) const;
     void drawKeyPiece(const glm::mat4& viewProjection, const glm::mat4& model) const;
