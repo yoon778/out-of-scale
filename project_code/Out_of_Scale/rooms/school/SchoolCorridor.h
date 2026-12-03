@@ -84,7 +84,7 @@ class SchoolCorridor {
     struct Window {
         float start, end;
     };
-    enum class DoorMaterial { infill, timber, paper, ruling };
+    enum class DoorMaterial { infill, timber, glass, pull };
     struct InkPatch {
         std::array<glm::vec3, 4> target, receiver;
         glm::vec3 color;
@@ -97,7 +97,6 @@ class SchoolCorridor {
     std::optional<float> bridgeViewAlignment(const Camera& camera) const;
     void updateIllusion(const Camera& camera, float dt);
     void drawIllusion(Renderer& renderer) const;
-    void drawCupboardNotices(Renderer& renderer) const;
     void buildBridgeDrawing();
     void drawFalseHall(Renderer& renderer) const;
     void drawClassroomLock(Renderer& renderer) const;
