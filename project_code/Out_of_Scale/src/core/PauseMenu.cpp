@@ -744,7 +744,8 @@ bool PauseMenu::showTitle(GLFWwindow* window, bool (*restoreFullscreen)(GLFWwind
             drawMenu(window, width, height, titleTexture_, true, input.quitSelected);
             glfwSwapBuffers(window);
         }
-        // Wake regularly so the title music can fade in without input.
+        // Wake regularly so the title music can fade in without input; window fitting
+        // still checks the monitor at most every 0.25 s on its own.
         glfwWaitEventsTimeout(1.0 / 30.0);
     }
     glfwSetCursorPosCallback(window, nullptr);

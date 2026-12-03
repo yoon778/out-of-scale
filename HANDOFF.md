@@ -24,17 +24,17 @@
 | 무엇을 바꿀 때 | 시작할 파일 |
 | --- | --- |
 | 팀 게임 시작·방 연결·공통 Esc·개발 이동 | [main.cpp](project_code/Out_of_Scale/main.cpp) · [팀 솔루션](project_code/Out_of_Scale/Out_of_Scale.slnx) · [빌드 설정·리소스 복사](project_code/Out_of_Scale/Out_of_Scale.vcxproj). 학교 전용 `rooms/school/preview/`는 별도 프리뷰 |
-| 플레이어·음향·집기 | [공통 코어](project_code/Out_of_Scale/src/core/)의 Player·PauseMenu·Audio, [원근 집기 계산](rooms/shared/PerspectiveCarry.h), [배경음·효과음 원본](assets/audio/) |
-| 학교·회사 | [학교](rooms/school/)의 SchoolRoom·SchoolCorridor가 퍼즐, SchoolPreview·SchoolRenderer가 학교 입력·화면을 담당. [회사](rooms/office/)의 OfficeRoom.h에서 시작해 OfficeCorridor.h, OfficeTrafficPuzzle.h, OfficeRoadPuzzles.h 순으로 추적 |
-| 군대 | [MilitaryRoom.cpp](rooms/military/MilitaryRoom.cpp)가 생활관·달·그림자·통과 판정, [CaveScene.inc](rooms/military/CaveScene.inc)가 동굴. [군대 방 맵.blend](<rooms/military/design/군대 방 맵.blend>) → 같은 폴더의 export_geometry.py → MilitaryGeometry.inc |
-| 내 방 | [HomeRoom.cpp](rooms/home/HomeRoom.cpp)가 모니터·그림·장롱·기억 홀을 연결. ComputerScreen.cpp와 HomePicture.h가 앞부분, [HomeFinale.cpp](rooms/home/HomeFinale.cpp)와 [FinalePropCatalog.h](rooms/home/FinalePropCatalog.h)가 쌓기·충돌·소품 배치, HomeEnding.h가 엔딩. [내 방.blend](<rooms/home/design/내 방.blend>) → 같은 폴더의 export_geometry.py → HomeGeometry.inc |
-| 빌드 결과·기록 | 팀 Release는 `project_code/Out_of_Scale/x64/Release/Out_of_Scale.exe`. 옆의 `assets/`와 `rooms/home/coursework/sphere.obj`도 실행 리소스. Blender 원본은 런타임에서 직접 열지 않음. `build/`는 검사·캡처 산출물. 방 상태는 실행 중 메모리에 유지되며 재시작용 세이브 경로는 확인되지 않음. [기획](illusion-escape-game-plan.md) · [작업 기록](docs/tasks/) · [과제 자료](서류들/) |
+| 플레이어·음향·집기 | [공통 코어](project_code/Out_of_Scale/src/core/)의 Player·PauseMenu·Audio, [원근 집기 계산](project_code/Out_of_Scale/rooms/shared/PerspectiveCarry.h), [배경음·효과음 원본](assets/audio/) |
+| 학교·회사 | [학교](project_code/Out_of_Scale/rooms/school/)의 SchoolRoom·SchoolCorridor가 퍼즐, SchoolPreview·SchoolRenderer가 학교 입력·화면을 담당. [회사](project_code/Out_of_Scale/rooms/office/)의 OfficeRoom.h에서 시작해 OfficeCorridor.h, OfficeTrafficPuzzle.h, OfficeRoadPuzzles.h 순으로 추적 |
+| 군대 | [MilitaryRoom.cpp](project_code/Out_of_Scale/rooms/military/MilitaryRoom.cpp)가 생활관·달·그림자·통과 판정, [CaveScene.inc](project_code/Out_of_Scale/rooms/military/CaveScene.inc)가 동굴. [군대 방 맵.blend](<project_code/Out_of_Scale/rooms/military/design/군대 방 맵.blend>) → 같은 폴더의 export_geometry.py → MilitaryGeometry.inc |
+| 내 방 | [HomeRoom.cpp](project_code/Out_of_Scale/rooms/home/HomeRoom.cpp)가 모니터·그림·장롱·기억 홀을 연결. ComputerScreen.cpp와 HomePicture.h가 앞부분, [HomeFinale.cpp](project_code/Out_of_Scale/rooms/home/HomeFinale.cpp)와 [FinalePropCatalog.h](project_code/Out_of_Scale/rooms/home/FinalePropCatalog.h)가 쌓기·충돌·소품 배치, HomeEnding.h가 엔딩. [내 방.blend](<project_code/Out_of_Scale/rooms/home/design/내 방.blend>) → 같은 폴더의 export_geometry.py → HomeGeometry.inc |
+| 빌드 결과·기록 | 팀 Release는 `project_code/Out_of_Scale/x64/Release/Out_of_Scale.exe`. 옆의 `assets/`와 `project_code/Out_of_Scale/rooms/home/coursework/sphere.obj`도 실행 리소스. Blender 원본은 런타임에서 직접 열지 않음. `build/`는 검사·캡처 산출물. 방 상태는 실행 중 메모리에 유지되며 재시작용 세이브 경로는 확인되지 않음. [기획](illusion-escape-game-plan.md) · [작업 기록](docs/tasks/) · [과제 자료](서류들/) |
 
 ## 4. 이어서 지킬 결정
 
 - 일반 동선에서는 문 안쪽의 흰빛을 통과한 뒤 약 0.9초 동안 다음 방이 서서히 보임. 생활관 내부 TV는 검은 화면, 최종 출구는 아침빛. F1~F4 개발 이동은 즉시 전환돼 자연 전환 검수에는 사용할 수 없음
 - 학교·회사의 내부 퍼즐은 새누 담당. 군대·내 방은 설명 글과 정답 표시를 줄이고, 전선·다른 관물대·액자 나뭇결 등 배치로 단서를 전달. 달은 놓은 자리에 떠 있고 점선 없이 그림자가 통행 범위를 결정함
-- F4 홀에서 소품은 집기·회전·쌓기를 공유함. 학교나 회사 원본 형상이 바뀌면 `python rooms/home/design/team_props_export.py` 실행 후 생성된 `rooms/home/design/team_props.inc`의 차이를 검토. 내 방 인덱스 확인은 `python rooms/home/design/index_bedroom_props.py --check`
+- F4 홀에서 소품은 집기·회전·쌓기를 공유함. 학교나 회사 원본 형상이 바뀌면 `python project_code/Out_of_Scale/rooms/home/design/team_props_export.py` 실행 후 생성된 `project_code/Out_of_Scale/rooms/home/design/team_props.inc`의 차이를 검토. 내 방 인덱스 확인은 `python project_code/Out_of_Scale/rooms/home/design/index_bedroom_props.py --check`
 - 군대 연병장은 소스·에셋을 보관한 시제품. F4 미니어처·옆방 회전·RPG 가벽 파괴·문짝 키우기는 이전 설계. 현재 엔딩은 기억 홀 등반. **정상에서 RPG로 문 파괴**, **세 장소의 방송과 정상 회상 내레이션**은 제안 단계로 대사·녹음·구현 미확정
 - 기획서에는 과거 주차 계획이 함께 남아 있음. F4는 기획서 7절과 현재 HomeRoom → HomeFinale 흐름이 기준. 회사의 예전 ‘58초 자동 주행 후 종료’도 현재는 도중에 멈춰 도시 퍼즐 세 개를 푸는 흐름으로 교체됨
 
@@ -60,8 +60,9 @@ Windows PowerShell에서 저장소 루트 기준. Visual Studio C++ 도구 집�
 & .\tools\play-release.ps1 -BuildOnly
 & .\project_code\Out_of_Scale\tests\run-school-transition.ps1 -OpenGLRoot ''
 
-# 사용자가 직접 플레이할 때 · 현재 브랜치의 Release를 빌드한 뒤 실행
-.\play-release.cmd
+# 사용자가 직접 플레이할 때 · 팀 기준(STRUCTURE-001)은 Visual Studio 실행
+# project_code\Out_of_Scale\Out_of_Scale.slnx → Debug / x64 → F5
+# 루트 play-release.cmd는 이제 이 안내만 출력함
 ```
 
 - **이번 인계에서 확인함 (12월 3일)** · x64 Release 빌드 성공. 학교·군대·회사 연결과 개발 이동 자동 검사 **54개 통과, 실패 0개**. F4 내 방 소품 인덱스와 학교·회사 원본 소품 추출 결과가 저장된 데이터와 일치
@@ -71,6 +72,6 @@ Windows PowerShell에서 저장소 루트 기준. Visual Studio C++ 도구 집�
 
 ## 7. 다음 작업 순서
 
-1. **새누와 학교 조작 기준 합의** · 확인한 `origin/saenu`는 `5690901`. 이쪽의 `e2912f6`은 칠판 네 장을 각각 8단계로 조작하고, `f4d9599`는 계단·착시 문·발판을 정렬한 뒤 E로 실물화함. 현재 main·yoon778은 선택한 칠판 +1·오른쪽 +2의 4단계, 시점 유지 후 자동 실물화. `git diff origin/main..origin/saenu -- rooms/school`에서 비교 시작. 채택할 규칙을 새누와 결정하고, 통합 시에는 힌트와 입력이 서로 맞으며 1층 흰빛 현관→생활관도 통과해야 완료
-2. **네 방 연속 플레이 검수** · 위 Release 경로로 개발 키 없이 엔딩까지 진행. F2 추락·사다리 복귀, F3 첫 진입의 순간 끊김, F4 놓기·등반·마지막 문턱을 우선 확인. [B-053](docs/tasks/B-053.md)의 성능 값은 한 PC의 고정 시점 측정치. 실제 플레이에서 문제가 보이면 방·행동·기대/실제 결과를 기록해 담당에게 전달
+1. ~~새누와 학교 조작 기준 합의~~ · 완료. 새누의 독립 8단계 칠판과 E 실물화를 채택해 통합함([B-058](docs/tasks/B-058.md)). 이후 진행은 [B-059](docs/tasks/B-059.md)~[B-061](docs/tasks/B-061.md)
+2. **네 방 연속 플레이 검수** · Visual Studio Debug x64로 개발 키 없이 엔딩까지 진행. F2 추락·사다리 복귀, F3 첫 진입의 순간 끊김, F4 놓기·등반·마지막 문턱을 우선 확인. [B-053](docs/tasks/B-053.md)의 성능 값은 한 PC의 고정 시점 측정치. 실제 플레이에서 문제가 보이면 방·행동·기대/실제 결과를 기록해 담당에게 전달
 3. **과제 제출본 준비** · 기획서 기준 내부 목표 **12월 5일**, 제출 **12월 6일 23:59**로 강의 공지 재확인 필요. 두 담당 검수 후 프로젝트·리소스·Release 실행 파일과 필요한 라이브러리를 묶어 다른 경로에서도 실행 확인. 보고서·발표·영상에는 실제 학생 결정·수정·플레이 검수와 AI 활용 내역을 구분해 정리

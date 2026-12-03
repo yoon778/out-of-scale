@@ -1,6 +1,6 @@
 #include "Audio.h"
 
-#include "../../../../rooms/home/HomeSound.h"
+#include "../../rooms/home/HomeSound.h"
 
 #include <windows.h>
 #include <xaudio2.h>
