@@ -42,6 +42,7 @@ class SchoolCorridor {
     void drawHeldKey(Renderer& renderer, const Camera& camera, const std::vector<Box>& world) const;
     void updateKey(float dt, const std::vector<Box>& world);
     bool finished(const Camera& camera) const;
+    bool rearUnlocked() const { return classroomDoorUnlocked_; }
     bool doorOpen() const { return targetOpen_; }
     float doorAngle() const { return angle_; }
     float alignment(const Camera& camera) const { return doorViewAlignment(camera).value_or(0); }

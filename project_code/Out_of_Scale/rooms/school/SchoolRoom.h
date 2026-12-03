@@ -57,6 +57,9 @@ class SchoolRoom {
     bool isCarrying() const { return notebookRatio_ > 0.0f || corridor_.holdingClassroomKey(); }
     bool readingNotebook(const Camera& camera) const { return mirrorGuide_ && canReadNotebook(camera); }
     const wchar_t* thought(const Camera& camera) const;
+    bool readNotebook() const { return notebookRead_; }
+    bool notebookLargeEnough() const;
+    const SchoolCorridor& corridor() const { return corridor_; }
     bool holdingNotebook() const { return notebookRatio_ > 0.f; }
     bool boardsReady() const;
     static constexpr std::array<float, 4> boardX{-3.04f, -1.58f, -.12f, 1.34f};
@@ -188,7 +191,7 @@ class SchoolRoom {
     std::array<float, 4> boardOffsets_{};
     std::array<float, 4> boardFrom_{};
     float boardMotion_ = 0;
-    bool mirrorGuide_ = false, adjustingMirror_ = false;
+    bool notebookRead_ = false, mirrorGuide_ = false, adjustingMirror_ = false;
     float mirrorYaw_ = 0;
     perspective::Pose notebook_{notebookStart, 1.f};
     float notebookRatio_ = 0.f, notebookFallSpeed_ = 0.f;

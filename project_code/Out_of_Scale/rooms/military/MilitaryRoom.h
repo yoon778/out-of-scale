@@ -25,6 +25,7 @@ public:
     }
     bool handlingMoon() const { return moonHeld_ || placedMoon_.has_value(); }
     bool shadowReachesBank() const;
+    const wchar_t* nextThought(glm::vec3 eye) const;
     glm::vec3 resolveMovement(const glm::vec3& previous, const glm::vec3& desired,
                               const glm::vec3& facing = {1.0f, 0.0f, 0.0f}, bool* grounded = nullptr);
     ExitState exitState() const;

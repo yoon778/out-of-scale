@@ -242,7 +242,7 @@ void SchoolRoom::reset() {
         boardOffsets_[i] = (boardPositions_[i] - boardGoal[i]) * boardTravel;
     boardFrom_ = boardOffsets_;
     boardMotion_ = 0;
-    mirrorGuide_ = adjustingMirror_ = false;
+    notebookRead_ = mirrorGuide_ = adjustingMirror_ = false;
     mirrorYaw_ = mirrorStartYaw;
     notebook_ = {notebookStart, 1.f};
     notebookRatio_ = notebookFallSpeed_ = 0;
@@ -810,10 +810,14 @@ bool SchoolRoom::canReadNotebook(const Camera& camera) const {
     }
     return false;
 }
+bool SchoolRoom::notebookLargeEnough() const {
+    return notebook_.scale >= readableNotebookScale;
+}
 bool SchoolRoom::inspectMirror(const Camera& camera) {
     if (!canReadNotebook(camera))
         return false;
     mirrorGuide_ = !mirrorGuide_;
+    notebookRead_ = true;
     return true;
 }
 bool SchoolRoom::canAdjustProjector(const Camera& camera) const {

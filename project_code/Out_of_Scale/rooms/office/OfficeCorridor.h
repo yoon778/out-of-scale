@@ -109,6 +109,7 @@ public:
     int loops() const { return loops_; }
     int descendedSteps() const { return downSteps_; }
     int ascendedSteps() const { return upSteps_; }
+    bool lampOnFloor() const { return floorLamp_.has_value(); }
     bool holdingLamp() const { return holdingLamp_; }
     bool holdingMoon() const { return moonState_==MoonState::Held; }
     enum class MoonState { Sky, Held, Rolling };

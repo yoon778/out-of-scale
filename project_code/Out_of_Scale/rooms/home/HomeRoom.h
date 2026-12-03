@@ -29,6 +29,7 @@ public:
     void drawEndingOverlay() const;
     float endingFade() const { return ending_.fade(); }
     bool isCarrying() const { return held_ != HeldItem::None || finale_.isCarrying(); }
+    const wchar_t* nextThought() const;
     bool usingComputer() const { return computerFocused_; }
     const home_finale::Room& memoryHall() const { return finale_; }
     bool repriseActive() const { return finale_.exitOpen(); }

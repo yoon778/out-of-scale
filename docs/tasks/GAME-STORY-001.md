@@ -65,3 +65,28 @@
 - project_code/Out_of_Scale/rooms/shared/InteractionHud.h
 - project_code/Out_of_Scale/rooms/shared/Monologue.h
 - docs/tasks/GAME-STORY-001.md
+
+## 2026-12-03 추가 작업 — 퍼즐 사이의 이동과 다음 목표
+
+- 김새누·Codex / saenu / 1dde421. 사람이 지적한 2-1 잠금 해제 이후 공백을 기준으로 네 구역에서 다음 행동을 독백으로 따라가는 흐름을 보강했다.
+- 학교에서는 공책 열람 여부와 크기, 열쇠 소지·놓기, 뒷문 잠금 해제와 실제 문턱 통과, 도구함 개폐, 계단실 진입과 추락에 맞추어 대사를 분기한다. 뒷문 안쪽과 가짜 벽 너머 복도에서 서로 다른 독백이 나온다.
+- 생활관의 물건 정리·장비함·TV와 달·동굴·참호, 회사의 미완료 소품과 계단실 조명·경비실, 도로의 승하차·정렬·뒤돌아보기·현관을 연결했다. 내 방은 구멍판과 열쇠를 찾은 순서, 모니터의 실제 창 상태, 기억 홀 높이를 반영한다. 모니터를 볼 때도 독백이 나오게 했다.
+- 현재 목표가 바뀌면 이전 길 안내를 취소한다. 정답 판정, 조작, 충돌은 유지했다. 기획서와 구현의 동선·상태 분기 검토, git diff --check 통과. 사용자 직접 검증 지시로 빌드와 실행은 하지 않았다. 빠른 이동 중 읽는 시간, 화면 겹침, 자유 순서 진행은 플레이 확인 필요.
+- origin/main과 origin/yoon778의 bd196a4 및 B-060 확인. 군대와 내 방의 상태 조회 및 대사 추가, 별도 엔딩 변경은 미통합. 이 기록과 로컬 커밋, 원격 푸시·main 병합 미수행.
+
+### 추가 수정 파일
+
+- illusion-escape-game-plan.md
+- project_code/Out_of_Scale/main.cpp
+- project_code/Out_of_Scale/rooms/home/ComputerScreen.h
+- project_code/Out_of_Scale/rooms/home/HomeRoom.cpp
+- project_code/Out_of_Scale/rooms/home/HomeRoom.h
+- project_code/Out_of_Scale/rooms/military/MilitaryRoom.cpp
+- project_code/Out_of_Scale/rooms/military/MilitaryRoom.h
+- project_code/Out_of_Scale/rooms/office/OfficeCorridor.h
+- project_code/Out_of_Scale/rooms/office/OfficeRoom.h
+- project_code/Out_of_Scale/rooms/school/SchoolCorridor.h
+- project_code/Out_of_Scale/rooms/school/SchoolRoom.cpp
+- project_code/Out_of_Scale/rooms/school/SchoolRoom.h
+- project_code/Out_of_Scale/rooms/shared/Monologue.h
+- docs/tasks/GAME-STORY-001.md

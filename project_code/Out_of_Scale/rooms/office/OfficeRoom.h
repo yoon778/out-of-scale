@@ -44,6 +44,25 @@ public:
     Phase phase() const { return phase_; }
     float nightAmount() const { return night_; }
     int actionCount() const { return static_cast<int>(completedActions_.count()); }
+    const wchar_t* unfinishedTask() const {
+        // Match the actual outstanding actions even if the player chose a different order.
+        static constexpr const wchar_t* thoughts[]{
+            L"내 자리부터 가자. 의자에 앉아서 밀린 일부터 끝내야지.",
+            L"모니터를 그대로 켜 뒀네. 전원부터 꺼야겠다.",
+            L"책상 위 스탠드도 한번 눌러 봐야겠어.",
+            L"프린터에서 뽑을 게 남았는데.",
+            L"쌓아 둔 서류도 정리하고 가야지.",
+            L"잠깐만. 커피 한 모금만 마시고 하자.",
+            L"결재 서류에 도장을 안 찍었네.",
+            L"버릴 문서는 세단기에 넣어야지.",
+            L"일력도 아직 어제 날짜네. 한 장 넘기자.",
+            L"업무 보드에 남은 카드도 완료 칸으로 옮기자."
+        };
+        static_assert(sizeof(thoughts)/sizeof(*thoughts)==approachSteps);
+        for(int i=0;i<approachSteps;++i)
+            if(!completedActions_.test(i)) return thoughts[i];
+        return nullptr;
+    }
     bool monitorOn() const { return monitorOn_; }
     float passageOpening() const { return passage_; }
     bool lampOn() const { return lampOn_; }

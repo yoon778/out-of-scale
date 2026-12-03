@@ -528,7 +528,6 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
                 } else {
                     const auto eye=scene.player.eyePosition(), dir=scene.player.viewDirection();
                     const wchar_t* label=nullptr;
-                    bool showStory=true;
                     if constexpr (std::is_same_v<Room,OfficeRoom>) {
                         const auto& c=scene.room.corridor();
                         if(scene.room.carControls()) {
@@ -540,13 +539,12 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
                             label=scene.room.interactionLabel(eye,dir);
                             interactionHud::draw(promptRenderer,width,height,label);
                         }
-                        if constexpr (std::is_same_v<Room,HomeRoom>) showStory=!scene.room.usingComputer();
                     }
-                    if(updating && showStory) {
+                    if(updating) {
                         story.observe(scene.room,eye,dir,elapsed);
                         story.guide(label,elapsed);
                     }
-                    if(showStory) story.draw(promptRenderer,width,height);
+                    story.draw(promptRenderer,width,height);
                 }
             }
             if (pause.isPaused()) {

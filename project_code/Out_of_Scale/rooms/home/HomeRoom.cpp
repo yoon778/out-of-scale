@@ -1091,6 +1091,24 @@ glm::vec3 HomeRoom::startFinaleSummitTest() {
     return eye;
 }
 
+const wchar_t* HomeRoom::nextThought() const {
+    if (cabinetUnlocked_) return L"장롱 뒤에 방이 또 있어. 안으로 들어가 보자.";
+    if (computerFocused_ && !portable_[completeKeyObject].active) {
+        if (computer_.onDesktop()) return L"바탕화면에 ‘열쇠’라는 파일이 있네. 열어 볼까?";
+        if (computer_.showingKey()) return L"저 열쇠를 화면 밖으로 꺼낼 수 있을까?";
+        return L"작업 창부터 닫아야겠다. 오른쪽 위에 X가 있네.";
+    }
+    if (!socketInstalled_) {
+        if (heldPortable_==socketObject) return L"장롱에 파인 홈이랑 똑같이 생겼어. 끼워 보자.";
+        if (portable_[socketObject].active) return L"그림에서 떼어 낸 구멍판을 장롱에 끼워야겠어.";
+        if (heldPortable_==completeKeyObject) return L"열쇠는 있는데 구멍이 없네. 잠깐 내려놓고 그림부터 보자.";
+        return L"장롱에 빠진 조각… 부엉이 그림에 비슷한 모양이 있었는데.";
+    }
+    if (heldPortable_==completeKeyObject) return L"이제 장롱에 붙인 구멍에 꽂아 보자.";
+    if (portable_[completeKeyObject].active) return L"아까 꺼내 둔 열쇠를 다시 챙겨야겠어.";
+    return L"열쇠를 어디 뒀더라. 컴퓨터 안도 한번 찾아볼까?";
+}
+
 HomeRoom::ExitState HomeRoom::exitState() const {
     if (finale_.escaped()) return ExitState::Escaped;
     return finale_.exitOpen() ? ExitState::ExitOpen : ExitState::Explore;

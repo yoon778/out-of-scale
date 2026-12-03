@@ -1107,6 +1107,39 @@ MilitaryRoom::ExitState MilitaryRoom::outpostState() const {
     return bridge_.empty() ? ExitState::OutpostReached : ExitState::BridgeReady;
 }
 
+const wchar_t* MilitaryRoom::nextThought(glm::vec3 eye) const {
+    if (exitState_ == ExitState::Locked) {
+        if (heldObject_ == steelPlateIndex && !equipmentCabinetOpen_)
+            return L"멀리 놓으면 철판이 커지니까… 발판 두 개를 같이 누를 수 있겠어.";
+        if (heldObject_ == 0) return L"배낭은 다른 애들처럼 관물대 안쪽 봉에 걸자.";
+        if (heldObject_ == 1) return L"침구는 빈 관물대 맨 위에 올려야지.";
+        if (heldObject_ == gasMaskIndex) return L"방독면 자리는 아래쪽 열린 칸이네.";
+        if (equipmentCabinetOpen_ && !returned_[gasMaskIndex])
+            return L"철망 문이 열렸네. 이제 방독면을 꺼낼 수 있겠다.";
+        if (!returned_[1]) return L"오른쪽 끝 관물대만 비었네. 바닥에 있는 침구부터 치울까?";
+        if (!returned_[0]) return L"배낭도 걸어 둬야겠다. 다른 관물대는 어떻게 돼 있지?";
+        return L"방독면이 잠겨 있네. 저 전선은 바닥 발판 두 개로 이어지는데…";
+    }
+    if (exitState_ == ExitState::Open) {
+        if (heldObject_ == televisionIndex) return L"저 멀리 놓으면 나도 들어갈 만큼 커질까?";
+        if (objects_[televisionIndex].scale >= televisionEntryScale)
+            return L"화면 너머로 길이 보여. 그대로 걸어가 보자.";
+        return L"짐을 다 치우니까 TV가 켜졌어. 저것도 집을 수 있을까?";
+    }
+    if (gateProgress()>0 || exitState_==ExitState::Escaped) return nullptr;
+    if (eye.y<0) return L"뒤쪽 벽에 사다리가 있어. 저기로 다시 올라가자.";
+    if (inCavePassage(horizontal(eye))) return L"바위에 붙은 띠가 반짝이네. 이쪽으로 이어져 있어.";
+    if (clearing.contains(horizontal(eye))) {
+        if (moonHeld_) return L"이제 앞이 좀 보인다. 동굴 안으로 가 보자.";
+        return placedMoon_ ? L"동굴이 어두워. 달을 다시 챙겨 가야겠어." : L"동굴 안이 깜깜하네. 저 달을 가져갈 수 있을까?";
+    }
+    if (shadowReachesBank()) return L"그림자가 건너편까지 닿았어. 기둥 옆으로 돌아가 보자.";
+    if (placedMoon_) return bridge_.empty() ? L"달을 다시 잡고 기둥 뒤로 그림자가 뻗게 해 보자."
+                                          : L"그림자가 짧아. 달을 다시 집어서 좀 낮춰 볼까?";
+    if (!moonHeld_) return L"기둥에 빛을 비추려면 달부터 가져와야겠어.";
+    return L"달을 옮길 때마다 기둥 그림자가 움직여. 저 틈에 걸쳐 볼까?";
+}
+
 bool MilitaryRoom::shadowReachesBank() const {
     return std::any_of(bridge_.begin(), bridge_.end(), [](const auto& p) { return p.y >= gapFar - .01f; });
 }
