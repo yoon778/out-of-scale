@@ -3,6 +3,11 @@ param(
     [string]$OpenGLRoot = "$env:USERPROFILE/source/libs/OpenGL"
 )
 $ErrorActionPreference = 'Stop'
+# vcvars64.bat looks up vswhere.exe on PATH; without it, Windows PowerShell 5.1 treats its stderr warning as a terminating error.
+$vsInstaller = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
+if ((Test-Path -LiteralPath (Join-Path $vsInstaller 'vswhere.exe')) -and ($env:PATH -notlike "*$vsInstaller*")) {
+    $env:PATH = "$vsInstaller;$env:PATH"
+}
 $repoRoot = (Resolve-Path "$PSScriptRoot/../../..").Path
 $outputRoot = Join-Path $repoRoot 'build/school-transition-tests'
 $msbuild = Join-Path $VisualStudioRoot 'MSBuild/Current/Bin/MSBuild.exe'
