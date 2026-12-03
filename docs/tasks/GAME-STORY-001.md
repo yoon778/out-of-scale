@@ -90,3 +90,26 @@
 - project_code/Out_of_Scale/rooms/school/SchoolRoom.h
 - project_code/Out_of_Scale/rooms/shared/Monologue.h
 - docs/tasks/GAME-STORY-001.md
+
+## 2026-12-03 추가 작업 — 주변에서 단서를 찾는 독백
+
+- 김새누·Codex / saenu / 4ec84d2 기준. 구현 및 소스 확인 완료. 사용자가 기존 독백이 너무 직접적이라고 지적해 예시의 말투만 참고하고 대사는 새로 썼다.
+- 학교에서는 숫자 정답과 이동 순서를 읊지 않고 열쇠와 구멍의 굵기, 뒷문 너머 복도와 도구함 무늬에 반응한다. 공책 힌트는 유지했다.
+- 생활관은 흩어진 짐과 옆자리의 차이를 짚는다. 배낭을 집었을 때의 크기로 기존 관물대 수납 판정을 적용해 큰 경우에만 크기를 언급한다. 실제 배치 판정은 그대로다.
+- 회사와 도로, 내 방과 기억 홀에서는 남은 일의 흔적, 달빛과 그림자, 다리 틈과 차선, 장롱과 그림의 모양을 묘사한다. 조작 순서를 설명하던 상황별 문구도 수정했다.
+- Git 기준 소스 9개 파일의 조작 키 문구, 공책 원문, 기존 검사에서 참조하는 독백 문구와 예시 미복사를 대조했다. git diff --check 통과. 사용자 요청에 따라 빌드·실행·화면·조작 검증은 생략했다. 실제 플레이 시 단서 강도와 타이밍은 사람 확인 전이다.
+- origin/main bd196a4 및 origin/yoon778 B-060 확인. 엔딩과 공터 수정은 건드리지 않았다. 통합 시 기획서의 독백 문단과 상대 작업을 함께 보존한다. 기록과 코드 로컬 커밋, 푸시·병합 없음.
+
+### 수정 파일
+
+- illusion-escape-game-plan.md
+- project_code/Out_of_Scale/rooms/home/HomeFinale.cpp
+- project_code/Out_of_Scale/rooms/home/HomeRoom.cpp
+- project_code/Out_of_Scale/rooms/military/MilitaryRoom.cpp
+- project_code/Out_of_Scale/rooms/office/OfficeCorridorInteraction.inc
+- project_code/Out_of_Scale/rooms/office/OfficeRoadPuzzles.h
+- project_code/Out_of_Scale/rooms/office/OfficeRoom.h
+- project_code/Out_of_Scale/rooms/school/SchoolCorridor.cpp
+- project_code/Out_of_Scale/rooms/school/SchoolRoom.cpp
+- project_code/Out_of_Scale/rooms/shared/Monologue.h
+- docs/tasks/GAME-STORY-001.md

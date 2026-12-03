@@ -41,9 +41,9 @@ inline const wchar_t* OfficeCorridor::label(glm::vec3 eye,glm::vec3 direction) c
     if(busy()) return L"";
     if(carAimed(eye,direction)) return guardGate_>=1.f?L"E · 차에 타고 퇴근하기":L"경비실 화면에 뭐가 있었지?";
     if(exitAimed(eye,direction)) {
-        if(exitRequested_) return exitAngle_>=88.f?L"이제 저기로 나가면 되겠다.":L"열린다…";
+        if(exitRequested_) return exitAngle_>=88.f?L"저 너머는 좀 밝네.":L"열린다…";
         if(exitReveal_>=1.f) return L"E · 출구 열기";
-        if(holdingLamp_) return L"빛을 비추니까 문이 보이네. 조금만 더…";
+        if(holdingLamp_) return L"빛이 닿는 데만 문이 보여…";
     }
     if(lampAimed(eye,direction)) {
         if(floorLamp_) return L"E · 스탠드 다시 들기";
@@ -59,11 +59,11 @@ inline const wchar_t* OfficeCorridor::label(glm::vec3 eye,glm::vec3 direction) c
     }
     if(holdingLamp_) {
         if((moonState_==MoonState::Sky && skyAimed(eye,direction)) || catchAimed(eye,direction))
-            return L"달을 잡으려면 이걸 먼저 내려놔야겠어.";
-        return L"아까 그 비상구 표지에 이걸 비춰 볼까?";
+            return L"스탠드 때문에 손이 안 비네.";
+        return L"비상구 표시 밑이 유난히 어두웠지.";
     }
     if(holdingMoon())
-        return canRoll(eye,direction)?L"E · 바라보는 방향으로 달 굴리기":L"이걸 계단에 굴리면 어디까지 갈까?";
+        return canRoll(eye,direction)?L"E · 바라보는 방향으로 달 굴리기":L"이걸 놓치면 계단 끝까지 굴러가겠는데…";
     if(moonState_==MoonState::Sky && skyAimed(eye,direction)) return L"E · 하늘의 달 잡기";
     if(catchAimed(eye,direction)) return L"E · 달 잡기";
     if(door_<.999f && aimed(eye,direction,doorHandle(eye),2.6f)) {
@@ -72,11 +72,11 @@ inline const wchar_t* OfficeCorridor::label(glm::vec3 eye,glm::vec3 direction) c
     }
     if(inSideRoom(eye)) return L"";
     if(!floorLamp_ && moonState_==MoonState::Rolling && glm::distance(eye,ceilingLamp(eye))<3.f)
-        return L"저 위에 달린 거, 떼어 갈 수 있으려나?";
+        return L"천장에 저거… 내 책상에 있던 스탠드잖아?";
     if(moonState_==MoonState::Rolling && glm::length(moonVelocity_)<.08f)
-        return L"멈췄네. 다시 굴려 볼까?";
+        return L"저기서 멈춰 버렸네.";
     if(moonReturns_>0) return L"아래로 굴렸는데 위에서 왔어. 한 바퀴 돈 건가?";
-    if(moonState_==MoonState::Rolling) return L"달빛을 따라가 보자.";
+    if(moonState_==MoonState::Rolling) return L"달빛이 점점 멀어진다…";
     if(roomUnlocked() && !doorRequested_) return L"철컥… 시설관리실 쪽에서 난 소린데?";
     return L"";
 }

@@ -764,7 +764,7 @@ const wchar_t* HomeRoom::interactionLabel(const glm::vec3& eye,const glm::vec3& 
         if (heldPortable_==completeKeyObject && socketInstalled_ &&
             aimsAt(eye,direction,{portable_[socketObject].center,{.28f,.36f,.10f}},limit)) return L"E · 열쇠 꽂기";
         return carriedPortable(heldPortable_,eye,direction) || portableFits(heldPortable_,portable_[heldPortable_],eye)
-            ? L"E · 놓기" : L"! 여기엔 안 들어가네. 옆으로 좀 옮겨 볼까?";
+            ? L"E · 놓기" : L"! 이대로는 자리가 안 나오네.";
     }
     if (held_!=HeldItem::None) return L"E · 놓기";
     if (computerCube_) {
@@ -1092,21 +1092,21 @@ glm::vec3 HomeRoom::startFinaleSummitTest() {
 }
 
 const wchar_t* HomeRoom::nextThought() const {
-    if (cabinetUnlocked_) return L"장롱 뒤에 방이 또 있어. 안으로 들어가 보자.";
+    if (cabinetUnlocked_) return L"장롱 뒤가 이렇게 넓었나…?";
     if (computerFocused_ && !portable_[completeKeyObject].active) {
-        if (computer_.onDesktop()) return L"바탕화면에 ‘열쇠’라는 파일이 있네. 열어 볼까?";
-        if (computer_.showingKey()) return L"저 열쇠를 화면 밖으로 꺼낼 수 있을까?";
-        return L"작업 창부터 닫아야겠다. 오른쪽 위에 X가 있네.";
+        if (computer_.onDesktop()) return L"파일 이름이 ‘열쇠’야? 내가 이런 걸 만들었나?";
+        if (computer_.showingKey()) return L"열쇠가 화면 밖으로 튀어나올 것 같아.";
+        return L"이 창에 가려서 바탕화면이 하나도 안 보이네.";
     }
     if (!socketInstalled_) {
-        if (heldPortable_==socketObject) return L"장롱에 파인 홈이랑 똑같이 생겼어. 끼워 보자.";
-        if (portable_[socketObject].active) return L"그림에서 떼어 낸 구멍판을 장롱에 끼워야겠어.";
-        if (heldPortable_==completeKeyObject) return L"열쇠는 있는데 구멍이 없네. 잠깐 내려놓고 그림부터 보자.";
+        if (heldPortable_==socketObject) return L"이 모양… 장롱에 파인 자국이랑 똑같잖아.";
+        if (portable_[socketObject].active) return L"그림에서 떨어진 조각이 꼭 열쇠 구멍처럼 생겼네.";
+        if (heldPortable_==completeKeyObject) return L"열쇠는 손에 있는데… 장롱에 구멍이 없잖아.";
         return L"장롱에 빠진 조각… 부엉이 그림에 비슷한 모양이 있었는데.";
     }
-    if (heldPortable_==completeKeyObject) return L"이제 장롱에 붙인 구멍에 꽂아 보자.";
-    if (portable_[completeKeyObject].active) return L"아까 꺼내 둔 열쇠를 다시 챙겨야겠어.";
-    return L"열쇠를 어디 뒀더라. 컴퓨터 안도 한번 찾아볼까?";
+    if (heldPortable_==completeKeyObject) return L"이제야 어릴 때 보던 장롱 같네.";
+    if (portable_[completeKeyObject].active) return L"화면에서 꺼낸 열쇠, 어디다 뒀더라…";
+    return L"열쇠… 컴퓨터에서 그 이름을 본 것 같은데.";
 }
 
 HomeRoom::ExitState HomeRoom::exitState() const {

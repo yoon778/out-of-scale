@@ -262,7 +262,7 @@ const wchar_t* Room::interactionLabel(glm::vec3 eye,glm::vec3 direction,float ma
     switch(target(eye,direction,maxDistance,index)) {
     case Action::Door: return L"E · 문 열기";
     case Action::Grab: return L"E · 집기";
-    case Action::Place: return placement(eye,direction) ? L"E · 놓기    휠 · 크기    R · 회전" : L"! 이대로는 안 놓이네. 조금 돌려 볼까?";
+    case Action::Place: return placement(eye,direction) ? L"E · 놓기    휠 · 크기    R · 회전" : L"! 이대로는 자리가 안 나오네.";
     default: return L"";
     }
 }

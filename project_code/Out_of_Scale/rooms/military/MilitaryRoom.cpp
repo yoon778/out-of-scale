@@ -983,11 +983,11 @@ const wchar_t* MilitaryRoom::interactionLabel(const glm::vec3& eye,const glm::ve
     if (exitState_==ExitState::Escaped) return L"";
     if (!inBarracks()) {
         if (!moonHeld_) return moonTarget(eye,direction)?L"E · 달 집기":L"";
-        return canPlaceMoon(carriedMoonPose(eye,direction)) ? L"E · 놓기    휠 · 크기" : L"! 여긴 안 되겠어. 좀 더 넓은 데가 없나?";
+        return canPlaceMoon(carriedMoonPose(eye,direction)) ? L"E · 놓기    휠 · 크기" : L"! 이대로는 자리가 안 나오네.";
     }
     if (!heldObject_) return pickupTarget(eye,direction)?L"E · 집기":L"";
     const auto pose=placement(eye,direction);
-    if (!pose) return L"! 여긴 안 되겠어. 좀 더 넓은 데가 없나?";
+    if (!pose) return L"! 이대로는 자리가 안 나오네.";
     return pose->support==Support::Hook?L"E · 걸기":L"E · 놓기";
 }
 
@@ -1110,34 +1110,42 @@ MilitaryRoom::ExitState MilitaryRoom::outpostState() const {
 const wchar_t* MilitaryRoom::nextThought(glm::vec3 eye) const {
     if (exitState_ == ExitState::Locked) {
         if (heldObject_ == steelPlateIndex && !equipmentCabinetOpen_)
-            return L"멀리 놓으면 철판이 커지니까… 발판 두 개를 같이 누를 수 있겠어.";
-        if (heldObject_ == 0) return L"배낭은 다른 애들처럼 관물대 안쪽 봉에 걸자.";
-        if (heldObject_ == 1) return L"침구는 빈 관물대 맨 위에 올려야지.";
-        if (heldObject_ == gasMaskIndex) return L"방독면 자리는 아래쪽 열린 칸이네.";
+            return L"발판 두 개를 나란히 보니까 이 철판이 참 좁아 보이네.";
+        if (heldObject_ == 0) {
+            const auto& slot = returnSlots[0];
+            // Compare the size at pickup with the hanging space, independent of the current aim.
+            const float scale = objects_[0].scale;
+            const auto center = slot.anchor - glm::vec3{0.f, objectSpecs[0].size.y * scale * .5f, 0.f};
+            if (!fitsReturnSlot(objectSolid(0, {center, scale}, true), slot))
+                return L"내 배낭만 왜 이렇게 불룩하지? 저 칸엔 어림도 없겠는데.";
+            return L"옆 칸 배낭은 저렇게 봉에 매달려 있네.";
+        }
+        if (heldObject_ == 1) return L"다들 관물대 위에 이불 각 잡아 놓은 것 좀 봐.";
+        if (heldObject_ == gasMaskIndex) return L"옆자리 애는 방독면을 맨 아래에 뒀네.";
         if (equipmentCabinetOpen_ && !returned_[gasMaskIndex])
-            return L"철망 문이 열렸네. 이제 방독면을 꺼낼 수 있겠다.";
-        if (!returned_[1]) return L"오른쪽 끝 관물대만 비었네. 바닥에 있는 침구부터 치울까?";
-        if (!returned_[0]) return L"배낭도 걸어 둬야겠다. 다른 관물대는 어떻게 돼 있지?";
-        return L"방독면이 잠겨 있네. 저 전선은 바닥 발판 두 개로 이어지는데…";
+            return L"철망 안에 있던 게 내 방독면이었구나.";
+        if (!returned_[1]) return L"바닥에 이불이 나뒹구는 건 내 자리뿐이네.";
+        if (!returned_[0]) return L"내 관물대에만 빈 봉이 덩그러니 남았네.";
+        return L"철망에서 나온 전선이 두 갈래네. 둘 다 바닥으로 가는데…";
     }
     if (exitState_ == ExitState::Open) {
-        if (heldObject_ == televisionIndex) return L"저 멀리 놓으면 나도 들어갈 만큼 커질까?";
+        if (heldObject_ == televisionIndex) return L"화면만 좀 더 컸어도 진짜 저기 서 있는 기분이겠어.";
         if (objects_[televisionIndex].scale >= televisionEntryScale)
-            return L"화면 너머로 길이 보여. 그대로 걸어가 보자.";
-        return L"짐을 다 치우니까 TV가 켜졌어. 저것도 집을 수 있을까?";
+            return L"화면 너머에서 바람이 불어오는 것 같은데…";
+        return L"TV가 저절로 켜졌어. 리모컨은 여기 없는데…";
     }
     if (gateProgress()>0 || exitState_==ExitState::Escaped) return nullptr;
-    if (eye.y<0) return L"뒤쪽 벽에 사다리가 있어. 저기로 다시 올라가자.";
+    if (eye.y<0) return L"저 벽에 사다리가 있었네. 살았다…";
     if (inCavePassage(horizontal(eye))) return L"바위에 붙은 띠가 반짝이네. 이쪽으로 이어져 있어.";
     if (clearing.contains(horizontal(eye))) {
-        if (moonHeld_) return L"이제 앞이 좀 보인다. 동굴 안으로 가 보자.";
-        return placedMoon_ ? L"동굴이 어두워. 달을 다시 챙겨 가야겠어." : L"동굴 안이 깜깜하네. 저 달을 가져갈 수 있을까?";
+        if (moonHeld_) return L"달빛이 동굴 안까지 들어오네.";
+        return placedMoon_ ? L"달빛이 멀어지니까 발밑도 안 보여." : L"저렇게 달이 밝은데 동굴 안은 한 치 앞도 안 보이네.";
     }
-    if (shadowReachesBank()) return L"그림자가 건너편까지 닿았어. 기둥 옆으로 돌아가 보자.";
-    if (placedMoon_) return bridge_.empty() ? L"달을 다시 잡고 기둥 뒤로 그림자가 뻗게 해 보자."
-                                          : L"그림자가 짧아. 달을 다시 집어서 좀 낮춰 볼까?";
-    if (!moonHeld_) return L"기둥에 빛을 비추려면 달부터 가져와야겠어.";
-    return L"달을 옮길 때마다 기둥 그림자가 움직여. 저 틈에 걸쳐 볼까?";
+    if (shadowReachesBank()) return L"그림자 끝이 건너편 땅에 걸렸어.";
+    if (placedMoon_) return bridge_.empty() ? L"기둥 그림자가 이쪽에선 영 안 보이네."
+                                          : L"조금만 더 길었으면 건너편에 닿았을 텐데…";
+    if (!moonHeld_) return L"저 달이 이렇게 가까웠나? 손에 닿겠는데…";
+    return L"손을 조금만 움직여도 그림자 끝이 한참씩 움직이네.";
 }
 
 bool MilitaryRoom::shadowReachesBank() const {

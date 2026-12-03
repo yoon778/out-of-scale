@@ -47,16 +47,16 @@ public:
     const wchar_t* unfinishedTask() const {
         // Match the actual outstanding actions even if the player chose a different order.
         static constexpr const wchar_t* thoughts[]{
-            L"내 자리부터 가자. 의자에 앉아서 밀린 일부터 끝내야지.",
-            L"모니터를 그대로 켜 뒀네. 전원부터 꺼야겠다.",
-            L"책상 위 스탠드도 한번 눌러 봐야겠어.",
-            L"프린터에서 뽑을 게 남았는데.",
-            L"쌓아 둔 서류도 정리하고 가야지.",
-            L"잠깐만. 커피 한 모금만 마시고 하자.",
-            L"결재 서류에 도장을 안 찍었네.",
-            L"버릴 문서는 세단기에 넣어야지.",
-            L"일력도 아직 어제 날짜네. 한 장 넘기자.",
-            L"업무 보드에 남은 카드도 완료 칸으로 옮기자."
+            L"내 자리만 의자가 쭉 빠져 있네.",
+            L"모니터가 눈부셔서 그런가. 눈이 뻑뻑하네.",
+            L"책상 위가 어쩐지 어둡더라. 스탠드가 꺼져 있었네.",
+            L"아까 프린터에 뭐 하나 걸어 뒀는데…",
+            L"서류가 언제 이렇게 쌓였지?",
+            L"커피 다 식었겠다.",
+            L"결재란이 비어 있네. 내 건가?",
+            L"이 종이들, 그냥 버리긴 좀 찜찜한데…",
+            L"일력이 아직도 어제네.",
+            L"다 끝난 줄 알았는데… 보드에 카드가 남았네."
         };
         static_assert(sizeof(thoughts)/sizeof(*thoughts)==approachSteps);
         for(int i=0;i<approachSteps;++i)
@@ -150,7 +150,7 @@ public:
             return L"";
 
         }
-        if(phase_==Phase::Opening) return L"창턱이 내려가네. 저쪽으로 건너갈 수 있겠어.";
+        if(phase_==Phase::Opening) return L"창턱이 내려가더니… 건너편이 이렇게 가까웠나?";
         if(phase_==Phase::Connected && eye.z<-twinDistance() && lookingAt(eye,direction,twinPoint(exitHandle),2.5f))
             return L"E · 맞은편 방의 출구 열기";
         if(phase_==Phase::Connected) return L"";

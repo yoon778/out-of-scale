@@ -306,7 +306,7 @@ public:
         if(aims(door(),3.f)) return L"E · 탑승";
         if(crankInReach()) return L"E · 광고판 크랭크 잡기";
         if(!ready && bridgeAligned()) return L"E · 이어진 다리 실물화";
-        if(ready) return stage==Stage::Bridge?L"이제 차로 건너갈 수 있겠어.":L"차선이 이어졌어. 차를 몰고 들어가 볼까?";
+        if(ready) return stage==Stage::Bridge?L"끊어진 자리가 감쪽같네.":L"그림 속 차선이 여기까지 이어졌어.";
         return L"";
     }
 };

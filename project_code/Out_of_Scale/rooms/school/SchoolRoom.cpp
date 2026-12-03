@@ -1881,13 +1881,13 @@ const wchar_t* SchoolRoom::thought(const Camera& camera) const {
         return corridor_.classroomKeyStatus(camera, collisionBoxes());
     if (const auto unlocked = corridor_.classroomUnlockStatus()) return unlocked;
     if (holdingNotebook() && !notebookPlacement(camera))
-        return camera.direction().y > 0 ? L"공책을 내려놓으려면 아래를 봐야겠지."
-                                        : L"여긴 너무 좁네. 조금 물러서 볼까?";
+        return camera.direction().y > 0 ? L"허공에선 손을 놓기가 좀 그런데…"
+                                        : L"공책 한 권 놓을 자리도 안 나오네.";
     if (!boardsReady() || stairsReady_ || camera.feet.z < -4.9f) return nullptr;
     if (materializing_) return L"저 선들이… 계단이 되잖아?";
-    if (!projectorAligned_) return L"숫자는 맞았고… 이제 저 종이에 빛을 비춰 볼까?";
-    if (adjustingProjector_) return L"빛이 딱 맞네. 이쯤에서 손을 떼자.";
-    return L"오른쪽에서 보면 저 선들이 이어질 것 같은데…";
+    if (!projectorAligned_) return L"칠판은 다 맞았는데… 바닥에 저 종이는 뭐지?";
+    if (adjustingProjector_) return L"어, 빛이 종이에 딱 들어맞네.";
+    return L"아까 옆에서 봤을 땐 저 선들이 거의 붙어 있었는데…";
 }
 
 void SchoolRoom::hud(Renderer& r, const Camera& camera, int width, int height,

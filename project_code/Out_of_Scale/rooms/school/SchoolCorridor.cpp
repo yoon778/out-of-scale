@@ -815,27 +815,27 @@ const wchar_t* SchoolCorridor::classroomKeyStatus(const Camera& camera, const st
     if (!holdingClassroomKey()) {
         if (looseClassroomKey() && key_.scale > maxFittedKeyScale &&
             classroomAction(camera, world) == ClassroomAction::takeKey)
-            return L"좀 떨어져서 다시 집으면 더 작게 보이겠지?";
+            return L"같은 열쇠인데 보는 거리에 따라 크기가 영 다르네.";
         return nullptr;
     }
     if (keyAtLock(camera, world)) {
-        if (keyFits(key_.scale)) return L"딱 맞네. 한번 돌려 볼까?";
-        return key_.scale < minFittedKeyScale ? L"너무 작네. 좀 더 멀리 놨다 집어 볼까?"
-                                             : L"열쇠가 안 들어가네. 내 발밑에 놓으면 좀 작아질까?";
+        if (keyFits(key_.scale)) return L"딱 맞네. 손에 감기는 느낌이 달라.";
+        return key_.scale < minFittedKeyScale ? L"너무 작네. 안에서 헛돌겠어."
+                                             : L"열쇠 끝이 구멍보다 굵잖아.";
     }
     if (keyFits(key_.scale)) return L"이 정도면 자물쇠에 맞겠는데?";
     if (const auto placement = keyPlacement(camera, world)) {
-        if (keyFits(placement->scale)) return L"여기 놓고 다시 집으면 딱 맞겠다.";
+        if (keyFits(placement->scale)) return L"이 정도면 딱 맞겠다.";
         if (placement->scale > maxFittedKeyScale)
-            return L"이대로 놓으면 너무 크겠어. 좀 더 가까이 놔 볼까?";
-        return L"여기 놓으면 너무 작겠어. 좀 더 멀리 놔 볼까?";
+            return L"여기선 아직도 꽤 커 보이네.";
+        return L"이만하면 너무 작겠는데…";
     }
-    return L"여긴 자리가 없네. 한 발 물러서 볼까?";
+    return L"여긴 열쇠 하나 놓을 틈도 없네.";
 }
 const wchar_t* SchoolCorridor::classroomUnlockStatus() const {
     if (!classroomDoorUnlocked_ || classroomUnlockTime_ >= 1.8f)
         return nullptr;
-    return L"됐다. 잠금이 풀린다.";
+    return L"철컥… 풀렸다.";
 }
 SchoolCorridor::ClassroomAction SchoolCorridor::classroomAction(const Camera& camera, const std::vector<Box>& world) const {
     const auto eye = camera.eye(), direction = camera.direction();
