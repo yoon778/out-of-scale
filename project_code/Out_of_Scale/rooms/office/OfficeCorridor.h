@@ -173,7 +173,7 @@ public:
     }
     float stairSightScale() const {
         constexpr float fullLight=moonLapLimit*moonLapLightStep;
-        return glm::mix(.65f,1.195f,moonLapLight_/fullLight);
+        return glm::mix(.71f,1.195f,moonLapLight_/fullLight);
     }
     static void shadeAmbient(school::Renderer& hud,float darkness);
     bool limitSight(const glm::mat4& vp,glm::vec3 eye,float amount) const;

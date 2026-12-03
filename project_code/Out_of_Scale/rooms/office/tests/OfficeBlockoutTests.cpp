@@ -572,7 +572,7 @@ void corridorChecks() {
               std::abs(sight[3]-1.195f)<.002f && std::abs(sight[4]-sight[3])<.002f,
               "sight widens by perceptible steps and reaches the previous maximum on lap three");
         laps.enter();
-        check(laps.stairAmbientBoost()==0.f && laps.stairSightScale()==.65f,
+        check(laps.stairAmbientBoost()==0.f && laps.stairSightScale()==.71f,
               "restarting the stage resets ambient brightness and sight range");
     }
     const auto unlit=shot("36-stairs-moon-ahead.ppm",eye,downhill,false);
