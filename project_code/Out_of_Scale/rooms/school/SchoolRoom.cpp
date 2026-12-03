@@ -84,20 +84,12 @@ constexpr float readableNotebookScale = 2.65f;
 constexpr float maxNotebookScale = 5.5f;
 constexpr float minNotebookScale = .30f;
 constexpr float notebookHalfHeight = notebookSize.y * .5f;
-constexpr const wchar_t* notebookClues[]{
-    L"칠판 위 숫자를 맞춰요",
-    L"높이 대신 숫자를 봐요",
-    L"다 맞춘 뒤 프로젝터를",
-    L"바닥 종이 쪽으로 돌려요",
+constexpr const wchar_t* notebookSteps[][3]{
+    {L"1. 칠판 숫자 맞추기", L"왼쪽부터", L"바꿀 칠판을 보고 E를 눌러요."},
+    {L"2. 프로젝터 돌리기", L"숫자를 다 맞추면", L"바닥에 있는 종이에 빛을 비춰요."},
 };
 constexpr const wchar_t* boardNumbers[]{L"1", L"2", L"3", L"4", L"5", L"6", L"7", L"8"};
 static_assert(std::size(boardNumbers) == SchoolRoom::boardStopCount);
-constexpr const wchar_t* notebookControls[]{
-    L"바라본 판만 한 칸 (+1)",
-    L"다른 판은 움직이지 않아요",
-    L"숫자는 1부터 8까지",
-    L"8 다음은 다시 1로",
-};
 constexpr float mirrorStartYaw = .10f;
 constexpr float mirrorMaxYaw = 1.32f;
 constexpr float mirrorHalfWidth = .683f, mirrorHalfHeight = .965f;
@@ -1370,27 +1362,20 @@ void SchoolRoom::drawNotebook(Renderer& r, const Camera& camera,
         return;
     }
     const auto ink = mint * .35f;
-    r.label(L"칠판 위 숫자", at(.104f, .123f, .049f), right * (-.082f * scale), up * (.014f * scale), ink);
-    r.label(L"E로 밀기", at(-.104f, .123f, .049f), right * (-.082f * scale), up * (.014f * scale), ink);
+    // Both the reflection and the enlarged notebook use the same two steps.
+    for (int page = 0; page < 2; ++page) {
+        const float x = page == 0 ? .104f : -.104f;
+        const auto& step = notebookSteps[page];
+        r.label(step[0], at(x, .105f, .049f), right * (-.083f * scale), up * (.015f * scale), ink);
+        r.label(step[1], at(x, .052f, .049f), right * (-(page ? .064f : .035f) * scale), up * (.013f * scale), ink);
+        r.label(step[2], at(x, page ? -.005f : -.075f, .052f), right * (-.088f * scale), up * (.011f * scale), ink);
+    }
     // Logical left-to-right is reversed on the paper, then restored by the mirror.
     for (int i = 0; i < 4; ++i) {
         const float x = .164f - i * .04f;
-        r.quad(at(x, .064f, .050f), right * (.016f * scale), up * (.026f * scale), mint * .65f);
-        r.label(boardNumbers[boardGoal[i]], at(x, .064f, .052f),
+        r.quad(at(x, -.005f, .050f), right * (.016f * scale), up * (.026f * scale), mint * .65f);
+        r.label(boardNumbers[boardGoal[i]], at(x, -.005f, .052f),
                 right * (-.012f * scale), up * (.017f * scale), chalkWhite);
-    }
-    for (int i = 0; i < 2; ++i) {
-        const float x = -.061f - i * .086f;
-        r.quad(at(x, .064f, .050f), right * (.034f * scale), up * (.030f * scale), mint * .65f);
-        r.label(i == 0 ? L"+1" : L"유지", at(x, .064f, .052f),
-                right * (-.025f * scale), up * (.018f * scale), chalkWhite);
-    }
-    for (int i = 0; i < 4; ++i) {
-        const float y = .004f - i * .038f;
-        const auto textRight = right * (-.088f * scale);
-        const auto textUp = up * (.013f * scale);
-        r.label(notebookClues[i], at(.104f, y, .052f), textRight, textUp, ink);
-        r.label(notebookControls[i], at(-.104f, y, .052f), textRight, textUp, ink);
     }
 }
 
@@ -1863,46 +1848,24 @@ void SchoolRoom::drawNotebookPages(Renderer& r, int width, int height, float sca
     r.panel(x + 470 * scale, y, 2 * scale, 480 * scale, {.78f, .75f, .64f});
 
     const float left = x + 38 * scale, right = x + 506 * scale;
-    for (float page : {left, right}) {
-        r.panel(page - 12 * scale, y + 24 * scale, scale, 403 * scale, {.85f, .70f, .69f});
-        for (int line = 0; line < 4; ++line)
-            r.panel(page - 6 * scale, y + (315 + line * 38) * scale, 398 * scale, scale, rule);
+    for (int page = 0; page < 2; ++page) {
+        const float start = page == 0 ? left : right;
+        const auto& step = notebookSteps[page];
+        r.panel(start - 12 * scale, y + 24 * scale, scale, 403 * scale, {.85f, .70f, .69f});
+        for (int line = 0; line < 6; ++line)
+            r.panel(start - 6 * scale, y + (94 + line * 58) * scale, 398 * scale, scale, rule);
+        r.text(step[0], start, y + 44 * scale, 39 * scale, ink);
+        r.text(step[1], start, y + 111 * scale, 32 * scale, ink);
+        r.text(step[2], start, y + (page ? 169 : 285) * scale, 32 * scale, ink);
     }
-    r.text(L"칠판 위 숫자", left, y + 24 * scale, 34 * scale, ink);
-    r.text(L"E로 칠판 밀기", right, y + 24 * scale, 34 * scale, ink);
-    r.text(L"칠판을 바라보고, 왼쪽부터", left, y + 70 * scale, 22 * scale, ink);
-    r.text(L"바라본 판만 한 칸 움직여요", right, y + 70 * scale, 22 * scale, ink);
-    const wchar_t* order[]{L"첫째", L"둘째", L"셋째", L"넷째"};
     for (int i = 0; i < 4; ++i) {
-        const float panelX = left + (8 + i * 96) * scale;
-        r.panel(panelX, y + 142 * scale, 74 * scale, 74 * scale, timber);
-        r.panel(panelX + 4 * scale, y + 146 * scale, 66 * scale, 66 * scale, mint * .65f);
-        r.panel(panelX + 7 * scale, y + 96 * scale, 60 * scale, 45 * scale, rule);
+        const float panelX = left + (3 + i * 98) * scale;
+        r.panel(panelX, y + 166 * scale, 86 * scale, 90 * scale, timber);
+        r.panel(panelX + 4 * scale, y + 170 * scale, 78 * scale, 82 * scale, mint * .65f);
         const auto number = boardNumbers[boardGoal[i]];
-        const float numberWidth = r.textWidth(number, 38 * scale);
-        r.text(number, panelX + (74 * scale - numberWidth) * .5f,
-               y + 96 * scale, 38 * scale, ink);
-        const float labelWidth = r.textWidth(order[i], 20 * scale);
-        r.text(order[i], panelX + (74 * scale - labelWidth) * .5f, y + 237 * scale, 20 * scale, ink);
-    }
-    for (int i = 0; i < 2; ++i) {
-        const float panelX = right + (8 + i * 190) * scale;
-        const auto label = i == 0 ? L"선택한 판" : L"다른 판";
-        const float labelWidth = r.textWidth(label, 22 * scale);
-        r.text(label, panelX + (156 * scale - labelWidth) * .5f, y + 103 * scale, 22 * scale, ink);
-        r.panel(panelX, y + 132 * scale, 156 * scale, 84 * scale, timber);
-        r.panel(panelX + 4 * scale, y + 136 * scale, 148 * scale, 76 * scale, mint * .65f);
-        const auto amount = i == 0 ? L"+1" : L"유지";
-        const float amountWidth = r.textWidth(amount, 44 * scale);
-        r.text(amount, panelX + (156 * scale - amountWidth) * .5f, y + 149 * scale, 44 * scale);
-        const auto example = i == 0 ? L"예: 1 → 2" : L"예: 3 → 3";
-        const float exampleWidth = r.textWidth(example, 24 * scale);
-        r.text(example, panelX + (156 * scale - exampleWidth) * .5f, y + 230 * scale, 24 * scale, ink);
-    }
-    for (int i = 0; i < 4; ++i) {
-        const float lineY = y + (282 + i * 38) * scale;
-        r.text(notebookClues[i], left, lineY, 30 * scale, ink);
-        r.text(notebookControls[i], right, lineY, 28 * scale, ink);
+        const float numberWidth = r.textWidth(number, 64 * scale);
+        r.text(number, panelX + (86 * scale - numberWidth) * .5f,
+               y + 179 * scale, 64 * scale, chalkWhite);
     }
     const float closeX = x + 826 * scale, closeY = y + 441 * scale;
     r.panel(closeX, closeY, 25 * scale, 25 * scale, {.25f, .35f, .29f});
