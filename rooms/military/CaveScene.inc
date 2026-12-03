@@ -193,6 +193,42 @@ void clearingApron(CaveScene& cave, const glm::vec3& slate) {
     }
 }
 
+// A jagged rock ridge closes the open plain behind the clearing. Ridges stay on the west and
+// north sides only; the moon sits to the south-east, so they never hide it from the clearing.
+void clearingRidge(CaveScene& cave, const glm::vec2& from, const glm::vec2& to, const glm::vec2& inward,
+                   float depth, float height) {
+    constexpr glm::vec3 stone{0.105f, 0.127f, 0.16f};
+    constexpr float base = -0.95f;
+    const auto span = to - from;
+    const int pieces = static_cast<int>(std::ceil(glm::length(span) / 1.55f));
+    const auto back = -inward * depth;
+    const auto crest = [&](int piece) {
+        return height * (0.78f + 0.22f * static_cast<float>((piece * 7 + 3) % 5) / 4.0f);
+    };
+    for (int piece = 0; piece < pieces; ++piece) {
+        const auto left = from + span * (static_cast<float>(piece) / pieces);
+        const auto right = from + span * (static_cast<float>(piece + 1) / pieces);
+        const float topLeft = crest(piece);
+        const float topRight = crest(piece + 1);
+        const float shade = 0.82f + static_cast<float>((piece * 5) % 7) * 0.03f;
+        const auto lean = 0.35f * back;  // the crest sits back from the foot, like a slope
+        const glm::vec3 inwardFacet{inward.x * 0.18f, 0.08f, inward.y * 0.18f};
+        caveSurface(cave, stone * shade, cavePosition(left, base), cavePosition(right, base),
+                    cavePosition(right + lean, topRight), cavePosition(left + lean, topLeft), inwardFacet, false);
+        caveSurface(cave, stone * (shade * 1.12f), cavePosition(left + lean, topLeft),
+                    cavePosition(right + lean, topRight), cavePosition(right + back, topRight * 0.86f),
+                    cavePosition(left + back, topLeft * 0.86f), {0.0f, 0.12f, 0.0f}, false);
+        caveSurface(cave, stone * (shade * 0.8f), cavePosition(right + back, base), cavePosition(left + back, base),
+                    cavePosition(left + back, topLeft * 0.86f), cavePosition(right + back, topRight * 0.86f),
+                    {-inward.x * 0.18f, 0.08f, -inward.y * 0.18f}, false);
+    }
+    for (const auto& [end, top] : {std::pair{from, crest(0)}, std::pair{to, crest(pieces)}}) {
+        caveSurface(cave, stone * 0.74f, cavePosition(end, base), cavePosition(end + back, base),
+                    cavePosition(end + back, top * 0.86f), cavePosition(end + 0.35f * back, top),
+                    {0.0f, 0.08f, 0.0f}, false);
+    }
+}
+
 const CaveScene& caveScene() {
     static const CaveScene cave = [] {
         CaveScene scene;
@@ -242,6 +278,10 @@ const CaveScene& caveScene() {
         caveBoulder(scene, {-5.05f, 8.18f}, 0.75f, 4.01f, 3.08f);
         caveBoulder(scene, {-4.97f, 9.04f}, 0.87f, 4.28f, 3.17f);
         caveBoulder(scene, {-4.81f, 10.05f}, 0.68f, 3.85f, 3.19f);
+        // West and north ridges meet at the corner and run into the cave's west wall.
+        // Each ridge runs past the corner behind the other so no sky shows between them.
+        clearingRidge(scene, {-13.30f, 15.80f}, {-13.30f, 2.60f}, {1.0f, 0.0f}, 2.4f, 3.9f);
+        clearingRidge(scene, {-15.70f, 5.00f}, {-1.50f, 5.00f}, {0.0f, 1.0f}, 2.4f, 3.6f);
         caveBoulder(scene, {6.97f, 2.95f}, 0.62f, 3.92f, 3.16f);
         caveBoulder(scene, {7.01f, 4.57f}, 0.67f, 4.02f, 3.19f);
         scene.exteriorCount = static_cast<GLsizei>(scene.vertices.size());

@@ -40,7 +40,8 @@ GLFWwindow* testWindow = nullptr;
 int frames = 0, phaseFrames = 0, schoolVisits = 0, militaryVisits = 0;
 int checks = 0, failures = 0;
 bool walking = false, standalone = false, stairShortcut = false;
-bool militaryTransfer = false, summitShortcut = false, summitEscaped = false;
+bool militaryTransfer = false, summitShortcut = false, summitEscaped = false, creditsCaptured = false;
+std::string capturePending;
 enum class Phase { none, school, military, office, home } phase = Phase::none;
 glm::vec3 stoppedSchool{}, stoppedMilitary{}, lastMilitary{};
 int officeFirst = -1, officeHalfway = -1, officeRevealed = -1;
@@ -178,6 +179,11 @@ void testSwap(GLFWwindow* window) {
         glReadPixels(80, 60, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
         return (int(pixel[0]) + pixel[1] + pixel[2]) / 3;
     };
+    if (!capturePending.empty()) {
+        school::Renderer capture;
+        check(capture.saveFrame((output / capturePending).string(), 1280, 800), "capture the requested frame");
+        capturePending.clear();
+    }
     if (militaryTransfer && phase == Phase::office) {
         if (phaseFrames == 1) officeFirst = brightness();
         if (phaseFrames == 28) officeHalfway = brightness();
@@ -221,7 +227,7 @@ void testTitle(GLFWwindow*, const char* title) {
 void testPoll() {
     ++frames;
     ++phaseFrames;
-    if (frames > 320) {
+    if (frames > (summitShortcut ? 2400 : 320)) {
         check(false, "game loop reaches the expected room without timing out");
         glfwSetWindowShouldClose(testWindow, GLFW_TRUE);
         return;
@@ -249,6 +255,28 @@ void testPoll() {
             check(state.room.exitState() == HomeRoom::ExitState::Explore && !state.pause->isPaused(),
                   "F5 leaves the exit closed and accepts input");
         }
+        if (phaseFrames == 5) press(GLFW_KEY_ESCAPE);
+        if (phaseFrames == 6) {
+            check(state.pause->isPaused(), "Esc opens the pause menu in the home summit");
+            capturePending = "pause-menu.ppm";
+        }
+        if (phaseFrames == 7) {
+            press(GLFW_KEY_DOWN);  // 이어하기 -> 조작법
+            press(GLFW_KEY_ENTER);
+            capturePending = "pause-controls.ppm";
+        }
+        if (phaseFrames == 8) {
+            press(GLFW_KEY_ESCAPE);  // controls page back to the menu
+            check(state.pause->isPaused(), "Esc on the controls page returns to the pause menu");
+        }
+        if (phaseFrames == 9) {
+            press(GLFW_KEY_ENTER);  // 조작법 stays selected after leaving its page
+            check(state.pause->isPaused(), "Enter on 조작법 reopens the controls page");
+            press(GLFW_KEY_ESCAPE);
+            press(GLFW_KEY_UP);
+            press(GLFW_KEY_ENTER);
+            check(!state.pause->isPaused(), "selecting 이어하기 resumes the game");
+        }
         if (phaseFrames == 10) {
             school::Renderer capture;
             check(capture.saveFrame((output / "home-summit-arrival.ppm").string(), 1280, 800),
@@ -261,7 +289,12 @@ void testPoll() {
         if (state.room.exitState() == HomeRoom::ExitState::Escaped) {
             summitEscaped = true;
             walking = false;
-            glfwSetWindowShouldClose(testWindow, GLFW_TRUE);
+            if (state.room.creditsProgress() >= .4f && !creditsCaptured) {
+                creditsCaptured = true;
+                capturePending = "credits.ppm";
+            } else if (creditsCaptured && capturePending.empty()) {
+                glfwSetWindowShouldClose(testWindow, GLFW_TRUE);
+            }
         }
         return;
     }
@@ -421,6 +454,7 @@ int main(int argc, char** argv) {
     summitShortcut = true;
     check(runGame(testWindow, Map::School) == 0, "F5 summit shortcut flow completes");
     check(summitEscaped, "walking through the opened exit after F5 escapes home");
+    check(creditsCaptured, "credits roll after the ending fades to dark");
     check(glGetError() == GL_NO_ERROR, "F5 summit entry renders without OpenGL errors");
     glfwDestroyWindow(testWindow);
     glfwTerminate();

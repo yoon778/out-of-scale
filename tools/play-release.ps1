@@ -39,6 +39,13 @@ try {
     if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $target)) {
         throw 'The current Release executable could not be located.'
     }
+    # Never start an executable older than the objects it was linked from.
+    $intDir = (& $msbuild $project @properties -getProperty:IntDir | Select-Object -Last 1).Trim()
+    $newestObject = Get-ChildItem -LiteralPath $intDir -Filter *.obj -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($newestObject -and $newestObject.LastWriteTime -gt (Get-Item -LiteralPath $target).LastWriteTime) {
+        throw "Release executable is older than $($newestObject.Name); the link step did not run."
+    }
     Write-Host "Release ready: $target"
     if (!$BuildOnly) {
         Push-Location (Split-Path -Parent $target)

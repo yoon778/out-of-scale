@@ -2,7 +2,7 @@
 
 #include <memory>
 
-enum class RoomMusic { None, School, Military, Office, Home, Finale };
+enum class RoomMusic { None, School, Military, Office, Home, Finale, Title };
 enum class SoundEffect { Footstep, Land, Grab, Place };
 enum class MechanismSound { Bookcase, Lift };
 

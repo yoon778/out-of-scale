@@ -7,13 +7,22 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <initializer_list>
 #include <iostream>
 
 namespace {
-constexpr int panelWidth = 420;
-constexpr int panelHeight = 244;
-constexpr RECT resumeButton{32, 89, 388, 143};
-constexpr RECT quitButton{32, 154, 388, 208};
+// The pause layer has no box: text and the ◆ marker sit straight on the dimmed game view,
+// in the same style as the title screen.
+constexpr int panelWidth = 820;
+constexpr int panelHeight = 500;
+enum PauseRow { resumeRow, controlsRow, quitRow, pauseRowCount };
+constexpr RECT pauseRows[pauseRowCount]{
+    {280, 178, 540, 234}, {280, 240, 540, 296}, {280, 302, 540, 358},
+};
+struct PausePaint {
+    bool controls = false;
+    int selected = resumeRow;
+} pausePaint;
 constexpr int titleWidth = 1672;
 constexpr int titleHeight = 941;
 constexpr RECT startButton{712, 751, 955, 819};
@@ -37,10 +46,11 @@ constexpr char fragmentSource[] = R"(#version 330 core
 uniform sampler2D menuTexture;
 uniform vec4 panel;
 uniform float frameHeight;
-uniform vec4 hover;
+uniform float pauseLayer;
 uniform vec2 titleMarker;
 uniform float entrance;
 uniform float doorLight;
+uniform float credits;
 out vec4 pixel;
 // Hall dimensions are measured on the far wall of the 1672 x 941 title painting.
 // Z=0 is the threshold. A unit of depth equals one source pixel on that wall.
@@ -121,7 +131,7 @@ vec4 schoolDoorway(vec2 uv, float t) {
         paint = mix(paint, vec3(0.59,0.64,0.57), handle * approach);
         return vec4(paint * (1.0 - 0.34 * swing), 1);
     }
-    if (hallHit == farHit) return vec4(0); // Only the unobstructed doorway exposes the live room.
+    if (hallHit == farHit) return vec4(1); // The open doorway glows white; the room fades in after crossing.
     vec3 hit = eye + hallHit * ray;
     vec2 source = horizon + (hit.xy - horizon) * focal / (hit.z + focal);
     vec3 color = hallPaint(source, t);
@@ -142,20 +152,29 @@ void main() {
         pixel = schoolDoorway(uv, entrance);
         return;
     }
-    if (any(lessThan(uv, vec2(0))) || any(greaterThanEqual(uv, vec2(1)))) {
+    if (credits > 0.0) {
+        bool inside = all(greaterThanEqual(uv, vec2(0))) && all(lessThan(uv, vec2(1)));
+        pixel = inside ? vec4(texture(menuTexture, uv).rgb, 1.0) : vec4(0.0);
+        return;
+    }
+    bool inside = all(greaterThanEqual(uv, vec2(0))) && all(lessThan(uv, vec2(1)));
+    if (pauseLayer > 0.5) {
+        // Light text painted on black: add it over one even, dark veil with no panel edge.
+        const vec3 veil = vec3(0.012, 0.020, 0.024);
+        vec3 ink = inside ? texture(menuTexture, uv).rgb : vec3(0.0);
+        float cover = clamp(max(ink.r, max(ink.g, ink.b)) * 1.4, 0.0, 1.0);
+        pixel = vec4(ink + veil * (1.0 - cover), mix(0.8, 1.0, cover));
+        return;
+    }
+    if (!inside) {
         pixel = vec4(0.022, 0.032, 0.035, 0.65);
         return;
     }
     vec3 color = texture(menuTexture, uv).rgb;
     vec2 menuPixel = uv * vec2(textureSize(menuTexture, 0));
-    if (all(greaterThanEqual(menuPixel, hover.xy)) && all(lessThan(menuPixel, hover.zw))) {
-        color = mix(color, vec3(0.83, 0.89, 0.87), 0.15);
-    }
-    if (titleMarker.x > 0.0) {
-        vec2 offset = abs(menuPixel - titleMarker);
-        float diamond = 1.0 - smoothstep(8.0, 9.5, offset.x + offset.y);
-        color = mix(color, vec3(0.46, 0.91, 0.81), diamond);
-    }
+    vec2 offset = abs(menuPixel - titleMarker);
+    float diamond = 1.0 - smoothstep(8.0, 9.5, offset.x + offset.y);
+    color = mix(color, vec3(0.46, 0.91, 0.81), diamond);
     pixel = vec4(color, 1.0);
 }
 )";
@@ -177,27 +196,38 @@ bool contains(const RECT& rect, double x, double y) {
     return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
 }
 
-const RECT* buttonAtCursor(GLFWwindow* window, int width, int height, const Panel& panel, bool title = false) {
+// Cursor position in the panel's own pixel units, if the window has a usable size.
+bool cursorInPanel(GLFWwindow* window, int width, int height, const Panel& panel, double& x, double& y) {
     int windowWidth = 0;
     int windowHeight = 0;
     glfwGetWindowSize(window, &windowWidth, &windowHeight);
     if (windowWidth <= 0 || windowHeight <= 0 || panel.scale <= 0.0f) {
-        return nullptr;
+        return false;
     }
-
-    double x = 0.0;
-    double y = 0.0;
     glfwGetCursorPos(window, &x, &y);
     x = (x * width / windowWidth - panel.x) / panel.scale;
     y = (y * height / windowHeight - panel.y) / panel.scale;
-    if (title) {
-        if (contains(startButton, x, y)) return &startButton;
-        return contains(titleQuitButton, x, y) ? &titleQuitButton : nullptr;
-    }
-    if (contains(resumeButton, x, y)) {
-        return &resumeButton;
-    }
-    return contains(quitButton, x, y) ? &quitButton : nullptr;
+    return true;
+}
+
+const RECT* titleButtonAt(GLFWwindow* window, int width, int height, const Panel& panel) {
+    double x = 0.0;
+    double y = 0.0;
+    if (!cursorInPanel(window, width, height, panel, x, y)) return nullptr;
+    if (contains(startButton, x, y)) return &startButton;
+    return contains(titleQuitButton, x, y) ? &titleQuitButton : nullptr;
+}
+
+int pauseRowAtCursor(GLFWwindow* window) {
+    int width = 0;
+    int height = 0;
+    glfwGetFramebufferSize(window, &width, &height);
+    double x = 0.0;
+    double y = 0.0;
+    if (!cursorInPanel(window, width, height, panelFor(width, height), x, y)) return -1;
+    for (int row = 0; row < pauseRowCount; ++row)
+        if (contains(pauseRows[row], x, y)) return row;
+    return -1;
 }
 
 GLuint compileShader(GLenum type, const char* source) {
@@ -243,14 +273,6 @@ GLuint createMenuProgram() {
     return program;
 }
 
-void fill(HDC dc, RECT rect, COLORREF color) {
-    const HBRUSH brush = CreateSolidBrush(color);
-    if (brush) {
-        FillRect(dc, &rect, brush);
-        DeleteObject(brush);
-    }
-}
-
 bool drawLabel(HDC dc, const wchar_t* label, RECT rect, int size, int weight, COLORREF color, UINT align) {
     const HFONT font = CreateFontW(-size, 0, 0, 0, weight, FALSE, FALSE, FALSE, HANGEUL_CHARSET,
                                   OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
@@ -266,17 +288,232 @@ bool drawLabel(HDC dc, const wchar_t* label, RECT rect, int size, int weight, CO
     return drawn;
 }
 
+constexpr COLORREF pauseInk = RGB(244, 245, 238);
+constexpr COLORREF pauseMuted = RGB(118, 132, 130);
+constexpr COLORREF pauseHint = RGB(96, 110, 108);
+constexpr Gdiplus::ARGB pauseAccent = 0xFF75E8CF;  // the title screen's mint marker
+
+// Mint accents (title rule and the selection diamond) drawn with anti-aliasing.
+bool paintPauseAccents(HDC dc, int ruleY, int markedRow) {
+    Gdiplus::GdiplusStartupInput startup;
+    ULONG_PTR token = 0;
+    if (Gdiplus::GdiplusStartup(&token, &startup, nullptr) != Gdiplus::Ok) return false;
+    {
+        Gdiplus::Graphics graphics(dc);
+        graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        Gdiplus::SolidBrush accent{Gdiplus::Color(pauseAccent)};
+        graphics.FillRectangle(&accent, panelWidth / 2 - 22, ruleY, 44, 3);
+        if (markedRow >= 0) {
+            const auto& row = pauseRows[markedRow];
+            const float x = row.left + 14.0f;
+            const float y = (row.top + row.bottom) * 0.5f;
+            const Gdiplus::PointF diamond[]{{x, y - 9.0f}, {x + 9.0f, y}, {x, y + 9.0f}, {x - 9.0f, y}};
+            graphics.FillPolygon(&accent, diamond, 4);
+        }
+    }
+    Gdiplus::GdiplusShutdown(token);
+    return true;
+}
+
+bool paintPauseMenu(HDC dc) {
+    constexpr const wchar_t* labels[pauseRowCount]{L"이어하기", L"조작법", L"게임 종료"};
+    if (!paintPauseAccents(dc, 138, pausePaint.selected) ||
+        !drawLabel(dc, L"일시정지", {0, 66, panelWidth, 128}, 46, FW_BOLD, pauseInk, DT_CENTER))
+        return false;
+    for (int row = 0; row < pauseRowCount; ++row) {
+        const auto& rect = pauseRows[row];
+        const bool selected = row == pausePaint.selected;
+        if (!drawLabel(dc, labels[row], {rect.left + 40, rect.top, rect.right, rect.bottom}, 28,
+                       selected ? FW_BOLD : FW_SEMIBOLD, selected ? pauseInk : pauseMuted, DT_LEFT))
+            return false;
+    }
+    return drawLabel(dc, L"↑ ↓  선택     Enter  확인     Esc  계속하기", {0, 402, panelWidth, 430}, 15,
+                     FW_NORMAL, pauseHint, DT_CENTER);
+}
+
+// A keyboard fragment and a mouse; keys used in the game glow mint and say what they do.
+struct KeyCap {
+    const wchar_t* label;
+    const wchar_t* action;  // nullptr for keys the game does not use
+    float units;
+};
+struct KeyRow {
+    int y;
+    std::initializer_list<KeyCap> keys;
+};
+const KeyRow keyboardRows[]{
+    {118, {{L"Esc", L"멈춤", 1.0f}}},
+    {180, {{L"Tab", nullptr, 1.5f}, {L"Q", nullptr, 1.0f}, {L"W", L"앞", 1.0f}, {L"E", L"집기", 1.0f},
+           {L"R", L"회전", 1.0f}, {L"T", nullptr, 1.0f}}},
+    {236, {{L"Caps", nullptr, 1.8f}, {L"A", L"왼쪽", 1.0f}, {L"S", L"뒤", 1.0f}, {L"D", L"오른쪽", 1.0f},
+           {L"F", nullptr, 1.0f}, {L"G", nullptr, 1.0f}}},
+    {292, {{L"Shift", nullptr, 2.3f}, {L"Z", nullptr, 1.0f}, {L"X", nullptr, 1.0f}, {L"C", nullptr, 1.0f},
+           {L"V", nullptr, 1.0f}}},
+    {348, {{L"Ctrl", nullptr, 1.3f}, {L"Alt", nullptr, 1.2f}, {L"Space   점프", L"", 4.5f}}},
+};
+constexpr int keyLeft = 48;
+constexpr int keyUnit = 52;
+constexpr int keyHeight = 50;
+constexpr int mouseX = 560;
+constexpr int mouseY = 150;
+constexpr int mouseWidth = 120;
+constexpr int mouseHeight = 190;
+
+template<class Visit>
+void forEachKey(Visit visit) {
+    for (const auto& row : keyboardRows) {
+        float x = keyLeft;
+        for (const auto& key : row.keys) {
+            const int width = static_cast<int>(key.units * keyUnit) - 6;
+            visit(RECT{static_cast<int>(x), row.y, static_cast<int>(x) + width, row.y + keyHeight}, key);
+            x += key.units * keyUnit;
+        }
+    }
+}
+
+void roundedPath(Gdiplus::GraphicsPath& path, float x, float y, float width, float height, float radius) {
+    const float d = radius * 2.0f;
+    path.AddArc(x, y, d, d, 180.0f, 90.0f);
+    path.AddArc(x + width - d, y, d, d, 270.0f, 90.0f);
+    path.AddArc(x + width - d, y + height - d, d, d, 0.0f, 90.0f);
+    path.AddArc(x, y + height - d, d, d, 90.0f, 90.0f);
+    path.CloseFigure();
+}
+
+bool paintControlShapes(HDC dc) {
+    Gdiplus::GdiplusStartupInput startup;
+    ULONG_PTR token = 0;
+    if (Gdiplus::GdiplusStartup(&token, &startup, nullptr) != Gdiplus::Ok) return false;
+    {
+        Gdiplus::Graphics graphics(dc);
+        graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        Gdiplus::SolidBrush accent{Gdiplus::Color(pauseAccent)};
+        graphics.FillRectangle(&accent, panelWidth / 2 - 22, 92, 44, 3);
+
+        Gdiplus::SolidBrush idleFill(Gdiplus::Color(255, 26, 32, 34));
+        Gdiplus::SolidBrush activeFill(Gdiplus::Color(255, 34, 92, 80));
+        Gdiplus::Pen idleEdge(Gdiplus::Color(255, 60, 70, 70), 1.5f);
+        Gdiplus::Pen activeEdge(Gdiplus::Color(pauseAccent), 2.0f);
+        forEachKey([&](const RECT& rect, const KeyCap& key) {
+            Gdiplus::GraphicsPath cap;
+            roundedPath(cap, float(rect.left), float(rect.top), float(rect.right - rect.left),
+                        float(rect.bottom - rect.top), 7.0f);
+            graphics.FillPath(key.action ? &activeFill : &idleFill, &cap);
+            graphics.DrawPath(key.action ? &activeEdge : &idleEdge, &cap);
+        });
+
+        // Mouse body, button split, mint wheel and the four look directions around it.
+        Gdiplus::GraphicsPath body;
+        roundedPath(body, mouseX, mouseY, mouseWidth, mouseHeight, mouseWidth * 0.46f);
+        Gdiplus::SolidBrush bodyFill(Gdiplus::Color(255, 26, 34, 36));
+        Gdiplus::Pen bodyEdge(Gdiplus::Color(255, 150, 170, 166), 2.0f);
+        graphics.FillPath(&bodyFill, &body);
+        graphics.DrawPath(&bodyEdge, &body);
+        const float centerX = mouseX + mouseWidth * 0.5f;
+        graphics.DrawLine(&bodyEdge, centerX, float(mouseY), centerX, mouseY + 72.0f);
+        graphics.DrawLine(&bodyEdge, mouseX + 2.0f, mouseY + 72.0f, mouseX + mouseWidth - 2.0f, mouseY + 72.0f);
+        Gdiplus::GraphicsPath wheel;
+        roundedPath(wheel, centerX - 8.0f, mouseY + 20.0f, 16.0f, 36.0f, 7.0f);
+        graphics.FillPath(&accent, &wheel);
+        const float centerY = mouseY + mouseHeight * 0.5f;
+        const auto arrow = [&](float x, float y, float dx, float dy) {
+            const Gdiplus::PointF tip{x + dx * 10.0f, y + dy * 10.0f};
+            const Gdiplus::PointF left{x - dy * 8.0f, y + dx * 8.0f};
+            const Gdiplus::PointF right{x + dy * 8.0f, y - dx * 8.0f};
+            const Gdiplus::PointF triangle[]{tip, left, right};
+            graphics.FillPolygon(&accent, triangle, 3);
+        };
+        arrow(mouseX - 26.0f, centerY, -1.0f, 0.0f);
+        arrow(mouseX + mouseWidth + 26.0f, centerY, 1.0f, 0.0f);
+        arrow(centerX, mouseY - 24.0f, 0.0f, -1.0f);
+        arrow(centerX, mouseY + mouseHeight + 24.0f, 0.0f, 1.0f);
+    }
+    Gdiplus::GdiplusShutdown(token);
+    return true;
+}
+
+bool paintPauseControls(HDC dc) {
+    if (!paintControlShapes(dc) ||
+        !drawLabel(dc, L"조작법", {0, 28, panelWidth, 82}, 38, FW_BOLD, pauseInk, DT_CENTER))
+        return false;
+    bool drawn = true;
+    forEachKey([&](const RECT& rect, const KeyCap& key) {
+        const bool active = key.action != nullptr;
+        if (active && *key.action) {
+            // Key letter on top, its job underneath in small mint text.
+            drawn &= drawLabel(dc, key.label, {rect.left, rect.top + 3, rect.right, rect.top + 28}, 18, FW_BOLD,
+                               pauseInk, DT_CENTER);
+            drawn &= drawLabel(dc, key.action, {rect.left, rect.top + 26, rect.right, rect.bottom - 3}, 11,
+                               FW_SEMIBOLD, RGB(150, 240, 220), DT_CENTER);
+        } else {
+            drawn &= drawLabel(dc, key.label, rect, active ? 18 : 14, active ? FW_BOLD : FW_NORMAL,
+                               active ? pauseInk : RGB(92, 104, 102), DT_CENTER);
+        }
+    });
+    constexpr int mouseCenter = mouseX + mouseWidth / 2;
+    return drawn &&
+        drawLabel(dc, L"움직이기  ·  둘러보기", {mouseCenter - 130, 384, mouseCenter + 130, 408}, 16,
+                  FW_SEMIBOLD, RGB(226, 230, 224), DT_CENTER) &&
+        drawLabel(dc, L"휠 굴리기  ·  물건 크기 조절", {mouseCenter - 130, 410, mouseCenter + 130, 434}, 16,
+                  FW_SEMIBOLD, RGB(226, 230, 224), DT_CENTER) &&
+        drawLabel(dc, L"E로 문 열기·물건 집기/놓기  ·  들고 있을 때 휠로 크기, R로 회전", {0, 414, 470, 438}, 13,
+                  FW_NORMAL, pauseMuted, DT_CENTER) &&
+        drawLabel(dc, L"Esc · Enter · 클릭  돌아가기", {0, 458, panelWidth, 484}, 15, FW_NORMAL,
+                  pauseHint, DT_CENTER);
+}
+
 bool paintPause(HDC dc) {
-    fill(dc, {0, 0, panelWidth, panelHeight}, RGB(74, 91, 89));
-    fill(dc, {1, 1, panelWidth - 1, panelHeight - 1}, RGB(28, 39, 40));
-    fill(dc, resumeButton, RGB(56, 91, 82));
-    fill(dc, quitButton, RGB(61, 72, 73));
-    return
-        drawLabel(dc, L"일시정지", {32, 23, 388, 73}, 30, FW_BOLD, RGB(247, 248, 240), DT_LEFT) &&
-        drawLabel(dc, L"이어하기", {49, 89, 250, 143}, 22, FW_SEMIBOLD, RGB(250, 250, 244), DT_LEFT) &&
-        drawLabel(dc, L"Esc / Enter", {255, 89, 369, 143}, 15, FW_MEDIUM, RGB(224, 239, 232), DT_RIGHT) &&
-        drawLabel(dc, L"종료", {49, 154, 250, 208}, 22, FW_SEMIBOLD, RGB(250, 250, 244), DT_LEFT) &&
-        drawLabel(dc, L"Q", {255, 154, 369, 208}, 15, FW_MEDIUM, RGB(225, 232, 231), DT_RIGHT);
+    return pausePaint.controls ? paintPauseControls(dc) : paintPauseMenu(dc);
+}
+
+constexpr int creditsWidth = 900;
+constexpr int creditsHeight = 1700;
+float creditsLastLineCenter = creditsHeight * 0.5f;  // set while painting the credits
+
+bool paintCredits(HDC dc) {
+    RECT all{0, 0, creditsWidth, creditsHeight};
+    const HBRUSH black = CreateSolidBrush(RGB(0, 0, 0));
+    if (black) {
+        FillRect(dc, &all, black);
+        DeleteObject(black);
+    }
+    struct Line {
+        const wchar_t* text;
+        int size;
+        int weight;
+        COLORREF color;
+        int gapAfter;
+    };
+    constexpr COLORREF heading = RGB(117, 232, 207);
+    constexpr COLORREF body = RGB(236, 238, 232);
+    constexpr COLORREF quiet = RGB(150, 166, 162);
+    constexpr Line lines[]{
+        {L"나가도 되나요?", 54, FW_BOLD, body, 6},
+        {L"OUT OF SCALE", 20, FW_SEMIBOLD, quiet, 120},
+        {L"기획 · 개발", 18, FW_SEMIBOLD, heading, 18},
+        {L"김새누  —  팀장 · 학교 · 회사", 28, FW_SEMIBOLD, body, 12},
+        {L"최윤서  —  군대 · 내 방 · 엔딩", 28, FW_SEMIBOLD, body, 90},
+        {L"함께", 18, FW_SEMIBOLD, heading, 18},
+        {L"전체 동선 · 통합 테스트 · 보고서 · 발표", 24, FW_NORMAL, body, 90},
+        {L"사운드", 18, FW_SEMIBOLD, heading, 18},
+        {L"발소리 · 착지음  —  Oculus Audio Pack 01, Oculus VR, LLC", 22, FW_NORMAL, body, 8},
+        {L"CC BY 4.0 · 필터 · 음량 조정 후 사용", 18, FW_NORMAL, quiet, 90},
+        {L"AI 협업", 18, FW_SEMIBOLD, heading, 18},
+        {L"OpenAI Codex · Claude Code", 24, FW_NORMAL, body, 90},
+        {L"만든 곳", 18, FW_SEMIBOLD, heading, 18},
+        {L"컴퓨터그래픽스 프로젝트 · 2026", 24, FW_NORMAL, body, 8},
+        {L"C++20 · OpenGL · GLFW · GLEW · GLM", 18, FW_NORMAL, quiet, 260},
+        {L"플레이해 주셔서 감사합니다", 34, FW_SEMIBOLD, body, 0},
+    };
+    int y = 40;
+    for (const auto& line : lines) {
+        const int height = line.size + 18;
+        if (!drawLabel(dc, line.text, {0, y, creditsWidth, y + height}, line.size, line.weight, line.color, DT_CENTER))
+            return false;
+        creditsLastLineCenter = y + height * 0.5f;
+        y += height + line.gapAfter;
+    }
+    return y <= creditsHeight;
 }
 
 bool paintTitle(HDC dc) {
@@ -305,7 +542,7 @@ bool paintTitle(HDC dc) {
 const RECT* titleButtonAtCursor(GLFWwindow* window) {
     int width, height;
     glfwGetFramebufferSize(window, &width, &height);
-    return buttonAtCursor(window, width, height, panelFor(width, height, true), true);
+    return titleButtonAt(window, width, height, panelFor(width, height, true));
 }
 
 GLuint createMenuTexture(int width, int height, bool (*paint)(HDC)) {
@@ -417,6 +654,7 @@ private:
 
 PauseMenu::~PauseMenu() {
     if (titleTexture_) glDeleteTextures(1, &titleTexture_);
+    if (creditsTexture_) glDeleteTextures(1, &creditsTexture_);
     if (texture_) {
         glDeleteTextures(1, &texture_);
     }
@@ -440,10 +678,11 @@ bool PauseMenu::initialize() {
     glGenVertexArrays(1, &vertexArray_);
     panelLocation_ = glGetUniformLocation(program_, "panel");
     heightLocation_ = glGetUniformLocation(program_, "frameHeight");
-    hoverLocation_ = glGetUniformLocation(program_, "hover");
+    pauseLayerLocation_ = glGetUniformLocation(program_, "pauseLayer");
     markerLocation_ = glGetUniformLocation(program_, "titleMarker");
     entranceLocation_ = glGetUniformLocation(program_, "entrance");
     doorLightLocation_ = glGetUniformLocation(program_, "doorLight");
+    creditsLocation_ = glGetUniformLocation(program_, "credits");
     return vertexArray_ != 0;
 }
 
@@ -505,7 +744,8 @@ bool PauseMenu::showTitle(GLFWwindow* window, bool (*restoreFullscreen)(GLFWwind
             drawMenu(window, width, height, titleTexture_, true, input.quitSelected);
             glfwSwapBuffers(window);
         }
-        glfwWaitEvents();
+        // Wake regularly so the title music can fade in without input.
+        glfwWaitEventsTimeout(1.0 / 30.0);
     }
     glfwSetCursorPosCallback(window, nullptr);
     glfwSetKeyCallback(window, nullptr);
@@ -529,46 +769,95 @@ bool PauseMenu::drawSchoolEntrance(GLFWwindow* window, int width, int height, fl
 }
 
 void PauseMenu::setPaused(bool paused) {
+    // Every pause opens on the menu with "resume" selected.
+    if (paused && !paused_) {
+        selected_ = resumeRow;
+        primeCursor_ = true;
+    }
     paused_ = paused;
+    showingControls_ = false;
+}
+
+void PauseMenu::activate(GLFWwindow* window, int row) {
+    if (row == resumeRow) {
+        setPaused(false);
+    } else if (row == controlsRow) {
+        showingControls_ = true;
+    } else if (row == quitRow) {
+        glfwSetWindowShouldClose(window, GLFW_TRUE);
+    }
 }
 
 bool PauseMenu::keyPressed(GLFWwindow* window, int key) {
     if (key == GLFW_KEY_ESCAPE) {
-        setPaused(!paused_);
+        if (paused_ && showingControls_) {
+            showingControls_ = false;
+        } else {
+            setPaused(!paused_);
+        }
         return true;
     }
     if (!paused_) {
         return false;
     }
-    if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER) {
-        setPaused(false);
-        return true;
+    const bool confirm = key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER || key == GLFW_KEY_SPACE;
+    if (showingControls_) {
+        if (confirm || key == GLFW_KEY_BACKSPACE) showingControls_ = false;
+        return confirm || key == GLFW_KEY_BACKSPACE;
     }
-    if (key == GLFW_KEY_Q) {
+    switch (key) {
+    case GLFW_KEY_UP: case GLFW_KEY_W:
+        selected_ = (selected_ + pauseRowCount - 1) % pauseRowCount;
+        return true;
+    case GLFW_KEY_DOWN: case GLFW_KEY_S: case GLFW_KEY_TAB:
+        selected_ = (selected_ + 1) % pauseRowCount;
+        return true;
+    case GLFW_KEY_Q:
         glfwSetWindowShouldClose(window, GLFW_TRUE);
         return true;
+    default:
+        if (!confirm) return false;
+        activate(window, selected_);
+        return true;
     }
-    return false;
 }
 
 void PauseMenu::click(GLFWwindow* window) {
     if (!paused_) {
         return;
     }
-    int width = 0;
-    int height = 0;
-    glfwGetFramebufferSize(window, &width, &height);
-    const RECT* button = buttonAtCursor(window, width, height, panelFor(width, height));
-    if (button == &resumeButton) {
-        setPaused(false);
-    } else if (button == &quitButton) {
-        glfwSetWindowShouldClose(window, GLFW_TRUE);
+    if (showingControls_) {
+        showingControls_ = false;
+        return;
     }
+    const int row = pauseRowAtCursor(window);
+    if (row >= 0) activate(window, row);
 }
 
-void PauseMenu::draw(GLFWwindow* window, int width, int height) const {
+void PauseMenu::draw(GLFWwindow* window, int width, int height) {
     if (!paused_ || width <= 0 || height <= 0) {
         return;
+    }
+    // A moving mouse picks the row under it; a still cursor leaves keyboard selection alone.
+    double x = 0.0;
+    double y = 0.0;
+    glfwGetCursorPos(window, &x, &y);
+    // The first frame of a pause only records where the released cursor appeared.
+    const bool moved = !primeCursor_ && (x != cursorX_ || y != cursorY_);
+    primeCursor_ = false;
+    cursorX_ = x;
+    cursorY_ = y;
+    if (moved && !showingControls_) {
+        if (const int row = pauseRowAtCursor(window); row >= 0) selected_ = row;
+    }
+    if (paintedSelected_ != selected_ || paintedControls_ != showingControls_) {
+        pausePaint = {showingControls_, selected_};
+        if (const unsigned int fresh = createMenuTexture(panelWidth, panelHeight, paintPause)) {
+            if (texture_) glDeleteTextures(1, &texture_);
+            texture_ = fresh;
+            paintedSelected_ = selected_;
+            paintedControls_ = showingControls_;
+        }
     }
     drawMenu(window, width, height, texture_, false);
 }
@@ -582,10 +871,35 @@ void PauseMenu::drawDoorLight(float opacity) const {
     glUniform1f(doorLightLocation_, 0.0f);
 }
 
+void PauseMenu::drawCredits(int width, int height, float progress) {
+    if (progress <= 0.0f || width <= 0 || height <= 0) return;
+    if (!creditsTexture_) creditsTexture_ = createMenuTexture(creditsWidth, creditsHeight, paintCredits);
+    if (!creditsTexture_) return;
+    const float scale = std::min(width / 1280.0f, height / 800.0f);
+    // The last line, "thanks for playing", stops at the middle of the screen.
+    const float start = static_cast<float>(height);
+    const float stop = height * 0.5f - creditsLastLineCenter * scale;
+    // Scroll at a steady pace, then hold the final line for the last part of the roll.
+    const float y = start + (stop - start) * std::min(progress / 0.88f, 1.0f);
+
+    const OverlayState state;
+    glUseProgram(program_);
+    glBindVertexArray(vertexArray_);
+    glBindTexture(GL_TEXTURE_2D, creditsTexture_);
+    glUniform4f(panelLocation_, (width - creditsWidth * scale) * 0.5f, y, creditsWidth * scale, creditsHeight * scale);
+    glUniform1f(heightLocation_, static_cast<float>(height));
+    glUniform1f(entranceLocation_, -1.0f);
+    glUniform2f(markerLocation_, 0.0f, 0.0f);
+    glUniform1f(pauseLayerLocation_, 0.0f);
+    glUniform1f(creditsLocation_, 1.0f);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glUniform1f(creditsLocation_, 0.0f);
+}
+
 void PauseMenu::drawMenu(GLFWwindow* window, int width, int height, unsigned int texture, bool title,
                          bool quitSelected, float entrance) const {
+    (void)window;
     const Panel panel = panelFor(width, height, title);
-    const RECT* hover = title ? nullptr : buttonAtCursor(window, width, height, panel);
 
     const OverlayState state;
     glUseProgram(program_);
@@ -597,11 +911,6 @@ void PauseMenu::drawMenu(GLFWwindow* window, int width, int height, unsigned int
     glUniform1f(entranceLocation_, entrance);
     glUniform2f(markerLocation_, title ? (quitSelected ? 779.0f : 744.0f) : 0.0f,
                 quitSelected ? 853.0f : 785.0f);
-    if (hover) {
-        glUniform4f(hoverLocation_, static_cast<float>(hover->left), static_cast<float>(hover->top),
-                    static_cast<float>(hover->right), static_cast<float>(hover->bottom));
-    } else {
-        glUniform4f(hoverLocation_, 0, 0, 0, 0);
-    }
+    glUniform1f(pauseLayerLocation_, title ? 0.0f : 1.0f);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }

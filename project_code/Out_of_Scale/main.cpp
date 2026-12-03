@@ -20,6 +20,8 @@
 #include <utility>
 
 namespace {
+// White-door arrivals fade from white into the next room over this time.
+constexpr float doorRevealSeconds = 0.9f;
 constexpr char lockedTitle[] = "Out of Scale | Return the cube | E Grab/Place | WASD Move | Esc Pause";
 
 enum class Map { School, Military, Office, Home, Test, OfficeStairs, HomeSummit };
@@ -320,8 +322,7 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
             }
         });
     }
-    constexpr float revealDuration = 0.9f;
-    float revealRemaining = revealOnArrival ? revealDuration : 0.0f;
+    float revealRemaining = revealOnArrival ? doorRevealSeconds : 0.0f;
     double previous = glfwGetTime();
     while (!glfwWindowShouldClose(window)) {
         const bool wasPaused = pause.isPaused();
@@ -390,7 +391,9 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
                 scene.player.setRoomPosition(resolved, grounded);
                 auto& audio = Audio::instance();
                 if (scene.room.repriseActive()) audio.selectMusic(RoomMusic::Finale);
-                audio.setSceneMusicGain(1.0f - scene.room.endingFade());
+                // The finale music fades with the light, then returns softly under the credits.
+                audio.setSceneMusicGain(std::max(1.0f - scene.room.endingFade(),
+                                                 0.8f * std::min(scene.room.creditsProgress() / 0.08f, 1.0f)));
             } else if constexpr (std::is_same_v<Room, TestRoom>) {
                 scene.player.setHorizontalPosition(scene.room.resolveMovement(previousEye, desiredEye));
             }
@@ -413,8 +416,11 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
         if (width > 0 && height > 0) {
             drawFrame(scene.player, scene.room, width, height,
                       !pause.isPaused() && glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE);
+            if constexpr (std::is_same_v<Room, HomeRoom>) {
+                pause.drawCredits(width, height, scene.room.creditsProgress());
+            }
             if (revealRemaining > 0.0f) {
-                pause.drawDoorLight(glm::smoothstep(0.0f, revealDuration, revealRemaining));
+                pause.drawDoorLight(glm::smoothstep(0.0f, doorRevealSeconds, revealRemaining));
                 if (updating) revealRemaining = std::max(0.0f, revealRemaining - elapsed);
             }
             if (pause.isPaused()) {
@@ -449,7 +455,8 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
             showTitle = false;
             return true;
         };
-        if (!pause.showTitle(window, restoreFullscreen, selectRoom)) return 1;
+        Audio::instance().selectMusic(RoomMusic::Title);
+        if (!pause.showTitle(window, updateAudioAndRestoreFullscreen, selectRoom)) return 1;
         if (glfwWindowShouldClose(window)) return 0;
     }
     school::PreviewState schoolState;
@@ -479,8 +486,9 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
     bool throughDoor = false;
     while (!glfwWindowShouldClose(window)) {
         const bool revealOnArrival = std::exchange(throughDoor, false);
-        audio.selectMusic(activeMap == Map::Home && home.room.repriseActive()
-            ? RoomMusic::Finale : musicForMap(activeMap));
+        // The title theme carries through the opening door; the school theme starts on entry.
+        audio.selectMusic(showTitle && activeMap == Map::School ? RoomMusic::Title
+            : activeMap == Map::Home && home.room.repriseActive() ? RoomMusic::Finale : musicForMap(activeMap));
         audio.setSceneMusicGain(activeMap == Map::Home ? 1.0f - home.room.endingFade() : 1.0f);
         int result = 0;
         switch (activeMap) {
@@ -492,8 +500,18 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false) {
                 [](void* context, GLFWwindow* target) { static_cast<SchoolAudio*>(context)->frame(target); }
             };
             if (showTitle) {
-                navigation.drawEntrance = [&](int width, int height, float progress) {
-                    return pause.drawSchoolEntrance(window, width, height, progress);
+                // After crossing the title door, hold white and reveal the classroom like other doors.
+                navigation.drawEntrance = [&, revealStart = -1.0](int width, int height, float progress) mutable {
+                    if (progress < 1.0f) return pause.drawSchoolEntrance(window, width, height, progress);
+                    if (revealStart < 0.0) {
+                        pause.drawSchoolEntrance(window, width, height, progress);
+                        audio.selectMusic(RoomMusic::School);
+                        revealStart = glfwGetTime();
+                    }
+                    const float remaining = doorRevealSeconds - static_cast<float>(glfwGetTime() - revealStart);
+                    if (remaining <= 0.0f) return true;
+                    pause.drawDoorLight(glm::smoothstep(0.0f, doorRevealSeconds, remaining));
+                    return false;
                 };
                 showTitle = false;
             }

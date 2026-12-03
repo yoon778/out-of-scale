@@ -33,7 +33,7 @@ constexpr float mechanismReleaseSeconds = 0.06f;
 constexpr float mechanismDuckGain = 0.75f;
 constexpr float mechanismDuckRestoreSeconds = 0.18f;
 constexpr std::size_t maximumWaveBytes = 64u * 1024u * 1024u;
-constexpr std::array musicFiles{L"school.wav", L"military.wav", L"office.wav", L"home.wav", L"finale.wav"};
+constexpr std::array musicFiles{L"school.wav", L"military.wav", L"office.wav", L"home.wav", L"finale.wav", L"title.wav"};
 
 struct WaveData {
     WAVEFORMATEX format{};

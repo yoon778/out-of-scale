@@ -165,6 +165,13 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
+  <!-- IntDir lives under LocalAppData, which MSBuild's file tracker ignores, so the linker's
+       up-to-date check never sees rebuilt objects. Clear the link logs whenever an object is
+       newer than the executable so Visual Studio and command-line builds always relink. -->
+  <Target Name="RelinkWhenObjectsChange" BeforeTargets="Link" Inputs="@(Link)" Outputs="$(TargetPath)">
+    <Message Importance="high" Text="Objects changed; relinking $(TargetFileName)" />
+    <Delete Files="$(TLogLocation)link.read.1.tlog;$(TLogLocation)link.write.1.tlog;$(TLogLocation)link.command.1.tlog" />
+  </Target>
   <Target Name="CopySchoolArtwork" AfterTargets="Build">
     <Copy SourceFiles="$(ProjectDir)assets\title-night-corridor.png;$(ProjectDir)assets\title-entrance.wav" DestinationFolder="$(TargetDir)assets\" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ProjectDir)..\..\rooms\school\assets\art-class-still-life-v2.png" DestinationFolder="$(TargetDir)assets\" SkipUnchangedFiles="true" />
@@ -181,6 +188,7 @@
       <RoomMusic Include="$(ProjectDir)..\..\assets\audio\music\office.wav" />
       <RoomMusic Include="$(ProjectDir)..\..\assets\audio\music\home.wav" />
       <RoomMusic Include="$(ProjectDir)..\..\assets\audio\music\finale.wav" />
+      <RoomMusic Include="$(ProjectDir)..\..\assets\audio\music\title.wav" />
     </ItemGroup>
     <Copy SourceFiles="@(RoomMusic)" DestinationFolder="$(TargetDir)assets\audio\music\" SkipUnchangedFiles="true" />
   </Target>

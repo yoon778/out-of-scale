@@ -27,6 +27,7 @@ public:
     void draw(const glm::mat4& viewProjection, const glm::vec3& eye, const glm::vec3& direction) const;
     void drawEndingOverlay() const;
     float endingFade() const { return ending_.fade(); }
+    float creditsProgress() const { return ending_.creditsProgress(); }
     bool isCarrying() const { return held_ != HeldItem::None || finale_.isCarrying(); }
     bool repriseActive() const { return finale_.exitOpen(); }
 
