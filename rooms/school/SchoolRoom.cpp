@@ -86,12 +86,13 @@ constexpr const wchar_t* notebookClues[]{
     L"다 맞춘 뒤 프로젝터를",
     L"바닥 종이 쪽으로 돌려요",
 };
-constexpr const wchar_t* notebookPanelLabels[]{L"2", L"4", L"1", L"3"};
+constexpr const wchar_t* boardNumbers[]{L"1", L"2", L"3", L"4", L"5", L"6", L"7", L"8"};
+static_assert(std::size(boardNumbers) == SchoolRoom::boardStopCount);
 constexpr const wchar_t* notebookControls[]{
-    L"누른 판은 한 칸 (+1)",
-    L"오른쪽 판은 두 칸 (+2)",
-    L"4 다음 숫자는 다시 1",
-    L"끝판을 누르면 첫 판도 +2",
+    L"바라본 판만 한 칸 (+1)",
+    L"다른 판은 움직이지 않아요",
+    L"숫자는 1부터 8까지",
+    L"8 다음은 다시 1로",
 };
 constexpr float mirrorStartYaw = .10f;
 constexpr float mirrorMaxYaw = 1.32f;
@@ -441,7 +442,7 @@ void SchoolRoom::update(Camera& camera, const Input& input, float elapsed, bool 
                         glm::dot(projectorTarget, projectorRotation() * projectorTarget) >=
                             std::cos(glm::radians(projectorAimToleranceDegrees)) &&
                         boardVisibility() > .85f;
-    // Recognition needs a brief steady view. Once committed, the transition can finish while moving.
+    // Recognition only readies the E action. Once committed, formation can finish while moving.
     if (materializing_) {
         formation_ = std::min(1.0f, formation_ + dt / formationDuration);
         if (formation_ >= 1) {
@@ -450,11 +451,8 @@ void SchoolRoom::update(Camera& camera, const Input& input, float elapsed, bool 
         }
     } else if (!stairsReady_) {
         const float score = projectorAligned_ ? alignment(camera) : 0;
-        alignmentHeld_ = advanceAlignmentHold(alignmentHeld_, score, stairAlignmentThreshold, dt);
-        if (score >= stairAlignmentThreshold && alignmentHeld_ >= recognitionDuration) {
-            materializing_ = true;
-            adjustingProjector_ = false;
-        }
+        alignmentHeld_ = std::min(recognitionDuration,
+            advanceAlignmentHold(alignmentHeld_, score, stairAlignmentThreshold, dt));
     }
     if (corridor_.finished(camera))
         escaped_ = true;
@@ -469,9 +467,7 @@ glm::vec3 SchoolRoom::boardHandle(int index) const {
     return {boardX[index], 1.39f + boardShift(index), boardZ(index) + .115f};
 }
 void SchoolRoom::advanceBoards(std::array<int, 4>& positions, int index) {
-    positions[index] = (positions[index] + 1) % 4;
-    const int neighbor = (index + 1) % static_cast<int>(positions.size());
-    positions[neighbor] = (positions[neighbor] + 2) % 4;
+    positions[index] = (positions[index] + 1) % boardStopCount;
 }
 int SchoolRoom::aimedBoard(const Camera& camera) const {
     if (!camera.grounded || notebookRatio_ > 0 || adjustingProjector_ || adjustingMirror_ || materializing_ || stairsReady_)
@@ -1387,13 +1383,13 @@ void SchoolRoom::drawNotebook(Renderer& r, const Camera& camera,
     for (int i = 0; i < 4; ++i) {
         const float x = .164f - i * .04f;
         r.quad(at(x, .064f, .050f), right * (.016f * scale), up * (.026f * scale), mint * .65f);
-        r.label(notebookPanelLabels[i], at(x, .064f, .052f),
+        r.label(boardNumbers[boardGoal[i]], at(x, .064f, .052f),
                 right * (-.012f * scale), up * (.017f * scale), chalkWhite);
     }
     for (int i = 0; i < 2; ++i) {
         const float x = -.061f - i * .086f;
         r.quad(at(x, .064f, .050f), right * (.034f * scale), up * (.030f * scale), mint * .65f);
-        r.label(i == 0 ? L"+1" : L"+2", at(x, .064f, .052f),
+        r.label(i == 0 ? L"+1" : L"유지", at(x, .064f, .052f),
                 right * (-.025f * scale), up * (.018f * scale), chalkWhite);
     }
     for (int i = 0; i < 4; ++i) {
@@ -1514,19 +1510,18 @@ void SchoolRoom::scene(Renderer& r, const Camera& camera, bool reflection,
         }
 
     // The moving boards sit in a single frame. The numbered detents belong to each rail.
-    r.box({-.85f, 2.23f, -4.86f}, {5.96f, 2.98f, .11f}, timber);
+    r.box({-.85f, 2.24f, -4.86f}, {5.96f, 3.86f, .11f}, timber);
     for (float x : {-3.78f, -2.31f, -.85f, .61f, 2.08f})
-        r.box({x, 2.23f, -4.78f}, {.036f, 2.89f, .064f}, {.38f, .42f, .38f});
+        r.box({x, 2.24f, -4.78f}, {.036f, 3.77f, .064f}, {.38f, .42f, .38f});
     for (int i = 0; i < static_cast<int>(boardX.size()); ++i) {
         const float shift = boardShift(i), x = boardX[i], z = boardZ(i);
         r.box({x, 2.22f + shift, z}, {1.42f, 1.97f, .09f}, timber);
         r.box({x, 2.22f + shift, z + .055f}, {2 * boardHalf, 1.92f, .018f}, {.13f, .29f, .23f});
         r.box(boardHandle(i), {.20f, .095f, .10f}, {.40f, .45f, .40f});
         r.box({x, 3.67f, -4.27f}, {.42f, .25f, .03f}, cream * .91f);
-        const wchar_t* values[] = {L"1", L"2", L"3", L"4"};
-        r.label(values[boardPositions_[i]], {x, 3.67f, -4.25f}, {.062f, 0, 0}, {0, .083f, 0}, mint * .42f);
+        r.label(boardNumbers[boardPositions_[i]], {x, 3.67f, -4.25f}, {.062f, 0, 0}, {0, .083f, 0}, mint * .42f);
     }
-    r.box({-.85f, .71f, -4.37f}, {5.96f, .07f, .44f}, {.39f, .42f, .33f});
+    r.box({-.85f, .30f, -4.37f}, {5.96f, .07f, .44f}, {.39f, .42f, .33f});
     r.box({-2.75f, 1.25f, -4.17f}, {0.24f, 0.075f, 0.13f}, {0.27f, 0.28f, 0.24f});
     r.box({-2.3f, 1.24f, -4.16f}, {0.10f, 0.025f, 0.025f}, chalkWhite);
     r.box({-2.1f, 1.24f, -4.16f}, {0.09f, 0.025f, 0.025f}, {0.78f, 0.65f, 0.44f});
@@ -1799,7 +1794,37 @@ std::optional<AlignmentFeedback> SchoolRoom::alignmentFeedback(const Camera& cam
     }
     return corridor_.alignmentFeedback(camera);
 }
+SchoolRoom::MaterializationTarget SchoolRoom::materializationTarget(const Camera& camera) const {
+    if (notebookRatio_ > 0 || corridor_.holdingClassroomKey() || adjustingProjector_ || adjustingMirror_)
+        return MaterializationTarget::none;
+    if (!stairsReady_ && !materializing_ && projectorAligned_ && alignmentHeld_ >= recognitionDuration &&
+        alignment(camera) >= stairAlignmentThreshold)
+        return MaterializationTarget::stairs;
+    if (corridor_.materializationLabel(camera))
+        return MaterializationTarget::corridor;
+    return MaterializationTarget::none;
+}
+const wchar_t* SchoolRoom::materializationLabel(const Camera& camera) const {
+    switch (materializationTarget(camera)) {
+    case MaterializationTarget::stairs: return L"계단 실물화";
+    case MaterializationTarget::corridor: return corridor_.materializationLabel(camera);
+    default: return nullptr;
+    }
+}
+bool SchoolRoom::materialize(const Camera& camera) {
+    switch (materializationTarget(camera)) {
+    case MaterializationTarget::stairs:
+        materializing_ = true;
+        return true;
+    case MaterializationTarget::corridor:
+        return corridor_.materialize(camera);
+    default:
+        return false;
+    }
+}
 const wchar_t* SchoolRoom::interactionLabel(const Camera& camera) const {
+    if (const auto action = materializationLabel(camera))
+        return action;
     if (adjustingProjector_ || adjustingMirror_)
         return L"마침";
     if (canAdjustProjector(camera))
@@ -1840,34 +1865,34 @@ void SchoolRoom::drawNotebookPages(Renderer& r, int width, int height, float sca
     r.text(L"칠판 위 숫자", left, y + 24 * scale, 34 * scale, ink);
     r.text(L"E로 칠판 밀기", right, y + 24 * scale, 34 * scale, ink);
     r.text(L"칠판을 바라보고, 왼쪽부터", left, y + 70 * scale, 22 * scale, ink);
-    r.text(L"한 번 누르면 두 판이 움직여요", right, y + 70 * scale, 22 * scale, ink);
+    r.text(L"바라본 판만 한 칸 움직여요", right, y + 70 * scale, 22 * scale, ink);
     const wchar_t* order[]{L"첫째", L"둘째", L"셋째", L"넷째"};
     for (int i = 0; i < 4; ++i) {
         const float panelX = left + (8 + i * 96) * scale;
         r.panel(panelX, y + 142 * scale, 74 * scale, 74 * scale, timber);
         r.panel(panelX + 4 * scale, y + 146 * scale, 66 * scale, 66 * scale, mint * .65f);
         r.panel(panelX + 7 * scale, y + 96 * scale, 60 * scale, 45 * scale, rule);
-        const float numberWidth = r.textWidth(notebookPanelLabels[i], 38 * scale);
-        r.text(notebookPanelLabels[i], panelX + (74 * scale - numberWidth) * .5f,
+        const auto number = boardNumbers[boardGoal[i]];
+        const float numberWidth = r.textWidth(number, 38 * scale);
+        r.text(number, panelX + (74 * scale - numberWidth) * .5f,
                y + 96 * scale, 38 * scale, ink);
         const float labelWidth = r.textWidth(order[i], 20 * scale);
         r.text(order[i], panelX + (74 * scale - labelWidth) * .5f, y + 237 * scale, 20 * scale, ink);
     }
     for (int i = 0; i < 2; ++i) {
         const float panelX = right + (8 + i * 190) * scale;
-        const auto label = i == 0 ? L"선택한 판" : L"오른쪽 판";
+        const auto label = i == 0 ? L"선택한 판" : L"다른 판";
         const float labelWidth = r.textWidth(label, 22 * scale);
         r.text(label, panelX + (156 * scale - labelWidth) * .5f, y + 103 * scale, 22 * scale, ink);
         r.panel(panelX, y + 132 * scale, 156 * scale, 84 * scale, timber);
         r.panel(panelX + 4 * scale, y + 136 * scale, 148 * scale, 76 * scale, mint * .65f);
-        const auto amount = i == 0 ? L"+1" : L"+2";
+        const auto amount = i == 0 ? L"+1" : L"유지";
         const float amountWidth = r.textWidth(amount, 44 * scale);
         r.text(amount, panelX + (156 * scale - amountWidth) * .5f, y + 149 * scale, 44 * scale);
-        const auto example = i == 0 ? L"예: 1 → 2" : L"예: 1 → 3";
+        const auto example = i == 0 ? L"예: 1 → 2" : L"예: 3 → 3";
         const float exampleWidth = r.textWidth(example, 24 * scale);
         r.text(example, panelX + (156 * scale - exampleWidth) * .5f, y + 230 * scale, 24 * scale, ink);
     }
-    r.text(L"→", right + 166 * scale, y + 155 * scale, 28 * scale, ink);
     for (int i = 0; i < 4; ++i) {
         const float lineY = y + (282 + i * 38) * scale;
         r.text(notebookClues[i], left, lineY, 30 * scale, ink);
@@ -1929,7 +1954,7 @@ void SchoolRoom::hud(Renderer& r, const Camera& camera, int width, int height,
         const wchar_t* status = materializing_ ? L"계단이 만들어지고 있어요"
                                 : !projectorAligned_ ? L"칠판 완료 · 프로젝터 방향을 맞춰 주세요"
                                 : adjustingProjector_ ? L"투사 완료 · E로 조정을 마쳐 주세요"
-                                : L"투사 완료 · 오른쪽 통로에서 계단 그림을 바라보세요";
+                                : L"투사 완료 · 오른쪽 통로에서 그림을 맞춘 뒤 E를 누르세요";
         const float textWidth = r.textWidth(status, 23 * scale);
         const float x = (width - textWidth) * .5f;
         r.panel(x - 12 * scale, height - 60 * scale, textWidth + 24 * scale, 36 * scale,

@@ -29,6 +29,8 @@ class SchoolCorridor {
     void update(const Camera& camera, float dt);
     bool canInteract(const Camera& camera) const;
     bool interact(const Camera& camera);
+    bool materialize(const Camera& camera);
+    const wchar_t* materializationLabel(const Camera& camera) const;
     bool interactClassroom(const Camera& camera, const std::vector<Box>& world);
     const wchar_t* classroomInteractionLabel(const Camera& camera, const std::vector<Box>& world) const;
     bool holdingClassroomKey() const { return keyRatio_ > 0; }
@@ -61,6 +63,7 @@ class SchoolCorridor {
     static constexpr glm::vec3 illusionEye{14.50f, 3.45f, -10.95f};
     static constexpr glm::vec3 illusionFocus{20.45f, 3.0f, -9.90f};
     static constexpr float recognitionDuration = .55f;
+    static constexpr float bridgeRecognitionDuration = .5f;
     static constexpr float formationDuration = 1.8f;
     static constexpr float openingDuration = .9f;
     static constexpr glm::vec3 bridgeEye{23.95f, 3.45f, -10.45f};
@@ -69,6 +72,8 @@ class SchoolCorridor {
 
   private:
     friend int runTests();
+    enum class MaterializationTarget { none, doorway, bridge };
+    MaterializationTarget materializationTarget(const Camera& camera) const;
     enum class ClassroomAction { none, takeKey, dropKey, blockedKey, unlockDoor };
     struct Solid {
         glm::vec3 center, size, color;

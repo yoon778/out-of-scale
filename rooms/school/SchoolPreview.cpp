@@ -54,7 +54,7 @@ void drawSchoolControls(school::Renderer& r, int width, int height) {
     const float scale = std::min(width / 1280.f, height / 800.f);
     const float x = width / 2.f - 250 * scale, y = height / 2.f + 166 * scale;
     r.overlay(width, height);
-    r.panel(x, y, 500 * scale, 138 * scale, {.12f, .22f, .18f});
+    r.panel(x, y, 500 * scale, 164 * scale, {.12f, .22f, .18f});
     r.text(L"조작법", x + 22 * scale, y + 9 * scale, 28 * scale);
     r.text(L"WASD 이동   ·   마우스 시점   ·   E 조작   ·   Space 점프",
            x + 22 * scale, y + 43 * scale, 23 * scale);
@@ -62,10 +62,18 @@ void drawSchoolControls(school::Renderer& r, int width, int height) {
            x + 22 * scale, y + 77 * scale, 21 * scale);
     r.text(L"프로젝터와 거울의 방향은 마우스로 돌립니다.",
            x + 22 * scale, y + 104 * scale, 21 * scale);
+    r.text(L"그림을 맞춘 뒤 E를 누르면 실물화됩니다.",
+           x + 22 * scale, y + 131 * scale, 21 * scale);
 }
 void settle(Application& state, float seconds = 1.5f) {
     for (int i = 0; i < static_cast<int>(std::ceil(seconds * 120)); ++i)
         state.room.update(state.camera, {}, 1.0f / 120);
+}
+void materializeCapture(Application& state, float recognition, float formation) {
+    settle(state, recognition + .01f);
+    if (!state.room.materialize(state.camera))
+        throw std::runtime_error("Capture could not confirm materialization with E");
+    settle(state, formation);
 }
 void stageMirrorCapture(Application& state, const std::string& stage) {
     state.camera.feet = {-4.83f, 0.f, 3.80f};
@@ -95,8 +103,15 @@ void stageMirrorCapture(Application& state, const std::string& stage) {
     state.camera.face(school::Renderer::reflectPoint(
         state.room.notebookCenter(), mirror, state.room.mirrorNormal()));
 }
-void changeBoards(Application& state, bool solve) {
-    constexpr std::array presses{0, 0, 1, 1, 1, 2, 3, 3, 3};
+void changeBoards(Application& state, bool solve, int uniformStop = -1) {
+    std::vector<int> presses;
+    for (int index = 0; index < 4; ++index) {
+        const int target = uniformStop < 0 ? school::SchoolRoom::boardGoal[index] : uniformStop;
+        const int steps = (target - school::SchoolRoom::boardStart[index] +
+                          school::SchoolRoom::boardStopCount) % school::SchoolRoom::boardStopCount;
+        for (int step = 0; step < steps; ++step)
+            presses.push_back(index);
+    }
     const size_t count = solve ? presses.size() : 1;
     for (size_t i = 0; i < count; ++i) {
         int index = presses[i];
@@ -108,7 +123,7 @@ void changeBoards(Application& state, bool solve) {
         for (int frame = 0; frame < 36; ++frame)
             state.room.update(state.camera, {}, 1.f / 120);
     }
-    if (solve && !state.room.boardsReady())
+    if (solve && uniformStop < 0 && !state.room.boardsReady())
         throw std::runtime_error("Capture did not align the chalkboards");
 }
 void turnProjectorTowardsPaper(school::SchoolRoom& room, float fraction) {
@@ -152,7 +167,7 @@ void stageCapture(Application& state, const std::string& stage) {
         aimProjector(state);
         state.camera.feet = school::SchoolRoom::alignmentEye - glm::vec3(0, 1.65f, 0);
         state.camera.face(school::SchoolRoom::alignmentFocus);
-        settle(state, school::SchoolRoom::recognitionDuration + school::SchoolRoom::formationDuration + .05f);
+        materializeCapture(state, school::SchoolRoom::recognitionDuration, school::SchoolRoom::formationDuration + .05f);
         if (stage == "corridor-connection") {
             state.camera.feet = {2.9f, 1.8f, -6.1f};
             state.camera.face({3.1f, 3.4f, -9.8f});
@@ -274,11 +289,13 @@ void stageCapture(Application& state, const std::string& stage) {
                 else if (stage == "corridor-illusion-return")
                     state.camera.feet += glm::vec3(.8f, 0, .3f);
                 state.camera.face(school::SchoolCorridor::illusionFocus);
+                if (stage == "corridor-illusion-aligned")
+                    settle(state, school::SchoolCorridor::recognitionDuration + .01f);
                 if (stage == "corridor-illusion-forming") {
-                    settle(state, school::SchoolCorridor::recognitionDuration + school::SchoolCorridor::formationDuration * .5f);
+                    materializeCapture(state, school::SchoolCorridor::recognitionDuration, school::SchoolCorridor::formationDuration * .5f);
                 } else if (stage == "corridor-illusion-formed") {
-                    const int frames = static_cast<int>(std::ceil((school::SchoolCorridor::recognitionDuration +
-                                                                  school::SchoolCorridor::formationDuration + .05f) * 120));
+                    materializeCapture(state, school::SchoolCorridor::recognitionDuration, 0);
+                    const int frames = static_cast<int>(std::ceil((school::SchoolCorridor::formationDuration + .05f) * 120));
                     for (int frame = 0; frame < frames && state.room.corridorDoorFormation() < 1; ++frame)
                         state.room.update(state.camera, {}, 1.0f / 120);
                     if (state.room.corridorDoorFormation() < 1)
@@ -286,7 +303,7 @@ void stageCapture(Application& state, const std::string& stage) {
                 } else if (stage != "corridor-illusion-wrong" && stage != "corridor-illusion-partial" &&
                            stage != "corridor-illusion-aligned" && stage != "corridor-illusion-at-handle" &&
                            stage != "corridor-illusion-return") {
-                    settle(state, school::SchoolCorridor::recognitionDuration + school::SchoolCorridor::formationDuration +
+                    materializeCapture(state, school::SchoolCorridor::recognitionDuration, school::SchoolCorridor::formationDuration +
                                       school::SchoolCorridor::openingDuration + .05f);
                     if (!state.room.corridorDoorReady())
                         throw std::runtime_error("Capture could not wait for the sliding door to open");
@@ -299,13 +316,15 @@ void stageCapture(Application& state, const std::string& stage) {
                         if (stage == "corridor-bridge-wrong")
                             state.camera.feet.x -= 1.20f;
                         state.camera.face(school::SchoolCorridor::bridgeFocus);
+                        if (stage == "corridor-bridge-aligned")
+                            settle(state, school::SchoolCorridor::bridgeRecognitionDuration + .01f);
                         if (stage == "corridor-bridge-forming") {
-                            settle(state, .5f + school::SchoolCorridor::formationDuration * .5f);
+                            materializeCapture(state, school::SchoolCorridor::bridgeRecognitionDuration, school::SchoolCorridor::formationDuration * .5f);
                             state.camera.feet.x -= .5f;
                             state.camera.face(school::SchoolCorridor::bridgeFocus);
                         }
                         if (stage == "corridor-bridge-complete" || stage.rfind("corridor-stairwell", 0) == 0) {
-                            settle(state, .5f + school::SchoolCorridor::formationDuration + .05f);
+                            materializeCapture(state, school::SchoolCorridor::bridgeRecognitionDuration, school::SchoolCorridor::formationDuration + .05f);
                             if (!state.room.corridorBridgeReady())
                                 throw std::runtime_error("Capture could not form the landing grating");
                         }
@@ -392,8 +411,9 @@ void stageCapture(Application& state, const std::string& stage) {
         stageMirrorCapture(state, stage);
         if (stage == "mirror-guide" && !state.room.inspectMirror(state.camera))
             throw std::runtime_error("Capture could not read the enlarged notebook in the mirror");
-    } else if (stage == "boards-moving" || stage == "boards-aligned") {
-        changeBoards(state, stage == "boards-aligned");
+    } else if (stage == "boards-moving" || stage == "boards-aligned" || stage == "boards-low" || stage == "boards-high") {
+        const int stop = stage == "boards-low" ? 0 : stage == "boards-high" ? school::SchoolRoom::boardStopCount - 1 : -1;
+        changeBoards(state, stage != "boards-moving", stop);
         state.camera.feet = {-.8f, 0, -.95f};
         state.camera.face({-.85f, 2.1f, -4.60f});
     } else if (stage == "projector-first-turn") {
@@ -425,7 +445,7 @@ void stageCapture(Application& state, const std::string& stage) {
         if (!state.room.projectorAligned())
             throw std::runtime_error("Capture did not accept the approximate projection");
         if (stage == "approximate-complete") {
-            settle(state, school::SchoolRoom::recognitionDuration + school::SchoolRoom::formationDuration + .05f);
+            materializeCapture(state, school::SchoolRoom::recognitionDuration, school::SchoolRoom::formationDuration + .05f);
             if (!state.room.stairsReady())
                 throw std::runtime_error("Capture did not create stairs from the approximate view");
         }
@@ -434,19 +454,16 @@ void stageCapture(Application& state, const std::string& stage) {
         aimProjector(state);
         state.camera.feet = school::SchoolRoom::alignmentEye - glm::vec3(0, 1.65f, 0);
         state.camera.face(school::SchoolRoom::alignmentFocus);
-        // Aligned captures the instant before an active update recognizes the complete drawing.
-        if (stage == "recognizing" || stage.rfind("forming-", 0) == 0) {
-            const float seconds = stage == "recognizing"
-                                      ? school::SchoolRoom::recognitionDuration * .5f
-                                      : school::SchoolRoom::recognitionDuration +
-                                            (stage == "forming-start" ? .06f
-                                             : stage == "forming-middle" ? school::SchoolRoom::formationDuration * .5f
-                                                                         : school::SchoolRoom::formationDuration + .02f);
-            const int frames = static_cast<int>(std::ceil(seconds * 120));
-            for (int i = 0; i < frames; ++i)
-                state.room.update(state.camera, {}, 1.0f / 120);
-        } else if (stage != "aligned")
-            settle(state, school::SchoolRoom::recognitionDuration + school::SchoolRoom::formationDuration + .05f);
+        if (stage == "aligned") {
+            settle(state, school::SchoolRoom::recognitionDuration + .01f);
+        } else if (stage == "recognizing") {
+            settle(state, school::SchoolRoom::recognitionDuration * .5f);
+        } else {
+            const float formation = stage == "forming-start" ? .06f :
+                                    stage == "forming-middle" ? school::SchoolRoom::formationDuration * .5f :
+                                                               school::SchoolRoom::formationDuration + .05f;
+            materializeCapture(state, school::SchoolRoom::recognitionDuration, formation);
+        }
         if (stage == "overview") {
             state.camera.feet = {5.2f, 0, 7.5f};
             state.camera.face({-0.3f, 1.6f, -2.8f});
@@ -572,6 +589,8 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
             a.jump = true;
         if (key != GLFW_KEY_E)
             return;
+        if (a.room.materialize(a.camera))
+            return;
         if (a.room.toggleProjector(a.camera)) {
             if (a.room.adjustingProjector())
                 a.camera.focusOn({0.0f, 1.9f, -4.0f});
@@ -631,6 +650,8 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
                                         "mirror-guide",
                                         "boards-moving",
                                         "boards-aligned",
+                                        "boards-low",
+                                        "boards-high",
                                         "projector",
                                         "turning",
                                         "positioned",
