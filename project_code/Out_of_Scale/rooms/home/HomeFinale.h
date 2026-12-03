@@ -61,6 +61,8 @@ public:
     void update(float elapsed, glm::vec3 eye, glm::vec3 direction);
     glm::vec3 resolveMovement(glm::vec3 previous, glm::vec3 desired, bool* grounded);
 
+    enum class Memory { None, Notebook, Letter, Badge, Together };
+    Memory memoryInView(glm::vec3 eye, glm::vec3 direction) const;
     bool isCarrying() const { return held_.has_value(); }
     bool exitOpen() const { return exitOpen_; }
     bool escaped() const { return escaped_; }

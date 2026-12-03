@@ -1913,7 +1913,7 @@ void SchoolRoom::hud(Renderer& r, const Camera& camera, int width, int height,
                      const std::optional<perspective::Pose>& placement) const {
     const float scale = std::min(width / 1280.0f, height / 800.0f);
     r.overlay(width, height);
-    if (mirrorGuide_ && canReadNotebook(camera)) {
+    if (readingNotebook(camera)) {
         drawNotebookPages(r, width, height, scale);
         glEnable(GL_DEPTH_TEST);
         return;

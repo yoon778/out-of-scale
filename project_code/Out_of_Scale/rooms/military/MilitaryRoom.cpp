@@ -1107,6 +1107,10 @@ MilitaryRoom::ExitState MilitaryRoom::outpostState() const {
     return bridge_.empty() ? ExitState::OutpostReached : ExitState::BridgeReady;
 }
 
+bool MilitaryRoom::shadowReachesBank() const {
+    return std::any_of(bridge_.begin(), bridge_.end(), [](const auto& p) { return p.y >= gapFar - .01f; });
+}
+
 bool MilitaryRoom::supports(const glm::vec2& point) const {
     return onOutpostRoute(point) || containsPoint(bridge_, point);
 }

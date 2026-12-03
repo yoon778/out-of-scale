@@ -8,6 +8,7 @@
 #include "rooms/school/SchoolPreview.h"
 #include "rooms/test/TestRoom.h"
 #include "rooms/shared/RoomPassage.h"
+#include "rooms/shared/Monologue.h"
 
 #include <GL/glew.h>
 #include <GL/glfw3.h>
@@ -247,7 +248,7 @@ void drawFrame(const Player& player, const Room& room, int width, int height, bo
 }
 
 template<class Room>
-int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause, bool& remotePlay, Scene<HomeRoom>* nextHome = nullptr,
+int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause, bool& remotePlay, Monologue& story, Scene<HomeRoom>* nextHome = nullptr,
         const OfficeRoom* previousOffice = nullptr, Scene<OfficeRoom>* nextOffice = nullptr) {
     bool entranceVisible = previousOffice != nullptr;
     if (!scene.initialized) {
@@ -529,6 +530,13 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
                 } else if constexpr (std::is_same_v<Room, TestRoom>) {
                     interactionHud::draw(promptRenderer,width,height,L"");
                 }
+                if constexpr (std::is_same_v<Room,MilitaryRoom> || std::is_same_v<Room,OfficeRoom> ||
+                              std::is_same_v<Room,HomeRoom>) {
+                    if(updating) story.observe(scene.room,scene.player.eyePosition(),scene.player.viewDirection(),elapsed);
+                    if constexpr (std::is_same_v<Room,HomeRoom>) {
+                        if(!scene.room.usingComputer()) story.draw(promptRenderer,width,height);
+                    } else story.draw(promptRenderer,width,height);
+                }
             }
             if (pause.isPaused()) {
                 pause.draw(window, width, height);
@@ -595,6 +603,7 @@ int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePl
             static_cast<SchoolAudio*>(context)->pause.draw(target, width, height);
         },
     };
+    Monologue story;
     Scene<MilitaryRoom> military{Player{MilitaryRoom::spawnEye, MilitaryRoom::spawnYaw}, {}};
     Scene<OfficeRoom> office{Player{OfficeRoom::spawnEye, OfficeRoom::spawnYaw}, {}};
     Scene<HomeRoom> home{Player{HomeRoom::spawnEye, HomeRoom::spawnYaw}, {}};
@@ -608,6 +617,7 @@ int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePl
             ? RoomMusic::Finale : musicForMap(activeMap));
         audio.setSceneMusicGain(activeMap == Map::Home ? 1.0f - home.room.endingFade() : 1.0f);
         int result = 0;
+        story.changeRoom(activeMap==Map::Military,activeMap==Map::Office);
         switch (activeMap) {
         case Map::School: {
             glfwSetWindowTitle(window, "Out of Scale | School");
@@ -617,6 +627,7 @@ int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePl
                 [](void* context, GLFWwindow* target) { static_cast<SchoolAudio*>(context)->frame(target); }
             };
             bool previewError=false;
+            double storyTime=glfwGetTime();
             navigation.finishScene=[&](school::Renderer& r,int w,int h) {
                 const auto& camera=schoolState.camera;
                 const auto eye=camera.eye(),dir=camera.direction();
@@ -639,6 +650,12 @@ int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePl
                     }
                 }
                 pause.gradeScene(w,h);
+                const double now=glfwGetTime();
+                if(!pause.isPaused() && glfwGetWindowAttrib(window,GLFW_FOCUSED) && !schoolState.room.readingNotebook(camera)) {
+                    story.classroom(schoolState.room,camera,float(std::clamp(now-storyTime,0.,.05)));
+                    story.draw(r,w,h);
+                }
+                storyTime=now;
             };
             navigation.remotePlay = remotePlay;
             navigation.handleWindowShortcut = handlePlayModeShortcut;
@@ -671,7 +688,7 @@ int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePl
                 arrival && military.room.returnToBarracks()) {
                 military.player = Player{*arrival, MilitaryRoom::spawnYaw};
             }
-            result = run(window, military, activeMap, pause, remotePlay, nullptr, nullptr, officeVisited?nullptr:&office);
+            result = run(window, military, activeMap, pause, remotePlay, story, nullptr, nullptr, officeVisited?nullptr:&office);
             if(activeMap==Map::Office && !military.destination && !officeVisited) {
                 const auto d=passage::officeVector(military.player.viewDirection());
                 office.room.arriving=true;
@@ -689,7 +706,7 @@ int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePl
             [[fallthrough]];
         case Map::Office:
             officeVisited=true;
-            result = run(window, office, activeMap, pause, remotePlay, &home);
+            result = run(window, office, activeMap, pause, remotePlay, story, &home);
             if (activeMap == Map::Home && !office.destination && office.room.escaped()) {
                 const auto& road = office.room.corridor().roadPuzzles();
                 home.arrivalVelocity=road.footVelocity;
@@ -704,7 +721,7 @@ int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePl
             home.player = Player{home.room.startFinaleSummitTest(), HomeRoom::finaleSummitYaw};
             activeMap = Map::Home;
             [[fallthrough]];
-        case Map::Home: result = run(window, home, activeMap, pause, remotePlay, nullptr,
+        case Map::Home: result = run(window, home, activeMap, pause, remotePlay, story, nullptr,
                                     office.room.escaped() ? &office.room : nullptr);
             if (!result && !glfwWindowShouldClose(window) && activeMap == Map::Home && home.room.endingFade() >= 1.f) {
                 audio.selectMusic(RoomMusic::None);
@@ -712,7 +729,7 @@ int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePl
                 return backToTitle;
             }
             break;
-        case Map::Test: result = run(window, test, activeMap, pause, remotePlay); break;
+        case Map::Test: result = run(window, test, activeMap, pause, remotePlay, story); break;
         }
         if (result != 0) {
             return result;

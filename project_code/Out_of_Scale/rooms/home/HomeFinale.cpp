@@ -243,6 +243,20 @@ Room::Action Room::target(glm::vec3 eye, glm::vec3 direction, float maxDistance,
     return Action::Grab;
 }
 
+Room::Memory Room::memoryInView(glm::vec3 eye, glm::vec3 direction) const {
+    std::size_t index{};
+    if (held_) index = *held_;
+    else if (target(eye, direction, 5.f, index) != Action::Grab) return Memory::None;
+    const auto& entry = catalog::entries[index];
+    if (std::holds_alternative<catalog::Notebook>(entry.model)) return Memory::Notebook;
+    switch (entry.bookmark) {
+    case catalog::Bookmark::Envelope: return Memory::Letter;
+    case catalog::Bookmark::Badge: return Memory::Badge;
+    case catalog::Bookmark::Together: return Memory::Together;
+    default: return Memory::None;
+    }
+}
+
 const wchar_t* Room::interactionLabel(glm::vec3 eye,glm::vec3 direction,float maxDistance) const {
     std::size_t index{};
     switch(target(eye,direction,maxDistance,index)) {

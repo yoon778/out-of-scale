@@ -295,7 +295,7 @@ public:
             return L"A/D 또는 마우스 좌우 · 손잡이 돌리기     E · 놓기";
         }
         if(stage==Stage::Desk) {
-            if(!onFoot) return L"E · 책상 위에 내리기";
+            if(!onFoot) return L"E · 하차";
             if(atHandle()) return L"E · 현관문 열기";
             if(aims(door(),3.f)) return L"E · 탑승";
             return L"";

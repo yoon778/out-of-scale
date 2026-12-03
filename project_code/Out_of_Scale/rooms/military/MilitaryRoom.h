@@ -20,6 +20,11 @@ public:
     void scroll(double yOffset);
     std::optional<glm::vec3> barracksArrivalEye() const;
     bool returnToBarracks();
+    bool seesMoon(glm::vec3 eye, glm::vec3 direction) const {
+        return !inBarracks() && !placedMoon_ && !moonHeld_ && moonTarget(eye,direction);
+    }
+    bool handlingMoon() const { return moonHeld_ || placedMoon_.has_value(); }
+    bool shadowReachesBank() const;
     glm::vec3 resolveMovement(const glm::vec3& previous, const glm::vec3& desired,
                               const glm::vec3& facing = {1.0f, 0.0f, 0.0f}, bool* grounded = nullptr);
     ExitState exitState() const;
