@@ -288,6 +288,15 @@ void SchoolCorridor::build() {
         detail({23.545f, .78f, z}, {3.31f, 1.56f, .2f}, plaster);
     }
     floor(21.99f, 25.1f, gapFar - .72f, gapFar);
+    // The low service duct leaves 2.1 m headroom over the grating. Without
+    // it a 4 m/s jump clears the entire missing span, even from the side rail.
+    solid({23.545f,4.20f,-13.45f},{3.11f,.60f,2.90f},{.44f,.50f,.48f});
+    for(float z:{-12.04f,-13.45f,-14.86f}) {
+        detail({23.545f,3.897f,z},{3.11f,.018f,.055f},metal);
+        for(float side:{22.13f,24.96f})
+            detail({side,4.76f,z},{.04f,.52f,.05f},metal);
+    }
+    detail({23.545f,3.891f,-13.45f},{1.52f,.025f,.15f},{.96f,.93f,.79f});
     // Return stairs serve the inspection level, without providing a route up the far wall.
     for (int i = 0; i < 6; ++i) {
         const float top = floorHeight - (i + 1) * .30f;
@@ -1314,7 +1323,7 @@ void SchoolCorridor::draw(Renderer& r) const {
             r.box(leaf + glm::vec3{0, .32f, .035f}, {.64f, 1.30f, .014f}, {.55f, .66f, .64f});
             r.box(leaf + glm::vec3{-side * .30f, -.02f, .058f}, {.030f, .28f, .05f}, metal);
         }
-        r.quad({lobbyX, 1.85f, lobbyThresholdZ - .06f}, {.80f, 0, 0}, {0, 1.25f, 0}, {1.50f, 1.46f, 1.39f});
+        r.quad({lobbyX, 1.75f, lobbyThresholdZ - .06f}, {.80f, 0, 0}, {0, 1.15f, 0}, {.58f, .60f, .55f});
     }
     r.box({3.95f, 3.45f, -11.47f}, {1.7f, 1.35f, .07f}, wood);
     r.box({3.95f, 3.45f, -11.42f}, {1.58f, 1.23f, .015f}, {.73f, .68f, .54f});

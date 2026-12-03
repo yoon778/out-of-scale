@@ -13,6 +13,8 @@ public:
 
     MilitaryRoom();
     bool initialize();
+    float gateProgress() const { return dischargeDoorProgress_; }
+    const wchar_t* interactionLabel(const glm::vec3& eye, const glm::vec3& direction) const;
     void interact(const glm::vec3& eye, const glm::vec3& direction);
     void update(float elapsed, const glm::vec3& playerEye);
     void scroll(double yOffset);
@@ -49,6 +51,8 @@ private:
     void drawBarracks(const glm::vec3& eye, const glm::vec3& direction) const;
     void drawEquipmentPuzzle() const;
     void drawObject(std::size_t index, const perspective::Pose& pose, const glm::vec3& tint) const;
+    std::optional<std::size_t> pickupTarget(const glm::vec3&, const glm::vec3&) const;
+    bool moonTarget(const glm::vec3&, const glm::vec3&) const;
     void interactMoon(const glm::vec3& eye, const glm::vec3& direction);
     perspective::Pose carriedMoonPose(const glm::vec3& eye, const glm::vec3& direction) const;
     bool canPlaceMoon(const perspective::Pose& pose) const;

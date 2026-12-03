@@ -1,4 +1,5 @@
 #pragma once
+#include "../shared/InteractionHud.h"
 #include "OfficeDeskScene.h"
 #include "../shared/QuadMesh.h"
 
@@ -621,11 +622,7 @@ inline void draw(const glm::mat4& projection,const OfficeRoadPuzzles& p,const Bo
     officeCar::drawCar(vp,eye,47,boxes,hud,&model,p.doorAngle(),framing,wheel);
     officeDesk::reach(vp,p,hud);
     if(width>0 && height>0) {
-        hud.overlay(width,height);
-        if(p.parked())hud.panel(width*.5f-1.5f,height*.5f-1.5f,3,3,{.9f,.88f,.75f});
-        const auto prompt=p.prompt();const float size=std::max(16.f,height*.026f);
-        if(prompt[0])hud.text(prompt,(width-hud.textWidth(prompt,size))*.5f,height*.9f,size);
-        hud.flush();glEnable(GL_DEPTH_TEST);
+        interactionHud::draw(hud,width,height,p.prompt(),p.parked());
     }
 }
 }

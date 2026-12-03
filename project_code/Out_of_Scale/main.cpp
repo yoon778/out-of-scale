@@ -7,6 +7,7 @@
 #include "rooms/office/OfficeRoom.h"
 #include "rooms/school/SchoolPreview.h"
 #include "rooms/test/TestRoom.h"
+#include "rooms/shared/RoomPassage.h"
 
 #include <GL/glew.h>
 #include <GL/glfw3.h>
@@ -125,6 +126,11 @@ struct SchoolAudio {
     const school::PreviewState& scene;
     MovementAudio movement;
     std::optional<bool> carryingBeforeE;
+    unsigned formed=0;
+    unsigned formations() const {
+        const auto& r=scene.room;
+        return unsigned(r.stairsReady())+unsigned(r.corridorDoorReady())+unsigned(r.corridorBridgeReady());
+    }
 
     void flushCarry() {
         if (carryingBeforeE.has_value()) {
@@ -144,6 +150,7 @@ struct SchoolAudio {
 
     void reset() {
         carryingBeforeE.reset();
+        formed=formations();
         movement.reset(scene.camera.feet, scene.camera.grounded);
     }
 
@@ -152,6 +159,8 @@ struct SchoolAudio {
             reset();
         } else {
             flushCarry();
+            if(formations()>formed) Audio::instance().playDoorFitClick();
+            formed=formations();
             playMovement(movement.sample(scene.camera.feet, scene.camera.grounded));
         }
     }
@@ -201,6 +210,7 @@ struct Scene {
     double carMouseX=0,carMouseY=0;
     bool carMouseSample=false;
     bool remotePlay=false, dragging=false;
+    glm::vec3 arrivalVelocity{};
 };
 
 template<class Room>
@@ -221,40 +231,24 @@ void updatePauseCursor(GLFWwindow* window, Scene<Room>& scene, bool wasPaused) {
     }
 }
 
-void drawAimDot(int width, int height) {
-    glEnable(GL_SCISSOR_TEST);
-    glScissor(width / 2 - 3, height / 2 - 3, 7, 7);
-    glClearColor(0.06f, 0.08f, 0.11f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    glScissor(width / 2 - 2, height / 2 - 2, 5, 5);
-    glClearColor(0.96f, 0.97f, 0.98f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    glDisable(GL_SCISSOR_TEST);
-}
-
 template<class Room>
 void drawFrame(const Player& player, const Room& room, int width, int height, bool showInteraction = true) {
     glViewport(0, 0, width, height);
     glClearColor(0.12f, 0.18f, 0.25f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     const glm::mat4 projection = glm::perspective(
-        glm::radians(68.0f), static_cast<float>(width) / static_cast<float>(height), 0.05f, 600.0f);
+        glm::radians(firstPerson::fov), static_cast<float>(width) / static_cast<float>(height), 0.05f, 600.0f);
     if constexpr (std::is_same_v<Room, OfficeRoom>) {
         room.draw(projection * player.view(), player.eyePosition(), player.viewDirection(),
                   showInteraction ? width : 0, height);
-        if (room.inspectingWindow()) return;
     } else {
         room.draw(projection * player.view(), player.eyePosition(), player.viewDirection());
-    }
-    drawAimDot(width, height);
-    if constexpr (std::is_same_v<Room, HomeRoom>) {
-        room.drawEndingOverlay();
     }
 }
 
 template<class Room>
 int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause, bool& remotePlay, Scene<HomeRoom>* nextHome = nullptr,
-        const OfficeRoom* previousOffice = nullptr, bool revealOnArrival = false) {
+        const OfficeRoom* previousOffice = nullptr, Scene<OfficeRoom>* nextOffice = nullptr) {
     bool entranceVisible = previousOffice != nullptr;
     if (!scene.initialized) {
         if (!scene.room.initialize()) {
@@ -270,6 +264,7 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
     MovementAudio movement;
     movement.reset(scene.player.eyePosition(), scene.player.isGrounded());
     updatePauseCursor(window,scene,pause.isPaused());
+    scene.player.continueWalking(std::exchange(scene.arrivalVelocity,glm::vec3{}));
     const auto titleForRoom = [&scene] {
         if constexpr (std::is_same_v<Room, OfficeRoom>) {
             return scene.room.title();
@@ -371,8 +366,21 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
             }
         });
     }
-    constexpr float revealDuration = 0.9f;
-    float revealRemaining = revealOnArrival ? revealDuration : 0.0f;
+    school::Renderer promptRenderer;
+    if (!promptRenderer.initializeOverlay()) return 1;
+    const auto formations=[&]() -> int {
+        if constexpr (std::is_same_v<Room,OfficeRoom>) {
+            const auto& c=scene.room.corridor();
+            const auto& road=c.roadPuzzles();
+            return int(c.traffic().formation>=1.f)+int(road.bridgeForm>=1.f)+int(road.roadForm>=1.f);
+        } else if constexpr (std::is_same_v<Room,MilitaryRoom>) {
+            return int(scene.room.exitState()==MilitaryRoom::ExitState::BridgeReady);
+        } else if constexpr (std::is_same_v<Room,HomeRoom>) {
+            return int(scene.room.repriseActive());
+        }
+        return 0;
+    };
+    int formed=formations();
     double previous = glfwGetTime();
     while (!glfwWindowShouldClose(window)) {
         const bool wasPaused = pause.isPaused();
@@ -401,11 +409,6 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
         const bool updating = !wasPaused && !pause.isPaused();
         if (updating) {
             const glm::vec3 previousEye = scene.player.eyePosition();
-            if constexpr (std::is_same_v<Room, OfficeRoom>) {
-                const bool shift = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS ||
-                                   glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS;
-                scene.player.setSprinting(shift && !scene.room.inspectingWindow());
-            }
             scene.player.update(window, elapsed, Room::halfSize,
                                 std::is_same_v<Room, MilitaryRoom> || std::is_same_v<Room, HomeRoom> || std::is_same_v<Room, OfficeRoom>);
             const glm::vec3 desiredEye = scene.player.eyePosition();
@@ -446,8 +449,17 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
                 scene.player.setHorizontalPosition(scene.room.resolveMovement(previousEye, desiredEye));
             }
         }
+        if(formations()>formed && updating) Audio::instance().playDoorFitClick();
+        formed=formations();
         const bool playRoomAudio = updating && glfwGetWindowAttrib(window, GLFW_FOCUSED);
-        if (playRoomAudio) {
+        if constexpr (std::is_same_v<Room,OfficeRoom>) {
+            const auto& road=scene.room.corridor().roadPuzzles();
+            if(scene.room.carControls()) {
+                if(playRoomAudio && road.onFoot && road.boarding<=0) playMovement(movement.sample(road.foot,true));
+                else movement.reset(road.foot,true);
+            } else if(playRoomAudio) playMovement(movement.sample(scene.player.eyePosition(),scene.player.isGrounded()));
+            else movement.reset(scene.player.eyePosition(),scene.player.isGrounded());
+        } else if (playRoomAudio) {
             playMovement(movement.sample(scene.player.eyePosition(), scene.player.isGrounded()));
         } else {
             movement.reset(scene.player.eyePosition(), scene.player.isGrounded());
@@ -462,8 +474,32 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
         int height = 0;
         glfwGetFramebufferSize(window, &width, &height);
         if (width > 0 && height > 0) {
-            drawFrame(scene.player, scene.room, width, height,
-                      !pause.isPaused() && glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE);
+            const auto eye=scene.player.eyePosition(), dir=scene.player.viewDirection();
+            const bool showUI=!pause.isPaused() && glfwGetWindowAttrib(window,GLFW_FOCUSED);
+            if constexpr (std::is_same_v<Room, OfficeRoom>) {
+                if (scene.room.arriving) {
+                    glViewport(0,0,width,height);
+                    glClearColor(.59f,.70f,.75f,1);
+                    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+                    passage::commute(promptRenderer,scene.room,eye,dir,width,height);
+                    if(showUI) interactionHud::draw(promptRenderer,width,height,L"");
+                } else drawFrame(scene.player,scene.room,width,height,showUI);
+            } else drawFrame(scene.player,scene.room,width,height,showUI);
+            if constexpr (std::is_same_v<Room,MilitaryRoom>) {
+                const float opening=glm::smoothstep(0.f,1.f,scene.room.gateProgress());
+                if(nextOffice && opening>0 && !nextOffice->room.escaped() && nextOffice->room.phase()==OfficeRoom::Phase::Day &&
+                   eye.z<passage::gate.z && eye.z>passage::gate.z-6.f && dir.z>-.1f) {
+                    if(!nextOffice->initialized) {
+                        if(!nextOffice->room.initialize()) return 1;
+                        nextOffice->initialized=true;
+                    }
+                    const auto to=passage::walkway+passage::officeVector(eye-passage::gate);
+                    passage::opening(promptRenderer,passage::view(eye,dir,width,height),eye,
+                        {passage::gate.x,1.16f*opening,passage::gate.z+.03f},.705f,1.16f*opening,[&] {
+                            passage::commute(promptRenderer,nextOffice->room,to,passage::officeVector(dir),width,height);
+                        });
+                }
+            }
             if constexpr (std::is_same_v<Room, OfficeRoom>) {
                 if (nextHome && scene.room.carControls() && scene.room.corridor().roadPuzzles().billboardOpen) {
                     if (!nextHome->initialized) {
@@ -475,7 +511,7 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
                         Audio::instance().selectMusic(RoomMusic::Home);
                 }
             } else if constexpr (std::is_same_v<Room, HomeRoom>) {
-                if (previousOffice) {
+                if (previousOffice && scene.room.exitState() != HomeRoom::ExitState::Escaped) {
                     const auto eye = scene.player.eyePosition();
                     if (eye.z < HomeRoom::spawnEye.z - 2.f && scene.player.viewDirection().z < 0)
                         entranceVisible = false;
@@ -483,14 +519,30 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
                     previousOffice->drawDeskFromHome(projection * scene.player.view(), eye, HomeRoom::spawnEye, entranceVisible);
                 }
             }
-            if (revealRemaining > 0.0f) {
-                pause.drawDoorLight(glm::smoothstep(0.0f, revealDuration, revealRemaining));
-                if (updating) revealRemaining = std::max(0.0f, revealRemaining - elapsed);
+            pause.gradeScene(width,height);
+            if constexpr (std::is_same_v<Room,HomeRoom>) scene.room.drawEndingOverlay();
+            if (!pause.isPaused() && glfwGetWindowAttrib(window,GLFW_FOCUSED)) {
+                if constexpr (std::is_same_v<Room, MilitaryRoom> || std::is_same_v<Room, HomeRoom>) {
+                    if (scene.room.exitState()!=Room::ExitState::Escaped)
+                        interactionHud::draw(promptRenderer,width,height,scene.room.interactionLabel(
+                            scene.player.eyePosition(),scene.player.viewDirection()));
+                } else if constexpr (std::is_same_v<Room, TestRoom>) {
+                    interactionHud::draw(promptRenderer,width,height,L"");
+                }
             }
             if (pause.isPaused()) {
                 pause.draw(window, width, height);
+                using Area=interactionHud::Area;
+                if constexpr (std::is_same_v<Room,OfficeRoom>)
+                    interactionHud::controls(promptRenderer,width,height,scene.remotePlay,scene.room.carControls()?Area::Road:Area::Office);
+                if constexpr (std::is_same_v<Room,MilitaryRoom> || std::is_same_v<Room,HomeRoom>)
+                    interactionHud::controls(promptRenderer,width,height,scene.remotePlay,
+                                             std::is_same_v<Room,HomeRoom>?Area::Home:Area::Military);
             }
             glfwSwapBuffers(window);
+            if constexpr (std::is_same_v<Room, HomeRoom>) {
+                if (!pause.isPaused() && scene.room.endingFade() >= 1.f) break;
+            }
         } else {
             glfwWaitEventsTimeout(0.05);
         }
@@ -507,12 +559,15 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
     return 0;
 }
 
-int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false, bool remotePlay = false) {
+// A return to the title destroys all four scenes before constructing a fresh game.
+constexpr int backToTitle = 2;
+int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePlay) {
     PauseMenu pause;
     if (!pause.initialize()) {
         return 1;
     }
     if (showTitle) {
+        glfwSetWindowTitle(window, "Out of Scale");
         const auto selectRoom = [&](int key) {
             if (handlePlayModeShortcut(window, key, remotePlay)) return false;
             const auto destination = mapForKey(key);
@@ -547,9 +602,8 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false, bool remo
 
     glEnable(GL_DEPTH_TEST);
     auto& audio = Audio::instance();
-    bool throughDoor = false;
+    bool officeVisited = false;
     while (!glfwWindowShouldClose(window)) {
-        const bool revealOnArrival = std::exchange(throughDoor, false);
         audio.selectMusic(activeMap == Map::Home && home.room.repriseActive()
             ? RoomMusic::Finale : musicForMap(activeMap));
         audio.setSceneMusicGain(activeMap == Map::Home ? 1.0f - home.room.endingFade() : 1.0f);
@@ -562,6 +616,30 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false, bool remo
                 0, updateAudioAndFitWindow, &schoolPause, &schoolAudio,
                 [](void* context, GLFWwindow* target) { static_cast<SchoolAudio*>(context)->frame(target); }
             };
+            bool previewError=false;
+            navigation.finishScene=[&](school::Renderer& r,int w,int h) {
+                const auto& camera=schoolState.camera;
+                const auto eye=camera.eye(),dir=camera.direction();
+                const auto offset=eye-passage::schoolExit;
+                if(schoolState.room.lobbyOpening()>0 && offset.z>0 && offset.z<4.f &&
+                   std::abs(offset.x)<3.f && dir.z<.1f && !schoolState.room.escaped()) {
+                    if(!military.initialized) {
+                        military.initialized=military.room.initialize();
+                        if(!military.initialized) { previewError=true;glfwSetWindowShouldClose(window,GLFW_TRUE);return; }
+                    }
+                    if(const auto arrival=military.room.barracksArrivalEye()) {
+                        const auto to=*arrival+passage::barracksVector(offset);
+                        const auto forward=passage::barracksVector(dir);
+                        passage::opening(r,passage::view(eye,dir,w,h,50.f),eye,
+                            {23.55f,1.75f,-21.26f},.80f,1.15f,[&] {
+                                const auto vp=passage::view(to,forward,w,h);
+                                military.room.draw(passage::cut(vp,{1,0,0,-arrival->x}),to,forward);
+                            });
+                        interactionHud::draw(r,w,h,L"");
+                    }
+                }
+                pause.gradeScene(w,h);
+            };
             navigation.remotePlay = remotePlay;
             navigation.handleWindowShortcut = handlePlayModeShortcut;
             if (showTitle) {
@@ -571,6 +649,7 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false, bool remo
                 showTitle = false;
             }
             result = school::runPreview(window, schoolState, {}, &navigation);
+            if(previewError) return 1;
             remotePlay = navigation.remotePlay;
             if (const auto map = mapForKey(navigation.requestedKey)) {
                 activeMap = *map;
@@ -579,9 +658,10 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false, bool remo
                 // Reset only the arrival pose; keep the military puzzle state on revisits.
                 if (const auto arrival = military.room.barracksArrivalEye()) {
                     military.room.returnToBarracks();
-                    military.player = Player{*arrival, MilitaryRoom::spawnYaw};
+                    const auto& cam=schoolState.camera;
+                    military.player = Player{*arrival,MilitaryRoom::spawnYaw+cam.yaw,cam.pitch};
+                    military.arrivalVelocity=passage::barracksVector(navigation.exitVelocity);
                     activeMap = Map::Military;
-                    throughDoor = true;
                 }
             }
             break;
@@ -591,19 +671,28 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false, bool remo
                 arrival && military.room.returnToBarracks()) {
                 military.player = Player{*arrival, MilitaryRoom::spawnYaw};
             }
-            result = run(window, military, activeMap, pause, remotePlay, nullptr, nullptr, revealOnArrival);
-            throughDoor = activeMap == Map::Office && !military.destination;
+            result = run(window, military, activeMap, pause, remotePlay, nullptr, nullptr, officeVisited?nullptr:&office);
+            if(activeMap==Map::Office && !military.destination && !officeVisited) {
+                const auto d=passage::officeVector(military.player.viewDirection());
+                office.room.arriving=true;
+                office.arrivalVelocity=passage::officeVector(military.player.walkingVelocity());
+                office.player=Player{passage::walkway+passage::officeVector(military.player.eyePosition()-passage::gate),
+                                     std::atan2(d.x,-d.z),std::asin(glm::clamp(d.y,-1.f,1.f))};
+            }
             break;
         case Map::OfficeStairs:
         case Map::OfficeRoad:
+            office.room.arriving=false;
             office.player = Player{activeMap == Map::OfficeRoad ? office.room.startRoadTest() : office.room.startStairTest(),
                                    OfficeRoom::spawnYaw};
             activeMap = Map::Office;
             [[fallthrough]];
         case Map::Office:
-            result = run(window, office, activeMap, pause, remotePlay, &home, nullptr, revealOnArrival);
+            officeVisited=true;
+            result = run(window, office, activeMap, pause, remotePlay, &home);
             if (activeMap == Map::Home && !office.destination && office.room.escaped()) {
                 const auto& road = office.room.corridor().roadPuzzles();
+                home.arrivalVelocity=road.footVelocity;
                 home.player = Player{HomeRoom::spawnEye + (road.eye() - road.homeThreshold), road.lookYaw, road.lookPitch};
             }
             break;
@@ -616,22 +705,17 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false, bool remo
             activeMap = Map::Home;
             [[fallthrough]];
         case Map::Home: result = run(window, home, activeMap, pause, remotePlay, nullptr,
-                                    office.room.escaped() ? &office.room : nullptr); break;
+                                    office.room.escaped() ? &office.room : nullptr);
+            if (!result && !glfwWindowShouldClose(window) && activeMap == Map::Home && home.room.endingFade() >= 1.f) {
+                audio.selectMusic(RoomMusic::None);
+                if (!pause.showEnding(window, updateAudioAndFitWindow)) return 1;
+                return backToTitle;
+            }
+            break;
         case Map::Test: result = run(window, test, activeMap, pause, remotePlay); break;
         }
         if (result != 0) {
             return result;
-        }
-        // Keep the doorway white while the next room prepares its first frame.
-        if (throughDoor) {
-            int width, height;
-            glfwGetFramebufferSize(window, &width, &height);
-            if (width > 0 && height > 0) {
-                constexpr GLfloat white[]{1.0f, 1.0f, 1.0f, 1.0f};
-                glDisable(GL_SCISSOR_TEST);
-                glClearBufferfv(GL_COLOR, 0, white);
-                glfwSwapBuffers(window);
-            }
         }
         if (pause.isPaused() && !glfwWindowShouldClose(window)) {
             pause.setPaused(false);
@@ -639,6 +723,16 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false, bool remo
         }
     }
     return 0;
+}
+
+int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false, bool remotePlay = false) {
+    for (;;) {
+        const int result = runSession(window, activeMap, showTitle, remotePlay);
+        if (result != backToTitle) return result;
+        if (glfwWindowShouldClose(window)) return 0;
+        activeMap = Map::School;
+        showTitle = true;
+    }
 }
 }
 

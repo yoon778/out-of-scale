@@ -1,4 +1,5 @@
 #pragma once
+#include "../shared/FirstPerson.h"
 #include "OfficeTrafficPuzzle.h"
 
 class OfficeRoadPuzzles {
@@ -67,6 +68,7 @@ public:
     static constexpr float billboardStopZ=posterOriginZ-parkingOffset,bridgeTravel=bridgeStopZ-billboardStopZ;
     float travel=0,lookYaw=0,lookPitch=0,boarding=0,driveTime=0;
     glm::vec3 boardingFrom{0},boardingTo{0};
+    glm::vec3 footVelocity{};
     glm::vec3 foot{-28.5f,-40,bridgeStopZ+6.f};
     float homeDoorAngle() const {
         return glm::half_pi<float>()*glm::smoothstep(.18f,1.f,doorTime);
@@ -202,7 +204,7 @@ public:
             return;
         }
         if(!onFoot) {
-            boardingFrom=eye();onFoot=true;foot=carEye()+glm::vec3(2.5f,0,-.42f);boardingTo=foot;boarding=.65f;return;
+            boardingFrom=eye();footVelocity={};onFoot=true;foot=carEye()+glm::vec3(2.5f,0,-.42f);boardingTo=foot;boarding=.65f;return;
         }
         if(atHandle()) {homeOpening=true;return;}
         if(aims(door(),3.f)){
@@ -214,8 +216,8 @@ public:
     }
     void look(float dx,float dy) {
         if(boarding>0) return;
-        if(heldControl!=Control::None) turnHandle(dx*.0025f);
-        else {lookYaw=std::remainder(lookYaw+dx*.0025f,glm::two_pi<float>());lookPitch=glm::clamp(lookPitch-dy*.0025f,-1.2f,1.2f);}
+        if(heldControl!=Control::None) turnHandle(dx*firstPerson::sensitivity);
+        else {lookYaw=std::remainder(lookYaw+dx*firstPerson::sensitivity,glm::two_pi<float>());lookPitch=glm::clamp(lookPitch-dy*firstPerson::sensitivity,-firstPerson::pitchLimit,firstPerson::pitchLimit);}
     }
     void update(float dt,float forward,float side) {
         if(!started || finished() || dt<=0) return;
@@ -239,13 +241,18 @@ public:
                 lookYaw+=std::remainder(std::atan2(target.x,-target.z)-lookYaw,glm::two_pi<float>())*blend;
                 lookPitch=glm::mix(lookPitch,std::asin(target.y),blend);
                 const float rate=glm::mix(.12f,.68f,glm::smoothstep(.03f,.23f,std::abs(boardAngle)));
+                footVelocity={};
                 turnHandle(side*rate*dt);
                 return;
             }
             auto move=glm::vec3(std::sin(lookYaw)*forward+std::cos(lookYaw)*side,0,-std::cos(lookYaw)*forward+std::sin(lookYaw)*side);
-            if(glm::length(move)>1)move=glm::normalize(move);
-            move*=(stage==Stage::Desk?glm::mix(4.f,3.2f,glm::smoothstep(0.f,4.f,foot.z-homeThreshold.z)):3.2f)*dt;
-            for(int axis:{0,2}){auto next=foot;next[axis]+=move[axis];if(footClear(next))foot=next;}
+            move=firstPerson::walk(footVelocity,move,dt);
+            for(int axis:{0,2}) {
+                auto next=foot;
+                next[axis]+=move[axis];
+                if(footClear(next)) foot=next;
+                else footVelocity[axis]=0.f;
+            }
             if(stage==Stage::Desk) {
                 foot.y=walkHeight(foot);
                 if(foot.z<=homeThreshold.z+.06f && doorTime>=1.f) stage=Stage::Complete;
@@ -300,6 +307,6 @@ public:
         if(crankInReach()) return L"E · 광고판 크랭크 잡기";
         if(!ready && bridgeAligned()) return L"E · 이어진 다리 실물화";
         if(ready) return L"차로 돌아가세요";
-        return stage==Stage::Bridge?L"수로 옆 점검로에서 끊어진 차선과 난간을 겹쳐 보세요":L"보도 끝 손잡이를 돌려 도로와 그림 속 차선을 이으세요";
+        return L"";
     }
 };

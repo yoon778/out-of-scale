@@ -54,6 +54,7 @@ struct Prop {
 class Room {
 public:
     Room();
+    const wchar_t* interactionLabel(glm::vec3 eye, glm::vec3 direction, float maxDistance = 28.f) const;
     bool interact(glm::vec3 eye, glm::vec3 direction, float maxDistance = 28.0f);
     void scroll(double yOffset);
     void rotate();
@@ -75,6 +76,8 @@ private:
         std::optional<Box> box;
     };
 
+    enum class Action { None, Door, Grab, Place };
+    Action target(glm::vec3 eye, glm::vec3 direction, float maxDistance, std::size_t& index) const;
     SightHit sight(glm::vec3 eye, glm::vec3 direction, float limit) const;
     std::optional<Prop> placement(glm::vec3 eye, glm::vec3 direction) const;
     bool placeable(const Prop& prop, glm::vec3 eye) const;

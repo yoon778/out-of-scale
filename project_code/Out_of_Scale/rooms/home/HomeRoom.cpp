@@ -484,7 +484,7 @@ void HomeRoom::updatePortables(float elapsed, const glm::vec3& eye, const glm::v
     }
 }
 
-bool HomeRoom::grabPortable(const glm::vec3& eye, const glm::vec3& direction) {
+int HomeRoom::portableTarget(const glm::vec3& eye, const glm::vec3& direction) const {
     float nearest = visibleRange(eye, direction, reach) + .001f;
     int found = -1;
     for (int index = 0; index < static_cast<int>(portable_.size()); ++index) {
@@ -497,6 +497,11 @@ bool HomeRoom::grabPortable(const glm::vec3& eye, const glm::vec3& direction) {
             nearest = *hit;
         }
     }
+    return found;
+}
+
+bool HomeRoom::grabPortable(const glm::vec3& eye, const glm::vec3& direction) {
+    const int found=portableTarget(eye,direction);
     if (found < 0) return false;
     heldPortable_ = found;
     held_ = HeldItem::Portable;
@@ -742,6 +747,40 @@ float HomeRoom::visibleRange(const glm::vec3& eye, const glm::vec3& direction, f
         if (hit) maxDistance = std::min(maxDistance,*hit);
     }
     return maxDistance;
+}
+
+const wchar_t* HomeRoom::interactionLabel(const glm::vec3& eye,const glm::vec3& direction) const {
+    if (finale_.escaped()) return L"";
+    if (finale_.isCarrying() || (cabinetOpen_ && held_==HeldItem::None && eye.z>=home_finale::frontZ))
+        return finale_.interactionLabel(eye,direction);
+    const float limit=visibleRange(eye,direction,reach);
+    if (cabinetOpen_ && held_==HeldItem::None && eye.z>=home_finale::entranceZ) {
+        const auto label=finale_.interactionLabel(eye,direction,limit);
+        if (*label) return label;
+    }
+    if (held_==HeldItem::Portable && heldPortable_>=0) {
+        if (heldPortable_==socketObject && !socketInstalled_ && aimsAt(eye,direction,cabinetFront,limit))
+            return L"E · 끼우기";
+        if (heldPortable_==completeKeyObject && socketInstalled_ &&
+            aimsAt(eye,direction,{portable_[socketObject].center,{.28f,.36f,.10f}},limit)) return L"E · 열쇠 꽂기";
+        return carriedPortable(heldPortable_,eye,direction) || portableFits(heldPortable_,portable_[heldPortable_],eye)
+            ? L"E · 놓기" : L"! 놓을 공간이 없어요";
+    }
+    if (held_!=HeldItem::None) return L"E · 놓기";
+    if (computerCube_) {
+        const auto t=cubeRay(eye,direction,computerCube_->center,computerCube_->edge,computerCube_->yaw);
+        if (t && *t<=limit) return L"E · 집기";
+    }
+    if (keyPiece_) {
+        const auto t=keyRay(eye,direction,keyPiece_->center,keyPiece_->yaw);
+        if (t && *t<=limit) return L"E · 집기";
+    }
+    if (!portable_[socketObject].active) {
+        const auto t=home_picture::hiddenKeyholeHit(eye,direction,reach);
+        if(t && *t<=limit && carriedPortable(socketObject,eye,direction)) return L"E · 집기";
+    }
+    if (computerUv(eye,direction)) return L"E · 클릭";
+    return portableTarget(eye,direction)>=0 ? L"E · 집기" : L"";
 }
 
 void HomeRoom::interact(const glm::vec3& eye, const glm::vec3& direction) {

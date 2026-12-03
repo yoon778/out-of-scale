@@ -71,6 +71,7 @@ class SchoolRoom {
     bool stairsReady() const { return stairsReady_; }
     bool materializing() const { return materializing_; }
     float stairFormation() const { return glm::smoothstep(0.0f, 1.0f, formation_); }
+    float lobbyOpening() const { return corridor_.lobbyOpening(); }
     bool escaped() const { return escaped_; }
     bool canUseCupboard(const Camera& camera) const { return corridor_.canInteract(camera); }
     bool toggleCupboard(const Camera& camera) { return corridor_.interact(camera); }

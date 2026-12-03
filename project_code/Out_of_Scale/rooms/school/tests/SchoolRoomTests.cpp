@@ -1183,11 +1183,11 @@ int runTests() {
     check(camera.feet.x > 14.0f && camera.feet.x < 14.025f,
           "walking eases into motion without an instant speed jump");
     tick(room, camera, {1, 0, false}, 118);
-    check(glm::length(camera.movement) > 2.99f, "eased movement preserves the original maximum walk speed");
+    check(std::abs(glm::length(camera.movement)-4.f)<.001f, "school reaches the shared 4 m/s walking speed");
     auto stoppedAt = camera.feet;
     tick(room, camera, {}, 30);
-    check(glm::distance(stoppedAt, camera.feet) < .09f && glm::length(camera.movement) == 0,
-          "release stops within nine centimetres without lingering drift");
+    check(std::abs(glm::distance(stoppedAt, camera.feet)-4.f/42.f) < .001f && glm::length(camera.movement) == 0,
+          "release matches the shared exponential braking distance without drift");
     glm::vec3 ratePositions[2];
     int rateIndex = 0;
     for (int rate : {30, 144}) {

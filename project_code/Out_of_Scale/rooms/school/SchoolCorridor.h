@@ -25,6 +25,7 @@ float advanceAlignmentHold(float held, float score, float threshold, float dt);
 class SchoolCorridor {
   public:
     SchoolCorridor();
+    float lobbyOpening() const { return lobbyDoorOpening_; }
     void reset();
     void update(const Camera& camera, float dt);
     bool canInteract(const Camera& camera) const;

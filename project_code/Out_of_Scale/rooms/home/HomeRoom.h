@@ -13,6 +13,7 @@ public:
     enum class ExitState { Explore, ExitOpen, Escaped };
 
     bool initialize();
+    const wchar_t* interactionLabel(const glm::vec3&, const glm::vec3&) const;
     void interact(const glm::vec3& eye, const glm::vec3& direction);
     void scroll(double yOffset);
     void update(float elapsed, const glm::vec3& eye,
@@ -72,6 +73,7 @@ private:
     bool portableFits(int index, const PortableObject& object, const glm::vec3& eye) const;
     std::optional<PortableObject> carriedPortable(int index, const glm::vec3& eye, const glm::vec3& direction) const;
     void updatePortables(float elapsed, const glm::vec3& eye, const glm::vec3& direction);
+    int portableTarget(const glm::vec3&, const glm::vec3&) const;
     bool grabPortable(const glm::vec3& eye, const glm::vec3& direction);
     void updateDoors(float elapsed, const glm::vec3& eye);
     bool swingBlockedByProp(const glm::vec3& center, const glm::vec3& size) const;

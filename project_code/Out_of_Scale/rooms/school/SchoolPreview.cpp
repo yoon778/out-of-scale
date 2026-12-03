@@ -1,4 +1,6 @@
 #include "SchoolPreview.h"
+#include "../shared/FirstPerson.h"
+#include "../shared/InteractionHud.h"
 #include "SchoolRenderer.h"
 #include "../shared/TitleEntranceAudio.h"
 #include <GL/glfw3.h>
@@ -54,20 +56,7 @@ void drawPauseMenu(school::Renderer& r, int width, int height) {
     r.text(L"Q      종료", x + 38 * scale, y + 168 * scale, 31 * scale);
 }
 void drawSchoolControls(school::Renderer& r, int width, int height, bool remotePlay = false) {
-    const float scale = std::min(width / 1280.f, height / 800.f);
-    const float x = width / 2.f - 250 * scale, y = height / 2.f + 166 * scale;
-    r.overlay(width, height);
-    r.panel(x, y, 500 * scale, 164 * scale, {.12f, .22f, .18f});
-    r.text(L"조작법", x + 22 * scale, y + 9 * scale, 28 * scale);
-    r.text(remotePlay ? L"WASD 이동 · 왼쪽 버튼 드래그 · E 조작 · Space 점프"
-                      : L"WASD 이동   ·   마우스 시점   ·   E 조작   ·   Space 점프",
-           x + 22 * scale, y + 43 * scale, 23 * scale);
-    r.text(L"공책은 E로 놓습니다. 멀리 놓으면 커집니다.",
-           x + 22 * scale, y + 77 * scale, 21 * scale);
-    r.text(L"프로젝터와 거울의 방향은 마우스로 돌립니다.",
-           x + 22 * scale, y + 104 * scale, 21 * scale);
-    r.text(L"그림을 맞춘 뒤 E를 누르면 실물화됩니다.",
-           x + 22 * scale, y + 131 * scale, 21 * scale);
+    interactionHud::controls(r,width,height,remotePlay,interactionHud::Area::School);
 }
 void settle(Application& state, float seconds = 1.5f) {
     for (int i = 0; i < static_cast<int>(std::ceil(seconds * 120)); ++i)
@@ -557,8 +546,8 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
                 a.room.rotateMirror(float(x - a.mouseX) * 0.003f);
             else {
                 a.camera.focusTime = 0;
-                a.camera.yaw += float(x - a.mouseX) * 0.0025f;
-                a.camera.pitch = std::clamp(a.camera.pitch - float(y - a.mouseY) * 0.0025f, -1.54f, 1.54f);
+                a.camera.yaw += float(x - a.mouseX) * firstPerson::sensitivity;
+                a.camera.pitch = std::clamp(a.camera.pitch - float(y - a.mouseY) * firstPerson::sensitivity, -firstPerson::pitchLimit, firstPerson::pitchLimit);
             }
         }
         a.mouseX = x;
@@ -799,8 +788,10 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
             state.room.update(state.camera, input, dt);
             // Hand the new completion back to the team loop. A completed room revisited
             // with F1 remains inspectable, and the standalone preview stays in school.
-            if (navigation && !hadEscaped && state.room.escaped())
+            if (navigation && !hadEscaped && state.room.escaped()) {
+                navigation->exitVelocity=state.camera.movement;
                 break;
+            }
         }
         if (navigation && navigation->afterUpdate)
             navigation->afterUpdate(navigation->frameContext, window);
@@ -811,6 +802,7 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
             continue;
         }
         state.room.draw(renderer, state.camera, width, height);
+        if (navigation && navigation->finishScene) navigation->finishScene(renderer,width,height);
         if (state.paused && sharedPause)
             sharedPause->draw(sharedPause->context, window, width, height);
         else if (state.paused)

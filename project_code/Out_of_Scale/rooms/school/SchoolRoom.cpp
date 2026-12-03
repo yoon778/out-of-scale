@@ -1,5 +1,7 @@
+#include "../shared/InteractionHud.h"
 #include "../shared/QuadMesh.h"
 #include "SchoolRoom.h"
+#include "../shared/FirstPerson.h"
 #include "SchoolRenderer.h"
 #include "../shared/PerspectiveView.h"
 #include <GL/glm/gtc/matrix_transform.hpp>
@@ -330,14 +332,7 @@ void SchoolRoom::move(Camera& camera, const Input& input, float dt) {
     const auto book = notebookRatio_ == 0 ? std::optional{notebookBounds(notebook_)} : std::nullopt;
     glm::vec3 f{std::sin(camera.yaw), 0, -std::cos(camera.yaw)};
     glm::vec3 velocity = f * input.forward + glm::vec3(-f.z, 0, f.x) * input.right;
-    velocity /= std::max(1.0f, glm::length(velocity));
-    velocity *= 3.0f;
-    const float response = glm::length(velocity) > .01f ? 26.0f : 38.0f;
-    const float blend = -std::expm1(-response * dt);
-    const glm::vec3 displacement = velocity * dt + (camera.movement - velocity) * (blend / response);
-    camera.movement += (velocity - camera.movement) * blend;
-    if (glm::length(velocity) < .01f && glm::length(camera.movement) < .015f)
-        camera.movement = {};
+    const auto displacement = firstPerson::walk(camera.movement, velocity, dt);
     camera.stepOffset *= std::exp(-14.0f * dt);
     if (std::abs(camera.stepOffset) < .0001f)
         camera.stepOffset = 0;
@@ -362,8 +357,7 @@ void SchoolRoom::move(Camera& camera, const Input& input, float dt) {
             camera.movement[axis] = 0;
     }
     float oldY = camera.feet.y;
-    camera.verticalSpeed -= 9.8f * dt;
-    float newY = oldY + camera.verticalSpeed * dt;
+    float newY = oldY + firstPerson::rise(camera.verticalSpeed, dt);
     float support = 0;
     for (const Box& b : boxes)
         // Landing and side collision use the same body radius, including furniture corners.
@@ -407,7 +401,7 @@ void SchoolRoom::update(Camera& camera, const Input& input, float elapsed, bool 
     float dt = std::clamp(elapsed, 0.0f, 0.1f);
     time_ += dt;
     if (input.jump && camera.grounded) {
-        camera.verticalSpeed = 4.8f;
+        camera.verticalSpeed = firstPerson::jumpSpeed;
         camera.grounded = false;
     }
     int count = std::max(1, static_cast<int>(std::ceil(dt * 120)));
@@ -1930,13 +1924,8 @@ void SchoolRoom::hud(Renderer& r, const Camera& camera, int width, int height,
     }
     const auto action = placement ? (onReflectionStand(*placement) ? L"거치" : L"놓기") : interactionLabel(camera);
     if (action) {
-        const float actionWidth = r.textWidth(action, 23 * scale);
-        const float x = width / 2.f - (39 * scale + actionWidth) / 2.f;
-        const float y = height / 2.f + 11 * scale;
-        r.panel(x, y, 39 * scale + actionWidth, 29 * scale, {.12f, .22f, .18f});
-        r.panel(x + 3 * scale, y + 3 * scale, 23 * scale, 23 * scale, {.89f, .89f, .80f});
-        r.text(L"E", x + 7 * scale, y + 4 * scale, 21 * scale, {.12f, .22f, .18f});
-        r.text(action, x + 32 * scale, y + 3 * scale, 23 * scale);
+        interactionHud::draw(r,width,height,(std::wstring(L"E · ")+action).c_str(),false);
+        r.overlay(width,height);
     } else if (const auto feedback = alignmentFeedback(camera)) {
         const float trackWidth = 58 * scale;
         const float trackHeight = std::max(2.f, 3 * scale);
@@ -1976,14 +1965,12 @@ void SchoolRoom::hud(Renderer& r, const Camera& camera, int width, int height,
         r.panel(24 * scale, height - 60 * scale, 255 * scale, 36 * scale, {.12f, .22f, .18f});
         r.text(L"WASD 이동 · 마우스 시점", 36 * scale, height - 54 * scale, 23 * scale);
     }
-    const glm::vec3 dot{0.96f, 0.96f, 0.86f};
-    r.panel(width / 2.0f - 2.5f, height / 2.0f - 2.5f, 5, 5, {0.12f, 0.22f, 0.18f});
-    r.panel(width / 2.0f - 1.0f, height / 2.0f - 1.0f, 2, 2, dot);
+    interactionHud::dot(r,width,height,action!=nullptr,notebookRatio_>0 && !placement);
     glEnable(GL_DEPTH_TEST);
 }
 void SchoolRoom::draw(Renderer& r, const Camera& camera, int width, int height, bool showHud) const {
     glm::vec3 eye = camera.eye(), normal = mirrorNormal();
-    glm::mat4 projection = glm::perspective(glm::radians(68.0f), float(width) / height, 0.05f, 50.0f);
+    glm::mat4 projection = glm::perspective(glm::radians(firstPerson::fov), float(width) / height, 0.05f, 50.0f);
     const auto target = eye + camera.direction();
     const auto viewProjection = projection * glm::lookAt(eye, target, glm::vec3(0, 1, 0));
     const auto glass = mirrorCenter + normal * .006f;

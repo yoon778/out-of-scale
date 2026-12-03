@@ -19,13 +19,15 @@ public:
     static constexpr glm::vec3 spawnEye{0,eyeHeight,6};
     static constexpr float spawnYaw=0;
     OfficeRoom() { build(); }
+    // Only a first arrival from the discharge gate uses the glazed entry walk.
+    bool arriving=false;
     bool initialize() { return renderer_.initialize() && hudRenderer_.initialize(); }
     const char* title() const { return "Out of Scale | Office | E Interact | WASD Move | Esc Pause"; }
     bool inspectingWindow() const { return phase_==Phase::Working || phase_==Phase::Drinking || usingWorkProp() || (phase_==Phase::Corridor && corridor_.busy()); }
     const OfficeCorridor& corridor() const { return corridor_; }
     // Development shortcut: restart only the stair stage, preserving office props.
     glm::vec3 startStairTest() {
-        phase_=Phase::Corridor;escaped_=false;timer_=0;stairOrigin_={};
+        arriving=false;phase_=Phase::Corridor;escaped_=false;timer_=0;stairOrigin_={};
         return corridor_.enter();
     }
     glm::vec3 startRoadTest() {
@@ -138,18 +140,18 @@ public:
                 case Action::Board: return L"E · 업무 카드를 완료 칸으로 옮기기";
                 default: break;
             }
-            return L"아직 사용하지 않은 소품을 찾아보세요";
+            return L"";
 
         }
         if(phase_==Phase::Opening) return L"맞은편 회사방으로 통로가 열립니다";
         if(phase_==Phase::Connected && eye.z<-twinDistance() && lookingAt(eye,direction,twinPoint(exitHandle),2.5f))
             return L"E · 맞은편 방의 출구 열기";
-        if(phase_==Phase::Connected) return L"열린 통로를 건너 맞은편 회사방으로 가세요";
+        if(phase_==Phase::Connected) return L"";
         if(phase_==Phase::ExitOpening) return L"출구가 열립니다";
         return L"열린 EXIT로 걸어가세요";
     }
     void interact(glm::vec3 eye,glm::vec3 direction) {
-        if(usingWorkProp()) return;
+        if(arriving || usingWorkProp()) return;
         if(phase_==Phase::Corridor) { corridor_.interact(eye-stairOrigin_,direction); return; }
         if((phase_==Phase::Day || phase_==Phase::Night) && cooldown_<=0) {
             const auto target=actionAt(eye,direction);

@@ -35,7 +35,7 @@ namespace {
 int checks=0,failures=0,frames=0;
 bool inOffice=false,inHome=false,walking=false,corridorLoopVerified=false;
 bool homeTransitionVerified=false,stairRestartVerified=false,p1Verified=false,p2Verified=false,p3Verified=false;
-int sprintKey=0,carKey=0;
+int shiftKey=0,carKey=0;
 bool schoolShortcutMode=false,schoolShortcutVerified=false;
 GLFWwindow* window=nullptr;
 std::filesystem::path output;
@@ -299,18 +299,18 @@ void solve(OfficeRoom& room,bool screenshots) {
     eye=room.resolveMovement(eye,lastOffice,&grounded);
     for(float fps:{30.f,60.f,144.f}) {
         const auto start=seam-glm::vec3(.75f,0,0);
-        Player player(start,glm::half_pi<float>());walking=true;player.setSprinting(true);
+        Player player(start,glm::half_pi<float>());walking=true;
         bool continuous=true;
         for(int i=0;i<int(fps*.28f);++i) {
             const auto previous=player.eyePosition(),look=player.viewDirection();
             player.update(window,1.f/fps,OfficeRoom::halfSize,true);
             const auto resolved=room.resolveMovement(previous,player.eyePosition(),&grounded);
             player.setRoomPosition(resolved,grounded);
-            if(previous.x>seam.x-.12f) continuous=continuous && (resolved.x-previous.x)*fps>6.8f;
+            if(previous.x>seam.x-.12f) continuous=continuous && (resolved.x-previous.x)*fps>3.75f;
             continuous=continuous && grounded && glm::distance(look,player.viewDirection())<.001f;
         }
         walking=false;
-        check(continuous && room.phase()==Phase::Corridor,"sprint speed and view survive the handoff across frame rates");
+        check(continuous && room.phase()==Phase::Corridor,"walking speed and view survive the handoff across frame rates");
         eye=walk(room,player.eyePosition(),lastOffice,fps);
     }
     eye=walk(room,eye,origin+glm::vec3(-3.5f,1.65f,5.1f));
@@ -402,20 +402,14 @@ void corridorChecks() {
         }
         walking=false;
         check(std::abs((start.z-player.eyePosition().z)-(8-4.f/26))<.025f,"stair descent preserves 30/60/144 fps walking speed");
-        Player runner(OfficeCorridor::point(12),0);runner.setSprinting(true);walking=true;
-        for(int frame=0;frame<fps*2;++frame) {
-            const auto before=runner.eyePosition();runner.update(window,1.f/fps,80,true);
-            runner.setRoomPosition(c.resolve(before,runner.eyePosition(),&grounded),grounded);
-        }
-        check(std::abs((start.z-runner.eyePosition().z)-(14.4f-7.2f/26))<.025f,
-              "sprint covers 1.8x walking distance at 30/60/144 fps without stair snagging");
-        runner.setSprinting(false);const auto released=runner.eyePosition();
+        const auto released=player.eyePosition();
+        walking=false;
         for(int frame=0;frame<fps;++frame) {
-            const auto before=runner.eyePosition();runner.update(window,1.f/fps,80,true);
-            runner.setRoomPosition(c.resolve(before,runner.eyePosition(),&grounded),grounded);
+            const auto before=player.eyePosition();player.update(window,1.f/fps,80,true);
+            player.setRoomPosition(c.resolve(before,player.eyePosition(),&grounded),grounded);
         }
-        check(std::abs((released.z-runner.eyePosition().z)-(4.f+3.2f/26))<.025f,
-              "releasing sprint smoothly returns to walking speed");
+        check(std::abs((released.z-player.eyePosition().z)-4.f/42.f)<.025f,
+              "releasing movement uses the same braking distance across frame rates");
         walking=false;
 
     }
@@ -551,7 +545,8 @@ void corridorChecks() {
         for(int frame=0;frame<60*180 && nextLap<=4;++frame) {
             laps.update(1.f/60,observer);
             const float travelled=laps.moonRoute()-startRoute+laps.moonReturns()*OfficeCorridor::routeLength;
-            if(travelled<=nextLap*OfficeCorridor::routeLength+7.f) continue;
+            // Sample the settled state: illumination eases for about 1.6 seconds after a lap.
+            if(travelled<=nextLap*OfficeCorridor::routeLength+12.f) continue;
             boost[nextLap]=laps.stairAmbientBoost();
             sight[nextLap]=laps.stairSightScale();
             std::swap(corridor,laps);
@@ -881,7 +876,7 @@ void corridorChecks() {
 
 }
 double officeTime() { return frames/60.; }
-int officeKey(GLFWwindow*,int key) { return (walking && key==GLFW_KEY_W) || (carKey && key==carKey) || (sprintKey && key==sprintKey)?GLFW_PRESS:GLFW_RELEASE; }
+int officeKey(GLFWwindow*,int key) { return (walking && key==GLFW_KEY_W) || (carKey && key==carKey) || (shiftKey && key==shiftKey)?GLFW_PRESS:GLFW_RELEASE; }
 int officeAttrib(GLFWwindow* w,int attr) { return attr==GLFW_FOCUSED?GLFW_TRUE:glfwGetWindowAttrib(w,attr); }
 GLFWmonitor* officeMonitor() { return nullptr; }
 void officeTitle(GLFWwindow*,const char* title) {
@@ -973,15 +968,15 @@ void officePoll() {
     if(frames==4460) {
         check(scene.room.phase()==OfficeRoom::Phase::Connected,"the main game loop connects rooms automatically");
         scene.player=Player({0,1.65f,.5f},0);
-        walking=true;sprintKey=GLFW_KEY_LEFT_SHIFT;
+        walking=true;shiftKey=GLFW_KEY_LEFT_SHIFT;
     }
     if(frames==4490) {
-        check(scene.player.eyePosition().z< -2.5f,"real left Shift accelerates company movement");
-        sprintKey=GLFW_KEY_RIGHT_SHIFT;
+        check(std::abs(scene.player.eyePosition().z+1.35f)<.15f,"left Shift keeps the normal walking speed");
+        shiftKey=GLFW_KEY_RIGHT_SHIFT;
     }
     if(frames==4520) {
-        walking=false;sprintKey=0;
-        check(scene.player.eyePosition().z<-scene.room.twinDistance(),"real WASD crosses window gap");
+        walking=false;shiftKey=0;
+        check(std::abs(scene.player.eyePosition().z+3.35f)<.15f,"right Shift keeps the normal walking speed");
         scene.player=Player(scene.room.twinPoint({3.8f,1.65f,6.5f}),std::atan2(.6f,1.25f));
         press(GLFW_KEY_E);
         check(scene.room.phase()==OfficeRoom::Phase::ExitOpening,"real E opens twin-only exit");
@@ -1081,7 +1076,7 @@ void officePoll() {
         }
         if(index==12 && glm::distance(eye,targets[12])<.15f) {
             walking=false;
-            scene.player=Player(worldEye,glm::pi<float>());
+            scene.player=Player(worldEye,glm::pi<float>(),0.f); // Look at the CCTV wall, above the desk.
             return;
         }
         if(index>=targetCount) {
