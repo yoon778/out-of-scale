@@ -43,7 +43,7 @@ inline bool inGuardRoom(glm::vec3 p) {
     return p.x>passageRight && p.x<=guardEast && p.z>=balconyEdgeZ && p.z<=guardBack;
 }
 inline bool guardDeskBlocks(glm::vec3 p) {
-    return inGuardRoom(p) && p.x>8.7f && p.z>-42.12f && p.z<-40.05f;
+    return inGuardRoom(p) && p.x>8.7f && p.z>-39.60f;
 }
 inline bool blocksRoute(glm::vec3 p,bool gateOpen) {
     if(p.z>=passageEnd-wallClearance && p.z<=exitZ+playerRadius &&

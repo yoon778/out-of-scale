@@ -52,7 +52,7 @@ inline const wchar_t* OfficeCorridor::label(glm::vec3 eye,glm::vec3 direction) c
     if(lampPlacement(eye,direction)) return L"E · 스탠드 내려놓기";
     if(exitAngle_>75.f && eye.z<panelZ && officeOverlook::contains(eye.x,eye.z)) {
         if(officeOverlook::inGuardRoom(eye))
-            return guardViewed_?L"CCTV 확인 완료 · 발코니 출구로":L"CCTV를 바라보면 발코니 출구가 열립니다";
+            return guardViewed_?L"CCTV 확인 완료 · 발코니 출구로":L"펜로즈 CCTV를 바라보면 발코니 출구가 열립니다";
         if(eye.z>officeOverlook::passageEnd)
             return L"통로 끝의 경비실로 들어가세요";
         return L"발코니를 따라 승차장으로 이동하세요";

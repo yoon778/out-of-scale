@@ -181,9 +181,10 @@ public:
                           bool drawSurface=true,bool reuseDepth=false) const;
     void drawCarriedLamp(const glm::mat4&,const BoxRenderer&,glm::vec3,glm::vec3) const;
 private:
-    void drawScene(const glm::mat4&,glm::vec3,glm::vec3,const BoxRenderer&,school::Renderer&,int,int,bool) const;
-    void drawGuardFeed(int index,float floor,const BoxRenderer&,school::Renderer&) const;
+    void drawScene(const glm::mat4&,glm::vec3,glm::vec3,const BoxRenderer&,school::Renderer&,int,int,int,bool=false) const;
+    void drawGuardFeed(int index,float floor,bool showMoon,const BoxRenderer&,school::Renderer&) const;
     mutable std::shared_ptr<officeGuard::MonitorFeeds> guardFeeds_;
+    mutable std::shared_ptr<OfficePortableLight> guardLight_;
     mutable float guardFeedFloor_=0.f;
     float guardClock_=0.f;
     float guardWatch_=0.f;

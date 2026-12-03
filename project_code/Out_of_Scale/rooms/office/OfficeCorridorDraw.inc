@@ -15,31 +15,26 @@ inline bool OfficeCorridor::limitSight(const glm::mat4& vp,glm::vec3 eye,float a
 }
 inline void OfficeCorridor::draw(const glm::mat4& inputVP,glm::vec3 eye,glm::vec3 direction,
                                  const BoxRenderer& renderer,school::Renderer& hud,float,int width,int height) const {
-    if(!busy() && exitAngle_>75.f && officeOverlook::contains(eye.x,eye.z) && eye.z<officeOverlook::guardEntryFront+.65f &&
-       eye.x>officeStairSpace::passageLeft) {
-        const float floor=floorAt(eye);
+    const float floor=levelBase(eye)-flightDrop;
+    const unsigned visible=!busy() && exitAngle_>75.f && officeOverlook::inGuardRoom(eye)?
+        officeGuard::visibleWalls(inputVP,eye,floor):0u;
+    if(visible) {
         if(!guardFeeds_ || guardFeedFloor_!=floor) {
             guardFeeds_=std::make_shared<officeGuard::MonitorFeeds>();
             guardFeedFloor_=floor;
         }
-        guardFeeds_->update(guardClock_,[&](int index) { drawGuardFeed(index,floor,renderer,hud); });
+        const float route=localStation(moonS_);
+        const int liveChannel=moonState_==MoonState::Rolling && !inMoonCover()?
+            officeGuard::columns+(route<10.f || route>=103.f?3:int(route/edgeLength)):-1;
+        guardFeeds_->update(guardClock_,visible,liveChannel,
+                            [&](int index,bool showMoon) { drawGuardFeed(index,floor,showMoon,renderer,hud); });
     }
-    drawScene(inputVP,eye,direction,renderer,hud,width,height,false);
+    drawScene(inputVP,eye,direction,renderer,hud,width,height,-1);
 }
-inline void OfficeCorridor::drawGuardFeed(int index,float floor,const BoxRenderer& renderer,school::Renderer& hud) const {
+inline void OfficeCorridor::drawGuardFeed(int index,float floor,bool showMoon,const BoxRenderer& renderer,school::Renderer& hud) const {
     const float aspect=float(officeGuard::feedWidth)/officeGuard::feedHeight;
     if(index<officeGuard::columns) {
-        const std::array<glm::vec3,officeGuard::columns> eyes{{
-            officeShowcase::observation,officeShowcase::observation,
-            officeShowcase::observation+glm::vec3(-10,0,0),
-            officeShowcase::observation+glm::vec3(12,-1.15f,5)
-        }};
-        const auto eye=eyes[index],target=officeShowcase::focus;
-        const float angle=index==0 || index==3?61.f:49.f;
-        const auto vp=glm::perspective(glm::radians(angle),aspect,.06f,190.f)*
-                      glm::lookAt(eye,target,{0,1,0});
-        const officeShowcase::BalconyView balcony{door_,holdingLamp_,glm::clamp(stairAmbientBoost()*4.f,0.f,1.f)};
-        officeShowcase::draw(vp,eye,renderer,hud,index==0?nullptr:&balcony);
+        officeShowcase::drawComparison(index,aspect,hud);
         return;
     }
     const float stairBase=moonState_==MoonState::Rolling?-std::floor(moonS_/routeLength)*loopDrop:floor+flightDrop;
@@ -48,26 +43,26 @@ inline void OfficeCorridor::drawGuardFeed(int index,float floor,const BoxRendere
     };
     const float exitX=officeStairSpace::exitX;
     const std::array<glm::vec3,officeGuard::channels-officeGuard::columns> eyes{{
-        stairPoint(10.f,-1.4f,.48f),stairPoint(45.f,-1.2f,.6f),stairPoint(32.f,-1.25f,.75f),stairPoint(4.1f,1.25f,.68f),
+        stairPoint(8.5f,-1.4f,1.f),stairPoint(44.5f,-1.2f,1.f),stairPoint(80.5f,-1.2f,1.f),stairPoint(8.7f,1.2f,.75f),
         {exitX+.55f,floor+2.55f,-34.25f},{exitX+.7f,floor+2.58f,-40.4f},
         {exitX-.55f,floor+2.58f,-38.24f},{-.7f,floor+2.65f,-43.75f}
     }};
     const std::array<glm::vec3,officeGuard::channels-officeGuard::columns> targets{{
-        stairPoint(22.f,.3f,-.42f),stairPoint(58.f,.45f,-.5f),stairPoint(38.5f,0,-.65f),stairPoint(8.8f,-.6f,-.66f),
+        stairPoint(22.f,.3f,-.5f),stairPoint(58.f,.3f,-.5f),stairPoint(94.f,.3f,-.5f),stairPoint(1.f,0,-.6f),
         {exitX,floor+1.46f,panelZ},{exitX,floor+1.5f,panelZ},
         {exitX,floor+1.56f,officeOverlook::guardEntryZ},{-5.4f,floor+1.5f,-41.9f}
     }};
     const auto eye=eyes[index-officeGuard::columns],direction=glm::normalize(targets[index-officeGuard::columns]-eye);
     const auto vp=glm::perspective(glm::radians(57.f),aspect,.06f,110.f)*glm::lookAt(eye,eye+direction,{0,1,0});
-    drawScene(vp,eye,direction,renderer,hud,0,0,true);
+    drawScene(vp,eye,direction,renderer,hud,0,0,index,showMoon);
 }
 inline void OfficeCorridor::drawScene(const glm::mat4& inputVP,glm::vec3 eye,glm::vec3 direction,
-                                     const BoxRenderer& renderer,school::Renderer& hud,int width,int height,bool securityCamera) const {
+                                     const BoxRenderer& renderer,school::Renderer& hud,int width,int height,int securityChannel,bool showSecurityMoon) const {
+    const bool securityCamera=securityChannel>=0;
     const auto projection=inputVP*glm::inverse(glm::lookAt(eye,eye+direction,glm::vec3(0,1,0)));
     const auto bayOffset=officeStairSpace::galleryOffset(levelBase(eye)-flightDrop);
     const auto worldEye=busy()?carEye():eye+bayOffset;
-    const auto rideProjection=carTime_>=officeCar::sceneAt?officeCar::driverProjection(projection):projection;
-    const auto worldVP=busy()?rideProjection*glm::lookAt(worldEye,worldEye+carDirection(),glm::vec3(0,1,0)):
+    const auto worldVP=busy()?projection*glm::lookAt(worldEye,worldEye+carDirection(),glm::vec3(0,1,0)):
         glm::translate(inputVP,-bayOffset);
     const auto vp=busy()?glm::translate(worldVP,bayOffset):inputVP;
     glClearColor(.075f,.095f,.1f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
@@ -93,6 +88,7 @@ inline void OfficeCorridor::drawScene(const glm::mat4& inputVP,glm::vec3 eye,glm
         const float base=-level*loopDrop;
         for(int i=0;i<3;++i) {
             const auto m=frame(i);const float y=base-i*flightDrop;
+            if(!school::Renderer::visible(vp*m,{0,y-1.9f,-18.f},{2.67f,5.72f,22.25f})) continue;
             renderer.begin(vp*m);
             auto box=[&](float u,float h,float t,glm::vec3 size,glm::vec3 color) {
                 renderer.drawBox({u,h,-t},size,color);
@@ -207,6 +203,7 @@ inline void OfficeCorridor::drawScene(const glm::mat4& inputVP,glm::vec3 eye,glm
             }
             officeStairDecor::draw(vp,m,y,i,renderer);
         }
+        if(!school::Renderer::visible(vp,{-5.4f,base+1.75f,-6.f},{3.2f,2.1f,3.65f})) continue;
         // Facility room attached to the repeating 3F landing, with a manually opened door.
         renderer.begin(vp);
         auto box=[&](float x,float y,float s,glm::vec3 size,glm::vec3 color) {
@@ -294,7 +291,7 @@ inline void OfficeCorridor::drawScene(const glm::mat4& inputVP,glm::vec3 eye,glm
     if(exitAngle_>0.f && eye.z<panelZ+3.f) {
         officeGuard::drawRoom(vp,eye,balconyFloor,hud);
         if(!securityCamera && guardFeeds_ && guardFeedFloor_==balconyFloor)
-            guardFeeds_->draw(vp,balconyFloor);
+            guardFeeds_->draw(vp,eye,balconyFloor);
     }
     if(inGallery || exitAngle_>75)
         officeCar::drawCar(worldVP,worldEye,std::max(0.f,carTime_),renderer,hud);
@@ -314,8 +311,12 @@ inline void OfficeCorridor::drawScene(const glm::mat4& inputVP,glm::vec3 eye,glm
 
     }
     if(securityCamera) {
-        if(moonState_==MoonState::Rolling && !inMoonCover() &&
-           glm::distance(eye,moonPosition_)<38.f) {
+        if(securityChannel<2*officeGuard::columns) {
+            shadeAmbient(hud,.88f);
+            if(!showSecurityMoon ||
+               !school::Renderer::visible(vp,moonPosition_,glm::vec3(.65f))) return;
+            if(!guardLight_) guardLight_=std::make_shared<OfficePortableLight>();
+            guardLight_->draw(vp,eye,moonPosition_,moonRadius_,2.2f,{.40f,.64f,1.f},8.5f,{},true);
             const auto lightVP=vp*glm::inverse(officeStairSpace::model());
             hud.begin(lightVP,officeStairSpace::stair(eye));
             drawMoon(hud,eye,direction);
