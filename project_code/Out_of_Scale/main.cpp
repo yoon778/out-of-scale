@@ -442,9 +442,8 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
                 scene.player.setRoomPosition(resolved, grounded);
                 auto& audio = Audio::instance();
                 if (scene.room.repriseActive()) audio.selectMusic(RoomMusic::Finale);
-                // The finale music fades with the light, then returns softly under the credits.
-                audio.setSceneMusicGain(std::max(1.0f - scene.room.endingFade(),
-                                                 0.8f * std::min(scene.room.creditsProgress() / 0.08f, 1.0f)));
+                // The finale music keeps playing under the credits, settling a little quieter.
+                audio.setSceneMusicGain(1.0f - 0.2f * scene.room.endingFade());
             } else if constexpr (std::is_same_v<Room, TestRoom>) {
                 scene.player.setHorizontalPosition(scene.room.resolveMovement(previousEye, desiredEye));
             }
@@ -559,7 +558,7 @@ int runGame(GLFWwindow* window, Map activeMap, bool showTitle = false, bool remo
         // The title theme carries through the opening door; the school theme starts on entry.
         audio.selectMusic(showTitle && activeMap == Map::School ? RoomMusic::Title
             : activeMap == Map::Home && home.room.repriseActive() ? RoomMusic::Finale : musicForMap(activeMap));
-        audio.setSceneMusicGain(activeMap == Map::Home ? 1.0f - home.room.endingFade() : 1.0f);
+        audio.setSceneMusicGain(activeMap == Map::Home ? 1.0f - 0.2f * home.room.endingFade() : 1.0f);
         int result = 0;
         switch (activeMap) {
         case Map::School: {

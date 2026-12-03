@@ -45,6 +45,7 @@ bool fitDisplayTest = false;
 bool remoteInputTest = false, remoteOfficeTest = false;
 int entranceFinishedFrame = 0;
 bool militaryTransfer = false, summitShortcut = false, summitEscaped = false, creditsCaptured = false;
+int escapeFrame = 0;
 std::string capturePending;
 enum class Phase { none, school, military, office, home } phase = Phase::none;
 glm::vec3 stoppedSchool{}, stoppedMilitary{}, lastMilitary{};
@@ -309,8 +310,17 @@ void testPoll() {
             check(state.room.exitState() == HomeRoom::ExitState::ExitOpen, "E opens the exit right after F5");
         if (phaseFrames == 70) walking = true;
         if (state.room.exitState() == HomeRoom::ExitState::Escaped) {
-            summitEscaped = true;
+            if (!summitEscaped) {
+                summitEscaped = true;
+                escapeFrame = frames;
+            }
             walking = false;
+            // Two seconds after escape the title of the credits is already on screen.
+            if (frames == escapeFrame + 120) {
+                check(state.room.creditsProgress() > 0.0f && state.room.endingFade() >= 1.0f,
+                      "credits start at once and the view is dark within two seconds of escape");
+                capturePending = "credits-start.ppm";
+            }
             if (state.room.creditsProgress() >= .4f && !creditsCaptured) {
                 creditsCaptured = true;
                 capturePending = "credits.ppm";
@@ -525,7 +535,7 @@ int main(int argc, char** argv) {
     summitShortcut = true;
     check(runGame(testWindow, Map::School) == 0, "F5 summit shortcut flow completes");
     check(summitEscaped, "walking through the opened exit after F5 escapes home");
-    check(creditsCaptured, "credits roll after the ending fades to dark");
+    check(creditsCaptured, "credits keep rolling after the escape");
     check(glGetError() == GL_NO_ERROR, "F5 summit entry renders without OpenGL errors");
     summitShortcut = false;
     entranceTest = true;

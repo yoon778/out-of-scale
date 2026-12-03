@@ -153,8 +153,11 @@ void main() {
         return;
     }
     if (credits > 0.0) {
+        // Only the lettering is drawn, so the credits can rise while the last view darkens.
         bool inside = all(greaterThanEqual(uv, vec2(0))) && all(lessThan(uv, vec2(1)));
-        pixel = inside ? vec4(texture(menuTexture, uv).rgb, 1.0) : vec4(0.0);
+        vec3 ink = inside ? texture(menuTexture, uv).rgb : vec3(0.0);
+        float cover = clamp(max(ink.r, max(ink.g, ink.b)) * 1.4, 0.0, 1.0);
+        pixel = vec4(ink / max(cover, 0.001), cover);
         return;
     }
     bool inside = all(greaterThanEqual(uv, vec2(0))) && all(lessThan(uv, vec2(1)));
