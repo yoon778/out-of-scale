@@ -115,14 +115,10 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTra
     }
     box({shedX-2.53f,4.19f,-85.f},{.20f,.16f,25.2f},{.29f,.34f,.32f});
     hud.begin(vp,eye);
-    for(int i=0;i<5;++i) {
-        const float z=-97.5f+i*5.f;
-        const glm::vec3 a{shedX-2.4f,ground+4.2f,z},b{shedX+2.4f,a.y,z};
-        const glm::vec3 slope{0,1.3f,5.f},drop{0,0,5.f};
-        quadmesh::face(hud,a,b,b+slope,a+slope,{.32f,.45f,.47f});
-        quadmesh::face(hud,a+drop,a+slope,b+slope,b+drop,{.49f,.59f,.57f});
-        hud.triangle(a,a+drop,a+slope,brick);
-    }
+    static const auto roof=quadmesh::millRoof({0,1.3f,5.f},{4.8f,0,0},
+        brick,{.32f,.45f,.47f},{.49f,.59f,.57f});
+    for(int i=0;i<5;++i)
+        roof.draw(hud,glm::vec3(1),{shedX-2.4f,ground+4.2f,-97.5f+i*5.f});
     hud.label(L"동 천 방 직",{-27.801f,ground+2.14f,-87.f},{0,0,2.15f},{0,.51f,0},{.73f,.70f,.57f});
     hud.flush();
     // Lay the bypass around the same tangent the car follows, up to the existing cross street.
@@ -353,8 +349,9 @@ inline void scenery(const glm::mat4& vp,glm::vec3 eye,float time,const OfficeTra
     }
     for(float z:{-66.f,-85.f,-102.f,-118.f}) {
         const glm::vec3 c{-30.8f,ground+.036f,z};
-        hud.quad(c,{.13f,0,0},{0,0,-.80f},cream);
-        hud.triangle(c+glm::vec3(-.47f,0,-.78f),c+glm::vec3(.47f,0,-.78f),c+glm::vec3(0,0,-1.68f),cream);
+        hud.quad(c,{.13f,0,0},{0,0,-.78f},cream);
+        quadmesh::face(hud,c+glm::vec3(-.47f,0,-.78f),c+glm::vec3(.47f,0,-.78f),
+                       c+glm::vec3(.008f,0,-1.68f),c+glm::vec3(-.008f,0,-1.68f),cream);
     }
     hud.flush();
 }

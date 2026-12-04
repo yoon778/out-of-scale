@@ -1,4 +1,5 @@
 #pragma once
+#include "../shared/QuadMesh.h"
 #include <array>
 #include <cmath>
 #include "../school/SchoolRenderer.h"
@@ -106,7 +107,8 @@ inline void draw(const glm::mat4& vp,glm::vec3 eye,float base,school::Renderer& 
     const glm::vec3 paint{.86f,.75f,.46f};
     for(float arrowX:{x,0.f,1.15f,2.3f}) {
         const auto tip=point({arrowX+.19f,.008f,guardEntryZ});
-        hud.triangle(tip,tip+glm::vec3(-.36f,0,.15f),tip+glm::vec3(-.36f,0,-.15f),paint);
+        quadmesh::face(hud,tip+glm::vec3(0,0,.006f),tip+glm::vec3(-.36f,0,.15f),
+                       tip+glm::vec3(-.36f,0,-.15f),tip-glm::vec3(0,0,.006f),paint);
     }
     const auto sign=point({-4.45f,1.98f,exitZ-.135f});
     hud.quad(sign,{.74f,0,0},{0,.14f,0},{.16f,.23f,.22f});

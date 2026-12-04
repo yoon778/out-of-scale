@@ -1195,7 +1195,7 @@ void SchoolCorridor::draw(Renderer& r) const {
     r.sign(L"계단 · 현관", {24.88f, 3.6f, -9.9f}, {0, 0, .56f}, {0, .20f, 0});
     r.sign(L"2층 복도", {3.0f, 4.45f, -11.425f}, {.59f, 0, 0}, {0, .18f, 0});
     for (float x : {22.72f, 24.38f})
-        r.box({x, 1.77f, -16.97f + stairShift}, {.09f, 2.34f, .12f}, wood);
+        r.box({x, 1.7475f, -16.97f + stairShift}, {.09f, 2.295f, .12f}, wood);
     r.box({23.55f, 2.94f, -16.97f + stairShift}, {1.75f, .09f, .12f}, wood);
     r.sign(L"1층 현관", {23.55f, 3.25f, -16.98f + stairShift}, {.58f, 0, 0}, {0, .18f, 0});
     // The lobby doors slide into the side walls, clearing the existing walkable opening.

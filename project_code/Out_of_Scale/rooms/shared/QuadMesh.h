@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <initializer_list>
 #include <map>
 #include <tuple>
 #include <vector>
@@ -27,10 +28,10 @@ struct Face { std::array<unsigned,4> vertices; glm::vec3 tint{1}; };
 struct Mesh {
     std::vector<glm::vec3> vertices;
     std::vector<Face> faces;
-    template<class Renderer> void draw(Renderer& r,glm::vec3 color) const {
+    template<class Renderer> void draw(Renderer& r,glm::vec3 color,glm::vec3 offset=glm::vec3(0)) const {
         for(const auto& f:faces) {
             const auto& v=f.vertices;const auto tint=color*f.tint;
-            face(r,vertices[v[0]],vertices[v[1]],vertices[v[2]],vertices[v[3]],tint);
+            face(r,offset+vertices[v[0]],offset+vertices[v[1]],offset+vertices[v[2]],offset+vertices[v[3]],tint);
         }
     }
 };
@@ -96,6 +97,67 @@ inline Mesh prism(const std::vector<glm::vec3>& top,glm::vec3 down) {
         const auto j=(i+1)%top.size();
         mesh.face({top[i],top[j],bottom[j],bottom[i]},(top[i]+top[j])*.5f-center);
     }
+    return mesh.finish();
+}
+// Successive rings share their edges. A narrower ring on the same plane
+// makes an annulus (wheel rim) instead of stacking two coplanar disks.
+struct Ring { float height, radius; glm::vec3 color; };
+inline Mesh turned(glm::vec3 u,glm::vec3 v,std::initializer_list<Ring> profile,unsigned sides=16) {
+    Mesh mesh;
+    if(sides<6 || sides%2 || profile.size()<2) return mesh;
+    const auto axis=glm::cross(u,v);
+    mesh.vertices.reserve(sides*profile.size()+2);
+    mesh.faces.reserve(sides*profile.size());
+    unsigned base=0;
+    for(const auto& ring:profile) {
+        for(unsigned i=0;i<sides;++i) {
+            const float a=6.283185307f*i/sides;
+            mesh.vertices.push_back(axis*ring.height+(u*std::cos(a)+v*std::sin(a))*ring.radius);
+        }
+        if(base) for(unsigned i=0;i<sides;++i) {
+            const unsigned j=(i+1)%sides;
+            mesh.faces.push_back({{base-sides+i,base-sides+j,base+j,base+i},ring.color});
+        }
+        base+=sides;
+    }
+    auto cap=[&](unsigned start,const Ring& ring,bool top) {
+        const unsigned center=unsigned(mesh.vertices.size());
+        mesh.vertices.push_back(axis*ring.height);
+        for(unsigned i=0;i<sides;i+=2) {
+            const unsigned a=start+i,b=start+i+1,c=start+(i+2)%sides;
+            mesh.faces.push_back({{center,top?a:c,b,top?c:a},ring.color});
+        }
+    };
+    cap(0,*profile.begin(),false);
+    cap(base-sides,*(profile.end()-1),true);
+    return mesh;
+}
+// A cube sphere has no collapsed polar edges or duplicate longitude seam.
+inline Mesh sphere(int steps) {
+    if(steps<1) return {};
+    Builder b;
+    for(int k=0;k<3;++k) for(float sign:{-1.f,1.f}) {
+        glm::vec3 n(0),u(0),v(0);
+        n[k]=sign;u[(k+1)%3]=1;v[(k+2)%3]=1;
+        auto point=[&](int i,int j) {
+            return glm::normalize(n+u*(float(2*i-steps)/steps)+v*(float(2*j-steps)/steps));
+        };
+        for(int i=0;i<steps;++i) for(int j=0;j<steps;++j)
+            b.face({point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1)},n);
+    }
+    return b.finish();
+}
+inline Mesh millRoof(glm::vec3 riseRun,glm::vec3 span,glm::vec3 wall,glm::vec3 roof,glm::vec3 glass) {
+    const glm::vec3 up(0,riseRun.y,0),run=riseRun-up;
+    const glm::vec3 a=run*.002f-up*.025f,b=run*.998f-up*.025f,c=run*.998f+up,d=run*.002f+up*.016f;
+    const auto normal=glm::normalize(span);
+    Builder mesh;
+    mesh.face({a,b,c,d},-normal,wall);
+    mesh.face({a+span,b+span,c+span,d+span},normal,wall);
+    mesh.face({a,b,b+span,a+span},-up,wall);
+    mesh.face({c,d,d+span,c+span},up,roof);
+    mesh.face({b,c,c+span,b+span},run,glass);
+    mesh.face({a,d,d+span,a+span},-run,wall);
     return mesh.finish();
 }
 inline Mesh beveledBoard(glm::vec3 center,glm::vec3 size,float bevel) {

@@ -80,7 +80,7 @@ inline void OfficeCorridor::drawExit(const glm::mat4& vp,glm::vec3 eye,const Box
                     const float y=base+.04f+stripe*.16f;
                     const glm::vec3 a{x-.047f,y,z+facing*.003f},b{x+.047f,y+.06f,z+facing*.003f};
                     const glm::vec3 up{0,.071f,0},amber{.90f,.66f,.29f};
-                    hud.triangle(a,b,b+up,amber);hud.triangle(a,b+up,a+up,amber);
+                    hud.quad((a+b+up)*.5f,(b-a)*.5f,up*.5f,amber);
                 }
             }
         }

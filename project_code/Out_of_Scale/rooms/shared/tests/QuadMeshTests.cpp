@@ -60,6 +60,23 @@ int main(int argc,char** argv) {
         for(auto f:mesh.faces)obj<<"f "<<offset+f.vertices[0]<<' '<<offset+f.vertices[1]<<' '<<offset+f.vertices[2]<<' '<<offset+f.vertices[3]<<"\n";
         offset+=unsigned(mesh.vertices.size());
     };
+    // The sphere is curved: only the planar solid tests below require planar quads.
+    const auto moon=quadmesh::sphere(9);
+    const auto lunar=audit(moon);
+    if(moon.faces.size()!=486 || moon.vertices.size()!=488 || lunar.volume<=0 ||
+       lunar.boundaries || lunar.nonmanifold || lunar.winding || lunar.degenerate || lunar.duplicates) {
+        ++failed;
+        std::cerr<<"Moon has an open seam, collapsed pole or inconsistent topology.\n";
+    }
+    const glm::vec3 paint(1);
+    for(float side:{-1.f,1.f})
+        test(side<0?"wheel_left":"wheel_right",quadmesh::turned({0,1,0},{0,0,side},
+            {{-.12f,.34f,paint},{.12f,.34f,paint},{.12f,.1768f,paint},{.126f,.1768f,paint}}));
+    test("silo",quadmesh::turned({1,0,0},{0,0,-1},{{-.04f,3.f,paint},{12,3.f,paint},{13.5f,.08f,paint}}));
+    test("lamp_shade",quadmesh::turned({1,0,0},{0,0,-1},{{13,4.8f,paint},{17,1.7f,paint}},32));
+    test("crank_pin",quadmesh::turned({1,0,0},{0,1,0},{{0,.019f,paint},{.015f,.019f,paint}}));
+    test("mill_roof",quadmesh::millRoof({0,1.3f,5.f},{4.8f,0,0},paint,paint,paint));
+    test("model_roof",quadmesh::millRoof({1.12f,.72f,0},{0,0,3.4f},paint,paint,paint));
     test("office_beam_horizontal",quadmesh::beam({0,0,0},{0,0,4},.2f,.3f));
     test("office_beam_vertical",quadmesh::beam({0,0,0},{0,4,0},.1f,.1f));
     test("school_beveled_board",quadmesh::beveledBoard({0,0,0},{2,.12f,1},.02f));

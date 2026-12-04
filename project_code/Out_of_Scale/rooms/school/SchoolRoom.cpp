@@ -1393,7 +1393,7 @@ void SchoolRoom::drawClassroomShell(Renderer& r) {
                   glm::vec3(0.59f, 0.40f, 0.23f) * shade);
         }
     r.box({6.6f, 2.25f, 2}, {0.2f, 4.5f, 14.2f}, cream);
-    r.box({0, 2.25f, 9.1f}, {13.2f, 4.5f, 0.2f}, cream);
+    r.box({0, 2.25f, 9.1f}, {13.0f, 4.5f, 0.2f}, cream);
     r.box({-2.05f, 2.25f, -5.1f}, {8.9f, 4.5f, 0.2f}, cream);
     r.box({5.1f, 2.25f, -5.1f}, {2.8f, 4.5f, 0.2f}, cream);
     r.box({3.05f, 4.3f, -5.1f}, {1.3f, 0.6f, 0.2f}, cream);
@@ -1402,8 +1402,10 @@ void SchoolRoom::drawClassroomShell(Renderer& r) {
     for (float z : {-4.95f, -1.5f, 2.0f, 5.5f, 8.95f})
         r.box({-6.6f, 2.3f, z}, {0.2f, 2.4f, 0.22f}, cream);
     r.box({0, 4.6f, 2}, {13.2f, 0.2f, 14.2f}, {0.93f, 0.91f, 0.83f});
-    r.box({6.48f, 0.56f, 2}, {0.035f, 1.12f, 14}, mint);
-    r.box({0, 0.56f, 8.98f}, {13, 1.12f, 0.035f}, mint);
+    r.box({6.48f, 0.56f, 1.98125f}, {0.035f, 1.12f, 13.9625f}, mint);
+    // The wainscot ends at the door jambs instead of passing through the leaf.
+    r.box({-1.175f, 0.56f, 8.98f}, {10.65f, 1.12f, 0.035f}, mint);
+    r.box({5.975f, 0.56f, 8.98f}, {1.05f, 1.12f, 0.035f}, mint);
     for (float y : {0.10f, 1.14f, 4.32f}) {
         r.box({6.45f, y, 2}, {0.08f, 0.07f, 14}, timber * 0.85f);
         // The ends meet the side molding at x=6.41 without overlapping its top.
@@ -1522,7 +1524,7 @@ void SchoolRoom::scene(Renderer& r, const Camera& camera, bool reflection,
     r.box({1.0f, 0.48f, -3.25f}, {1.0f, 0.96f, 0.62f}, timber);
     r.box({1.0f, 1.0f, -3.25f}, {1.1f, 0.08f, 0.70f}, {0.66f, 0.44f, 0.23f});
     r.box({1.0f, 0.53f, -2.925f}, {0.75f, 0.68f, 0.018f}, {0.59f, 0.37f, 0.18f});
-    r.box({1.0f, 0.10f, -3.25f}, {1.10f, 0.12f, 0.70f}, timber * 0.8f);
+    r.box({1.0f, 0.098f, -3.25f}, {1.10f, 0.124f, 0.70f}, timber * 0.8f);
 
     // Teaching materials make the lectern read as a working desk, not a puzzle pedestal.
     r.box({0.79f, 1.06f, -3.22f}, {0.36f, 0.035f, 0.26f}, {0.88f, 0.86f, 0.76f});
@@ -1531,7 +1533,7 @@ void SchoolRoom::scene(Renderer& r, const Camera& camera, bool reflection,
         r.line({1.25f + i * 0.025f, 1.13f, -3.35f}, {1.24f + i * 0.028f, 1.29f, -3.32f}, 0.012f, timber);
 
     // A raised materials gallery rests on built-in storage, rather than an isolated exit pedestal.
-    r.box({4.30f, 0.90f, -4.43f}, {4.40f, 1.80f, 1.20f}, timber * 0.83f);
+    r.box({4.28125f, 0.90f, -4.415f}, {4.3625f, 1.80f, 1.17f}, timber * 0.83f);
     for (float x : {2.65f, 3.75f, 4.85f, 5.95f}) {
         r.box({x, 0.87f, -3.812f}, {1.04f, 1.64f, 0.025f}, {0.58f, 0.47f, 0.31f});
         if (x > 4.5f)
@@ -1542,7 +1544,7 @@ void SchoolRoom::scene(Renderer& r, const Camera& camera, bool reflection,
         r.line({x, 1.8f, -3.78f}, {x, gallerySideRail.y, -3.78f}, 0.05f, timber);
     r.line({3.95f, gallerySideRail.y, -3.78f}, {6.40f, gallerySideRail.y, -3.78f}, 0.075f, timber);
     for (float x : {2.33f, 3.77f})
-        r.box({x, 2.87f, -4.95f}, {0.12f, 2.22f, 0.15f}, timber);
+        r.box({x, 2.82f, -4.95f}, {0.12f, 2.12f, 0.15f}, timber);
     r.box({3.05f, 3.94f, -4.95f}, {1.56f, 0.12f, 0.15f}, timber);
     // A sliding safety rail protects the edge until the new stair flight meets the gallery.
     r.box(gallerySideRail, gallerySideRailSize, timber);
@@ -1557,7 +1559,7 @@ void SchoolRoom::scene(Renderer& r, const Camera& camera, bool reflection,
     r.box({4.05f, 2.85f, -4.65f}, {0.09f, 2.08f, 1.3f}, mint);
     r.box({4.11f, 3.24f, -4.65f}, {0.015f, 0.72f, 0.87f}, {0.64f, 0.76f, 0.71f});
     // The corridor owns the connector surfaces starting at z=-7.
-    r.box({3.05f, 1.77f, -6.0f}, {1.36f, 0.06f, 2.0f}, timber);
+    r.box({3.05f, 1.77f, -6.0f}, {1.30f, 0.06f, 2.0f}, timber);
     for (float x : {2.27f, 3.83f})
         r.box({x, 3.1f, -6.0f}, {0.2f, 2.6f, 2.0f}, cream);
     r.box({3.05f, 4.20f, -6.1f}, {0.80f, 0.06f, 0.30f}, {1.0f, 0.96f, 0.77f});

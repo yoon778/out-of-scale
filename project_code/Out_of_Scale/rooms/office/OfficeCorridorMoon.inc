@@ -102,30 +102,17 @@ inline void OfficeCorridor::drawMoon(school::Renderer& hud,glm::vec3 eye,glm::ve
     if(moonState_==MoonState::Sky) { center=skyMoon(eye);radius=10.5f; }
     else if(moonState_==MoonState::Held) { const auto pose=carriedMoon(eye,direction);center=pose.center;radius=pose.scale;rotation=moonRotation_; }
     else { center=moonPosition();radius=moonRadius_;rotation=moonRotation_; }
-    constexpr int rows=16,columns=28,stride=columns+1;
-    struct Triangle {int a,b,c;float shade;};
-    struct MoonMesh {
-        std::array<glm::vec3,(rows+1)*stride> vertices;
-        std::array<Triangle,rows*columns*2> triangles;
-    };
+    constexpr int subdivisions=9;
     static const auto mesh=[] {
-        MoonMesh result{};
-        for(int row=0;row<=rows;++row) for(int col=0;col<=columns;++col) {
-            const float lat=-glm::half_pi<float>()+row*glm::pi<float>()/rows;
-            const float lon=col*glm::two_pi<float>()/columns;
-            result.vertices[row*stride+col]={std::cos(lat)*std::cos(lon),std::sin(lat),std::cos(lat)*std::sin(lon)};
-        }
-        size_t next=0;
-        auto add=[&](int a,int b,int c) {
-            const auto normal=glm::normalize(result.vertices[a]+result.vertices[b]+result.vertices[c]);
+        auto result=quadmesh::sphere(subdivisions);
+        for(auto& f:result.faces) {
+            glm::vec3 normal(0);
+            for(auto i:f.vertices) normal+=result.vertices[i];
+            normal=glm::normalize(normal);
             float shade=.96f+.04f*glm::dot(normal,glm::normalize(glm::vec3(-1,1,1)));
             for(auto crater:{glm::vec3(-.8f,.3f,.5f),glm::vec3(-.7f,-.6f,-.2f),glm::vec3(.4f,.7f,-.6f),glm::vec3(.8f,-.4f,.4f)})
                 if(glm::dot(normal,glm::normalize(crater))>.93f) shade*=.86f;
-            result.triangles[next++]={a,b,c,shade};
-        };
-        for(int row=0;row<rows;++row) for(int col=0;col<columns;++col) {
-            const int a=row*stride+col;
-            add(a,a+1,a+stride+1);add(a,a+stride+1,a+stride);
+            f.tint=glm::vec3(shade);
         }
         return result;
     }();
@@ -142,13 +129,15 @@ inline void OfficeCorridor::drawMoon(school::Renderer& hud,glm::vec3 eye,glm::ve
         }
     }
     if(bounded && !hud.visible((low+high)*.5f,(high-low)*.5f)) return;
-    auto vertices=mesh.vertices;
-    for(auto& vertex:vertices) {
-        const auto p=model*glm::vec4(vertex,1);
-        vertex=glm::vec3(p)/p.w;
+    std::array<glm::vec3,6*subdivisions*subdivisions+2> vertices;
+    for(size_t i=0;i<mesh.vertices.size();++i) {
+        const auto p=model*glm::vec4(mesh.vertices[i],1);
+        vertices[i]=glm::vec3(p)/p.w;
     }
     const glm::vec3 tint=glm::vec3(1.f,.97f,.80f)*brightness;
-    for(const auto& t:mesh.triangles)
-        hud.triangle(vertices[t.a],vertices[t.b],vertices[t.c],tint*t.shade);
+    for(const auto& f:mesh.faces) {
+        const auto& q=f.vertices;
+        quadmesh::face(hud,vertices[q[0]],vertices[q[1]],vertices[q[2]],vertices[q[3]],tint*f.tint);
+    }
     hud.flush();
 }

@@ -11,23 +11,18 @@ inline void quad(school::Renderer& hud,glm::vec3 a,glm::vec3 b,glm::vec3 c,glm::
 // Weatherproof worm gearbox with an offset crank and a cylindrical grip facing the operator.
 inline void crank(school::Renderer& hud,glm::vec3 hub,float angle) {
     const glm::vec3 iron{.18f,.25f,.26f},enamel{.70f,.48f,.20f},rubber{.11f,.15f,.15f};
-    auto pin=[&](glm::vec3 base,float radius,float length,glm::vec3 color) {
-        const glm::vec3 cap=base+glm::vec3(0,0,length);
-        for(int i=0;i<16;++i) {
-            const float a=i*glm::two_pi<float>()/16,b=(i+1)*glm::two_pi<float>()/16;
-            const glm::vec3 r{radius*std::cos(a),radius*std::sin(a),0},t{radius*std::cos(b),radius*std::sin(b),0};
-            quad(hud,base+r,base+t,cap+t,cap+r,color);
-            hud.triangle(cap,cap+r,cap+t,color);
-        }
-    };
+    static const auto shaft=quadmesh::turned({1,0,0},{0,1,0},{{0,.105f,iron},{.19f,.105f,iron}});
+    static const auto bolt=quadmesh::turned({1,0,0},{0,1,0},{{0,.019f,iron},{.015f,.019f,iron}});
+    static const auto grip=quadmesh::turned({1,0,0},{0,1,0},{{0,.055f,rubber},{.16f,.055f,rubber}});
     hud.box(hub+glm::vec3(0,0,-.22f),{.49f,.42f,.34f},enamel);
-    pin(hub-glm::vec3(0,0,.08f),.105f,.19f,iron);
-    for(float x:{-.19f,.19f}) for(float y:{-.15f,.15f}) pin(hub+glm::vec3(x,y,-.055f),.019f,.015f,iron);
+    shaft.draw(hud,glm::vec3(1),hub-glm::vec3(0,0,.08f));
+    for(float x:{-.19f,.19f}) for(float y:{-.15f,.15f})
+        bolt.draw(hud,glm::vec3(1),hub+glm::vec3(x,y,-.055f));
     const auto pivot=hub+glm::vec3(0,0,.12f);
     const auto end=pivot+glm::vec3(.29f*std::cos(angle),.29f*std::sin(angle),0);
     hud.line(pivot,end,.07f,enamel);
     hud.line(end,end+glm::vec3(0,0,.08f),.055f,iron);
-    pin(end+glm::vec3(0,0,.08f),.055f,.16f,rubber);
+    grip.draw(hud,glm::vec3(1),end+glm::vec3(0,0,.08f));
 }
 inline void streetCar(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,school::Renderer& hud,
                       glm::vec2 at,float yaw,float length,float height,glm::vec3 color) {
@@ -163,14 +158,9 @@ inline void quay(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,scho
     hud.begin(vp,eye);
     for(float x:{-44.f,-51.f}) {
         const glm::vec3 base{x,ground,start-52.f};
-        for(int i=0;i<16;++i) {
-            const float a=glm::two_pi<float>()*i/16,b=glm::two_pi<float>()*(i+1)/16;
-            const auto left=base+glm::vec3(3.f*std::cos(a),0,3.f*std::sin(a));
-            const auto right=base+glm::vec3(3.f*std::cos(b),0,3.f*std::sin(b));
-            const glm::vec3 rise{0,12,0},steel{.59f,.63f,.58f};
-            quad(hud,left,right,right+rise,left+rise,steel*(.84f+.12f*std::cos(a)));
-            hud.triangle(left+rise,right+rise,base+glm::vec3(0,13.5f,0),{.38f,.48f,.48f});
-        }
+        static const auto silo=quadmesh::turned({1,0,0},{0,0,-1},
+            {{-.04f,3.f,{.59f,.63f,.58f}},{12,3.f,{.59f,.63f,.58f}},{13.5f,.08f,{.38f,.48f,.48f}}});
+        silo.draw(hud,glm::vec3(1),base);
     }
     hud.flush();boxes.begin(vp);
     for(float z:{start-49.f,start-79.f,start-141.f}) {
@@ -529,8 +519,9 @@ inline void terminus(school::Renderer& hud) {
         const glm::vec3 root{x,ground-.22f,z};
         for(int blade=0;blade<3;++blade) {
             const float dx=(blade-1)*.13f,h=.16f+.07f*((i+blade)%4);
-            hud.triangle(root+glm::vec3(dx-.055f,0,0),root+glm::vec3(dx+.055f,0,0),
-                         root+glm::vec3(dx*1.8f,h,-.03f),{.34f,.40f,.23f});
+            const auto tip=root+glm::vec3(dx*1.8f,h,-.03f);
+            quad(hud,root+glm::vec3(dx-.055f,0,0),root+glm::vec3(dx+.055f,0,0),
+                 tip+glm::vec3(.004f,0,0),tip-glm::vec3(.004f,0,0),{.34f,.40f,.23f});
         }
     }
     hud.flush();

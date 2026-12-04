@@ -112,23 +112,14 @@ inline void city(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes,scho
         box(x,4.07f,-14.3f,1.44f,.18f,1.51f,ink);
     }
     hud.begin(vp,eye);
-    for(int i=0;i<4;++i) {
-        const float x=11.78f+i*1.12f;
-        glm::vec3 a{x,2.82f,-15.62f},b{x+1.12f,2.82f,-15.62f},c=b+glm::vec3(0,.72f,0);
-        hud.triangle(a,b,c,brick);
-        quadmesh::face(hud,a,c,c+glm::vec3(0,0,3.4f),a+glm::vec3(0,0,3.4f),window);
-    }
+    static const auto mill=quadmesh::millRoof({1.12f,.72f,0},{0,0,3.4f},brick,window,brick);
+    for(int i=0;i<4;++i) mill.draw(hud,glm::vec3(1),{11.78f+i*1.12f,2.82f,-15.62f});
     hud.label(L"업무동 · 중앙 계단실",{14.03f,10.85f,-8.92f},{-3.52f,0,0},{0,.45f,0},cream);
     hud.label(L"EXIT",{17.38f,1.80f,-10.39f},{-.81f,0,0},{0,.20f,0},cream);
     hud.label(L"동 천 방 직",{14.05f,1.85f,-15.73f},{-1.74f,0,0},{0,.36f,0},green);
-    for(float x:{-6.4f,-8.24f}) {
-        auto ring=[&](float t,float h,float r){return glm::vec3(x+r*std::cos(t),h,-13.3f+r*std::sin(t));};
-        for(int i=0;i<16;++i) {
-            const float a=i*glm::two_pi<float>()/16,b=(i+1)*glm::two_pi<float>()/16;
-            quadmesh::face(hud,ring(a,0,.83f),ring(b,0,.83f),ring(b,4.3f,.83f),ring(a,4.3f,.83f),concrete*(.88f+.12f*std::cos(a)));
-            hud.triangle(ring(a,4.3f,.83f),ring(b,4.3f,.83f),ring(a,4.8f,0),green);
-        }
-    }
+    static const auto silos=quadmesh::turned({1,0,0},{0,0,-1},
+        {{-.02f,.83f,concrete},{4.3f,.83f,concrete},{4.8f,.035f,green}});
+    for(float x:{-6.4f,-8.24f}) silos.draw(hud,glm::vec3(1),{x,0,-13.3f});
     hud.flush();boxes.begin(vp);
     // Small cars sit on the same asphalt that exits the diorama.
     for(float x:{-15.9f,-8.7f,4.25f,15.87f}) {
@@ -157,7 +148,8 @@ inline void furniture(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes
     for(int i=0;i<96;++i) {
         const float x=-39.f+float((i*37)%71),z=-7.2f-float((i*53)%79);
         const float len=3.f+(i%9)*.65f;
-        hud.triangle({x,surface+.006f,z},{x+len,surface+.006f,z+.045f},{x+len*.72f,surface+.006f,z-.052f},
+        quadmesh::face(hud,{x,surface+.006f,z},{x+len*.72f,surface+.006f,z+.046f},
+                     {x+len,surface+.006f,z+.045f},{x+len*.72f,surface+.006f,z-.052f},
                      i%2?walnut*1.1f:walnut*.88f);
     }
     hud.flush();boxes.begin(vp);
@@ -168,10 +160,22 @@ inline void furniture(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes
     boxes.drawBox({6.35f,0,0},{.84f,.88f,.88f},{.56f,.59f,.58f});
     boxes.drawBox({7.24f,0,0},{.94f,.82f,.82f},{.74f,.34f,.28f});
     hud.begin(vp*pencil,glm::vec3(glm::inverse(pencil)*glm::vec4(eye,1)));
-    for(int i=0;i<4;++i) {
-        auto edge=[&](int n){return glm::vec3(-6,n==0 || n==3?-.42f:.42f,n<2?-.42f:.42f);};
-        hud.triangle(edge(i),edge((i+1)%4),{-7.8f,0,0},{.86f,.71f,.51f});
-    }
+    static const auto pointMesh=[] {
+        quadmesh::Builder b;
+        auto edge=[](int n,bool tip) {
+            const float r=tip ? .054f : .42f;
+            return glm::vec3(tip?-7.8f:-5.99f,n==0 || n==3?-r:r,n<2?-r:r);
+        };
+        for(int i=0;i<4;++i) {
+            const int j=(i+1)%4;
+            b.face({edge(i,false),edge(j,false),edge(j,true),edge(i,true)},
+                   (edge(i,false)+edge(j,false))*glm::vec3(0,1,1));
+        }
+        for(bool tip:{false,true})
+            b.face({edge(0,tip),edge(1,tip),edge(2,tip),edge(3,tip)},{tip?-1.f:1.f,0,0});
+        return b.finish();
+    }();
+    pointMesh.draw(hud,{.86f,.71f,.51f});
     hud.line({-7.7f,0,0},{-8.1f,0,0},.11f,{.16f,.16f,.16f});
     hud.flush();boxes.begin(vp);
     // Large everyday objects frame the cut edges of the model.
@@ -191,12 +195,9 @@ inline void furniture(const glm::mat4& vp,glm::vec3 eye,const BoxRenderer& boxes
     hud.line(pos(26,1,-16),pos(28,19,-16),.57f,jade);
     hud.line(pos(28,19,-16),pos(14,19,-10),.55f,jade);
     hud.line(pos(14,19,-10),pos(14,17,-10),.51f,brass);
-    for(int i=0;i<32;++i) {
-        const float a=glm::two_pi<float>()*i/32,b=glm::two_pi<float>()*(i+1)/32;
-        auto ring=[&](float t,float r,float y){return pos(14+r*std::cos(t),y,-10+r*std::sin(t));};
-        quadmesh::face(hud,ring(a,4.8f,13),ring(b,4.8f,13),ring(b,1.7f,17),ring(a,1.7f,17),jade);
-        hud.triangle(ring(a,4.8f,13),ring(b,4.8f,13),pos(14,13,-10),{1.f,.88f,.56f});
-    }
+    static const auto shade=quadmesh::turned({1,0,0},{0,0,-1},
+        {{13,4.8f,{1.f,.88f,.56f}},{17,1.7f,jade}},32);
+    shade.draw(hud,glm::vec3(1),pos(14,0,-10));
     // A stitched bookmark bridges the height of the model's supporting book.
     const float x=Road::homeThreshold.x-Road::boardCenter.x;
     auto ribbon=[&](float dx,float z,float y) {

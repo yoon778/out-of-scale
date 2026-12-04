@@ -1,5 +1,6 @@
 #pragma once
 #include "OfficeStairSpace.h"
+#include "../shared/QuadMesh.h"
 #include "OfficeStairBuilding.h"
 #include "OfficeCityStreet.h"
 #include "OfficePenroseShowcase.h"
@@ -65,17 +66,15 @@ inline float steeringWheel(glm::vec3 before,glm::vec3 center,glm::vec3 after,boo
     return glm::clamp(std::atan(2.65f*turn/distance)*(reverse?-4.f:4.f),-1.65f,1.65f);
 }
 inline void tire(school::Renderer& hud,glm::vec3 center,float side) {
-    const glm::vec3 outer=center+glm::vec3(side*.12f,0,0),rubber{.10f,.12f,.13f},rim{.51f,.55f,.54f};
-    for(int i=0;i<16;++i) {
-        const float a=i*glm::two_pi<float>()/16,b=(i+1)*glm::two_pi<float>()/16;
-        const glm::vec3 u{0,.34f*std::sin(a),.34f*std::cos(a)},v{0,.34f*std::sin(b),.34f*std::cos(b)};
-        const auto inside=center-glm::vec3(side*.12f,0,0);
-        hud.triangle(inside+u,outer+u,outer+v,rubber);
-        hud.triangle(inside+u,outer+v,inside+v,rubber);
-        hud.triangle(outer,outer+u,outer+v,rubber);
-        const auto hub=outer+glm::vec3(.006f*side,0,0);
-        hud.triangle(hub,hub+u*.52f,hub+v*.52f,rim);
-    }
+    static const auto wheels=[] {
+        const glm::vec3 rubber{.10f,.12f,.13f},rim{.51f,.55f,.54f};
+        auto wheel=[&](float sign) {
+            return quadmesh::turned({0,1,0},{0,0,sign},{{-.12f,.34f,rubber},{.12f,.34f,rubber},
+                {.12f,.1768f,rubber},{.126f,.1768f,rim}});
+        };
+        return std::array{wheel(-1.f),wheel(1.f)};
+    }();
+    wheels[side>0].draw(hud,glm::vec3(1),center);
 }
 inline void drawCar(const glm::mat4& vp,glm::vec3 eye,float,const BoxRenderer& boxes,school::Renderer& hud,const glm::mat4* overrideModel=nullptr,float doorOpen=0,float framing=0,float wheelTurn=0) {
     const auto m=overrideModel?*overrideModel:parkedModel();

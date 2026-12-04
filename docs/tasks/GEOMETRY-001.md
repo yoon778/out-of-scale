@@ -77,3 +77,26 @@
 - 공유 확인: origin/main TEAM 및 origin/yoon778 B-052.
 - 이번 검증: Git 변경 범위 확인. 당시 검증은 위 기록을 참고하며 새 실행 검증은 STRUCTURE-001에서 진행한다.
 - 로컬 커밋: 이 기록과 함께 저장. 원격 푸시와 main 통합 미수행.
+
+## 2026-12-04 — 학교·회사·도로 쿼드와 공면 정리
+
+- 김새누·Codex / saenu / 93e27b6. 사용자 설명에 따라 이전 GEOMETRY-001의 작업을 전 구역으로 확장했다. 시야 컬링 추가 변경은 없다. 공식 기획서, TEAM, 협업 규칙, B-063과 GAME-PERF-001을 확인했다.
+- 학교 교실 벽과 걸레받이, 준비물장과 통로, 교탁 및 문틀이 포개지는 부분을 잘라 맞췄다. 복도 현관 상부 보 아래에서 기둥이 끝나게 했다. 이동·충돌·프로젝터 좌표는 유지했다.
+- 회사 계단실 달의 극점과 세로 이음선을 없애고 큐브 구로 구성했다. 차바퀴 안쪽과 광고판 손잡이, 곡물 저장고, 모형과 실물 공장 지붕, 연필 끝과 스탠드를 닫힌 쿼드로 만들었다. 화살표, 도색, 풀과 나뭇결도 사각면으로 구성했다. 최종 GPU 분할, 프로젝터와 동적 클리핑은 유지한다.
+- 학교 고정 좌표 상자 쌍의 같은 방향·동일 평면 양의 면적 중첩이 14건에서 0건으로 줄었다. 반복문과 변수 좌표는 이 숫자에 포함하지 않았다. 생성 메쉬 검사에 바퀴 양쪽, 손잡이, 지붕 2종, 저장고, 조명 갓, 달의 이음선과 극점을 추가했다. git diff --check 통과.
+- 사용자 직접 플레이 검증 방침에 따라 Visual Studio 빌드·검사 실행·게임 화면 확인은 하지 않았다. 곡면의 실제 조명과 동적 위치끼리의 접촉은 확인 필요. 인터페이스 사용처는 기존 색상 인수를 유지하며 이동 오프셋만 선택적으로 추가했다. 로컬 커밋, 푸시·main 병합 없음.
+
+### 수정 파일
+
+- project_code/Out_of_Scale/rooms/shared/QuadMesh.h
+- project_code/Out_of_Scale/rooms/shared/tests/QuadMeshTests.cpp
+- project_code/Out_of_Scale/rooms/school/SchoolRoom.cpp
+- project_code/Out_of_Scale/rooms/school/SchoolCorridor.cpp
+- project_code/Out_of_Scale/rooms/office/OfficeCarEscape.h
+- project_code/Out_of_Scale/rooms/office/OfficeCorridorMoon.inc
+- project_code/Out_of_Scale/rooms/office/OfficeDeskScene.h
+- project_code/Out_of_Scale/rooms/office/OfficeLitExit.inc
+- project_code/Out_of_Scale/rooms/office/OfficeOverlook.h
+- project_code/Out_of_Scale/rooms/office/OfficeRoadDraw.h
+- project_code/Out_of_Scale/rooms/office/OfficeTrafficDraw.h
+- docs/tasks/GEOMETRY-001.md
