@@ -100,3 +100,30 @@
 - project_code/Out_of_Scale/rooms/office/OfficeRoadDraw.h
 - project_code/Out_of_Scale/rooms/office/OfficeTrafficDraw.h
 - docs/tasks/GEOMETRY-001.md
+
+## 2026-12-04 — 생활관·야외·연병장·내 방 편집 메시와 게임 데이터
+
+- 김새누·Codex / saenu / 611847d. 같은 요청의 Blender 작업. 원본 보존, 편집용 사본 생성과 게임용 데이터 반영 완료. B-063의 한글 설정은 그대로다.
+- Blender 5.3에서 실제 사용하는 방 배경·가구와 소품을 모아 검사했다. 내 방은 HomeRoom.cpp의 bedroomMesh 9개 그룹, 군대는 플레이용 첫 장면의 환경과 연병장 배경·일부 소품이다. 옛 전시 모형, 별도 보관 소품, 예시 파일, 사용하지 않는 대체 장면 등은 집계에서 제외했다.
+- 같은 조립 단위에서 같은 쪽을 향하는 축 정렬 직사각형이 같은 평면에서 면적으로 포개지는 경우를 X·Y·Z축에 걸쳐 검사했다. 모서리만 닿는 경우는 제외했다. 두께가 있는 부품 끝을 다듬었고 러그·주차선은 교차부 끝을 맞췄다. 긴 주차선을 바닥에 붙이고 시계의 뒤집힌 면을 보정했다.
+- [측정 JSON](../geometry/environment-audit.json) 기준 내 방 395쌍, 군대 238쌍, 연병장 280쌍에서 각 0쌍. 편집용 사본을 다시 열어 3,270개 오브젝트 129,128쿼드, 비쿼드 0, 3면 이상 공유 모서리 0, 이웃 면 방향 불일치 0, 퇴화 면 0 확인. 원본의 경계 모서리는 의복 무늬, 지형·식물 카드, 별, 표식 등을 포함한다. 천·선풍기 날 등에 두께를 추가한 뒤에도 열린 모서리 24,776개가 있다. 모든 개체의 완전 밀폐, 비스듬한 면과 동적 물체의 모든 교차를 보장하지 않는다.
+- Blender용 쿼드 편집본은 선형 분할과 일부 얇은 표면의 뒷면을 포함한다. 실제 게임은 겹침과 방향 보정 후 추가 편집 분할·두께 처리 전의 경량 데이터를 내보낸다. 정점 반올림으로 면적이 사라진 1,026개 삼각형을 걸러냈다. 세 include의 좌표와 면적 재검사 결과 퇴화 0개. 내 방 22개 범위, 생활관·야외 65개 배치 연속성 및 index_bedroom_props.py --check 통과. 연병장 내 재생성만으로 달라진 무관한 수목·소품 색상은 기존 데이터를 유지했다.
+- 원본 UV가 있는 63개 오브젝트의 378면은 전후 영면적·범위 이탈 0개. 이미지 텍스처가 없는 정점색 자산에 새 UV를 생성하지 않았다. 기존 재질의 명암 및 광원 효과를 유지했다. 텍스처 늘어짐과 전체 UV 섬 중첩은 별도 미검증이다.
+- Blender QA에서 장롱 상판·몰딩, 벽시계, 연병장 포장과 도색을 검사했다. 첫 검사에서 주차선 4개가 떠 있어 수정했다. 정점색 전용 표본은 UV 필수 옵션을 끄고 다시 검사해 오류 0개. 무작위 색·와이어 상단과 사선 시점 6장 확인. 장롱·벽시계 높이와 땅 밑 기초 높이 경고는 원래 배치다. 연병장 도색 등의 반대 방향 맞닿은 내부 면 52쌍은 개별 부품을 닫아 두기 위해 유지했다.
+- 재현은 project_code/Out_of_Scale에서 Blender 백그라운드로 rooms/shared/design/quad_environment.py에 별도 출력 폴더를 준다. 원본 대신 quads 폴더를 입력으로 다시 분할하지 않는다. 기존 단독 exporter만 실행하면 공면 보정이 빠진다. git diff --check 통과. 게임 빌드·실행·체감은 사용자 확인 전. 기록 포함 로컬 커밋, 푸시·통합 없음.
+
+### 수정 파일
+
+- project_code/Out_of_Scale/rooms/shared/design/quad_environment.py
+- project_code/Out_of_Scale/rooms/shared/design/mesh_precision.py
+- project_code/Out_of_Scale/rooms/home/design/export_geometry.py
+- project_code/Out_of_Scale/rooms/home/design/quads/내 방.blend
+- project_code/Out_of_Scale/rooms/home/HomeGeometry.inc
+- project_code/Out_of_Scale/rooms/home/FinaleBedroomRanges.inc
+- project_code/Out_of_Scale/rooms/military/design/export_geometry.py
+- project_code/Out_of_Scale/rooms/military/design/quads/군대 방 맵.blend
+- project_code/Out_of_Scale/rooms/military/design/quads/연병장.blend
+- project_code/Out_of_Scale/rooms/military/MilitaryGeometry.inc
+- project_code/Out_of_Scale/rooms/military/ParadeGeometry.inc
+- docs/geometry/environment-audit.json
+- docs/tasks/GEOMETRY-001.md

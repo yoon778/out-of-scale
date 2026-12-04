@@ -15,6 +15,7 @@ from mathutils import Vector
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'shared' / 'design'))
 from material_bake import sample_surface
+from mesh_precision import collapsed
 
 
 BARRICADE = "Barricade_Interactable"
@@ -104,6 +105,8 @@ def cpp_vector(values, precision=3):
 def write_triangles(output, triangles):
     count = 0
     for corners, color in triangles:
+        if collapsed(corners, 3):
+            continue
         color_literal = cpp_vector(color)
         for corner in corners:
             output.write("    {" + cpp_vector(corner) + "," + color_literal + "},\n")

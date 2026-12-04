@@ -18,6 +18,7 @@ from index_bedroom_props import write_indices
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'shared' / 'design'))
 from material_bake import sample_surface
+from mesh_precision import collapsed
 
 
 GROUP_NAMES = (
@@ -124,7 +125,7 @@ def write_group(output, group, depsgraph, tree):
             points = [game_coordinates(evaluated.matrix_world @ vertex.co) for vertex in data.vertices]
             output.write(f"    // {obj.name}\n")
             for triangle in data.loop_triangles:
-                if triangle.area < 1e-12:
+                if triangle.area < 1e-12 or collapsed((points[i] for i in triangle.vertices), 5):
                     continue
                 surface = data.materials[triangle.material_index]
                 for vertex_index, loop_index in zip(triangle.vertices, triangle.loops):

@@ -1,0 +1,86 @@
+{
+  "Home": {
+    "objects": 1304,
+    "before": {
+      "faces": 15819,
+      "nonquads": 379,
+      "boundary": 1315,
+      "nonmanifold": 0,
+      "flipped": 0,
+      "degenerate": 0,
+      "triangles": 33245
+    },
+    "after": {
+      "faces": 25267,
+      "nonquads": 0,
+      "boundary": 514,
+      "nonmanifold": 0,
+      "flipped": 0,
+      "degenerate": 0,
+      "triangles": 50534
+    },
+    "overlap_before": 395,
+    "trimmed": 323,
+    "stripe_vertices": 16,
+    "overlap_after": 0,
+    "uv_layers_before": 0,
+    "uv_layers_after": 0,
+    "quad_overlap_after": 0
+  },
+  "Military": {
+    "objects": 1953,
+    "before": {
+      "faces": 39908,
+      "nonquads": 6231,
+      "boundary": 23381,
+      "nonmanifold": 0,
+      "flipped": 0,
+      "degenerate": 0,
+      "triangles": 85977
+    },
+    "after": {
+      "faces": 89849,
+      "nonquads": 0,
+      "boundary": 20170,
+      "nonmanifold": 0,
+      "flipped": 0,
+      "degenerate": 0,
+      "triangles": 179698
+    },
+    "overlap_before": 238,
+    "trimmed": 234,
+    "stripe_vertices": 0,
+    "overlap_after": 0,
+    "uv_layers_before": 63,
+    "uv_layers_after": 63,
+    "quad_overlap_after": 0
+  },
+  "Parade": {
+    "objects": 13,
+    "before": {
+      "faces": 7516,
+      "nonquads": 3216,
+      "boundary": 6654,
+      "nonmanifold": 0,
+      "flipped": 0,
+      "degenerate": 0,
+      "triangles": 11998
+    },
+    "after": {
+      "faces": 14012,
+      "nonquads": 0,
+      "boundary": 4092,
+      "nonmanifold": 0,
+      "flipped": 0,
+      "degenerate": 0,
+      "triangles": 28024
+    },
+    "overlap_before": 280,
+    "trimmed": 127,
+    "stripe_vertices": 32,
+    "overlap_after": 0,
+    "uv_layers_before": 0,
+    "uv_layers_after": 0,
+    "quad_overlap_after": 0
+  }
+}
