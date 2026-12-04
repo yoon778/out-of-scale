@@ -46,7 +46,7 @@ class Renderer {
     void printImage(const std::wstring& asset, glm::vec3 center, glm::vec3 right, glm::vec3 up);
     void mirror(glm::vec3 center, glm::vec3 right, glm::vec3 up, const glm::mat4& reflectedViewProjection);
     void beginReflection();
-    void drawReflectionShell(void (*build)(Renderer&));
+    void drawStaticClassroom(void (*build)(Renderer&));
     void endReflection(int width, int height);
     void overlay(int width, int height);
     void text(const std::wstring& value, float x, float y, float height,
@@ -65,10 +65,27 @@ class Renderer {
     TextTexture& textureFor(const std::wstring& text);
     void drawTexture(GLuint texture, int mode, glm::vec3 center, glm::vec3 right, glm::vec3 up,
                      glm::vec3 color, const glm::mat4& reflected);
+    struct Uniforms {
+        GLint viewProjection = -1;
+        GLint eye = -1;
+        GLint clipPlane = -1;
+        GLint mode = -1;
+        GLint image = -1;
+        GLint opacity = -1;
+        GLint projectorOrigin = -1;
+        GLint projectorInverse = -1;
+        GLint slideBounds = -1;
+        GLint slidePlane = -1;
+        GLint artworkInverse = -1;
+        GLint artwork = -1;
+        GLint artworkFrame = -1;
+        GLint reflectedViewProjection = -1;
+        GLint masonryAmount = -1;
+    } uniforms_;
     GLuint program_ = 0, vertexArray_ = 0, vertexBuffer_ = 0;
     GLuint reflectionBuffer_ = 0, reflectionTexture_ = 0, reflectionDepth_ = 0;
-    GLuint reflectionShellArray_ = 0, reflectionShellBuffer_ = 0;
-    GLsizei reflectionShellVertices_ = 0;
+    GLuint classroomArray_ = 0, classroomBuffer_ = 0;
+    GLsizei classroomVertices_ = 0;
     GLuint projectionMask_ = 0;
     GLuint artworkTexture_ = 0;
     std::map<std::wstring, GLuint> printTextures_;

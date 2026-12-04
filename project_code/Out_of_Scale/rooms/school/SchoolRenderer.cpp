@@ -257,10 +257,10 @@ Renderer::~Renderer() {
         glDeleteTextures(1, &reflectionTexture_);
     if (reflectionBuffer_)
         glDeleteFramebuffers(1, &reflectionBuffer_);
-    if (reflectionShellBuffer_)
-        glDeleteBuffers(1, &reflectionShellBuffer_);
-    if (reflectionShellArray_)
-        glDeleteVertexArrays(1, &reflectionShellArray_);
+    if (classroomBuffer_)
+        glDeleteBuffers(1, &classroomBuffer_);
+    if (classroomArray_)
+        glDeleteVertexArrays(1, &classroomArray_);
     if (vertexBuffer_)
         glDeleteBuffers(1, &vertexBuffer_);
     if (vertexArray_)
@@ -291,6 +291,22 @@ bool Renderer::initializeOverlay() {
         std::cerr << log << '\n';
         return false;
     }
+    // Locations are stable until the next program link, including for HUD-only renderers.
+    uniforms_.viewProjection = glGetUniformLocation(program_, "viewProjection");
+    uniforms_.eye = glGetUniformLocation(program_, "eye");
+    uniforms_.clipPlane = glGetUniformLocation(program_, "clipPlane");
+    uniforms_.mode = glGetUniformLocation(program_, "mode");
+    uniforms_.image = glGetUniformLocation(program_, "image");
+    uniforms_.opacity = glGetUniformLocation(program_, "opacity");
+    uniforms_.projectorOrigin = glGetUniformLocation(program_, "projectorOrigin");
+    uniforms_.projectorInverse = glGetUniformLocation(program_, "projectorInverse");
+    uniforms_.slideBounds = glGetUniformLocation(program_, "slideBounds");
+    uniforms_.slidePlane = glGetUniformLocation(program_, "slidePlane");
+    uniforms_.artworkInverse = glGetUniformLocation(program_, "artworkInverse");
+    uniforms_.artwork = glGetUniformLocation(program_, "artwork");
+    uniforms_.artworkFrame = glGetUniformLocation(program_, "artworkFrame");
+    uniforms_.reflectedViewProjection = glGetUniformLocation(program_, "reflectedViewProjection");
+    uniforms_.masonryAmount = glGetUniformLocation(program_, "masonryAmount");
     createVertexArray(vertexArray_, vertexBuffer_);
     return true;
 }
@@ -321,12 +337,12 @@ void Renderer::begin(const glm::mat4& vp, glm::vec3 eye, glm::vec4 plane) {
     viewPlanes_ = viewPlanes(vp, plane);
     glUseProgram(program_);
     glBindVertexArray(vertexArray_);
-    glUniformMatrix4fv(glGetUniformLocation(program_, "viewProjection"), 1, GL_FALSE, glm::value_ptr(vp));
-    glUniform3fv(glGetUniformLocation(program_, "eye"), 1, glm::value_ptr(eye));
-    glUniform4fv(glGetUniformLocation(program_, "clipPlane"), 1, glm::value_ptr(plane));
-    glUniform1i(glGetUniformLocation(program_, "mode"), 0);
-    glUniform1i(glGetUniformLocation(program_, "image"), 0);
-    glUniform1f(glGetUniformLocation(program_, "opacity"), 1);
+    glUniformMatrix4fv(uniforms_.viewProjection, 1, GL_FALSE, glm::value_ptr(vp));
+    glUniform3fv(uniforms_.eye, 1, glm::value_ptr(eye));
+    glUniform4fv(uniforms_.clipPlane, 1, glm::value_ptr(plane));
+    glUniform1i(uniforms_.mode, 0);
+    glUniform1i(uniforms_.image, 0);
+    glUniform1f(uniforms_.opacity, 1);
 }
 bool Renderer::visible(glm::vec3 center, glm::vec3 halfExtents) const {
     return intersectsView(viewPlanes_, center, halfExtents);
@@ -372,37 +388,37 @@ void Renderer::beginProjection(glm::vec3 origin, const glm::mat3& inverseRotatio
     } else {
         glBindTexture(GL_TEXTURE_2D, projectionMask_);
     }
-    glUniform3fv(glGetUniformLocation(program_, "projectorOrigin"), 1, glm::value_ptr(origin));
-    glUniformMatrix3fv(glGetUniformLocation(program_, "projectorInverse"), 1, GL_FALSE,
+    glUniform3fv(uniforms_.projectorOrigin, 1, glm::value_ptr(origin));
+    glUniformMatrix3fv(uniforms_.projectorInverse, 1, GL_FALSE,
                        glm::value_ptr(inverseRotation));
-    glUniform4fv(glGetUniformLocation(program_, "slideBounds"), 1, glm::value_ptr(bounds));
-    glUniform1f(glGetUniformLocation(program_, "slidePlane"), planeZ);
-    glUniformMatrix3fv(glGetUniformLocation(program_, "artworkInverse"), 1, GL_FALSE,
+    glUniform4fv(uniforms_.slideBounds, 1, glm::value_ptr(bounds));
+    glUniform1f(uniforms_.slidePlane, planeZ);
+    glUniformMatrix3fv(uniforms_.artworkInverse, 1, GL_FALSE,
                        glm::value_ptr(artworkInverse));
-    glUniform1i(glGetUniformLocation(program_, "artwork"), 1);
-    glUniform4fv(glGetUniformLocation(program_, "artworkFrame"), 1, glm::value_ptr(artworkFrame));
+    glUniform1i(uniforms_.artwork, 1);
+    glUniform4fv(uniforms_.artworkFrame, 1, glm::value_ptr(artworkFrame));
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, artworkTexture_);
     glActiveTexture(GL_TEXTURE0);
-    glUniform1i(glGetUniformLocation(program_, "mode"), 4);
-    glUniform1f(glGetUniformLocation(program_, "opacity"), brightness);
+    glUniform1i(uniforms_.mode, 4);
+    glUniform1f(uniforms_.opacity, brightness);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
 }
 void Renderer::projectionStrokes(float alpha) {
     flush();
-    glUniform1i(glGetUniformLocation(program_, "mode"), 5);
-    glUniform1f(glGetUniformLocation(program_, "opacity"), alpha);
+    glUniform1i(uniforms_.mode, 5);
+    glUniform1f(uniforms_.opacity, alpha);
 }
 void Renderer::projectionWash(float alpha) {
     flush();
-    glUniform1i(glGetUniformLocation(program_, "mode"), 6);
-    glUniform1f(glGetUniformLocation(program_, "opacity"), alpha);
+    glUniform1i(uniforms_.mode, 6);
+    glUniform1f(uniforms_.opacity, alpha);
 }
 void Renderer::opacity(float alpha) {
     flush();
-    glUniform1f(glGetUniformLocation(program_, "opacity"), alpha);
+    glUniform1f(uniforms_.opacity, alpha);
     if (alpha < 1) {
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -423,8 +439,8 @@ void Renderer::endProjection() {
     flush();
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
-    glUniform1i(glGetUniformLocation(program_, "mode"), 0);
-    glUniform1f(glGetUniformLocation(program_, "opacity"), 1);
+    glUniform1i(uniforms_.mode, 0);
+    glUniform1f(uniforms_.opacity, 1);
 }
 void Renderer::box(glm::vec3 c, glm::vec3 size, glm::vec3 color, float yaw) {
     glm::vec3 r = {std::cos(yaw) * size.x / 2, 0, -std::sin(yaw) * size.x / 2};
@@ -452,16 +468,16 @@ void Renderer::line(glm::vec3 a, glm::vec3 b, float width, glm::vec3 color) {
 void Renderer::softShadow(glm::vec3 center,glm::vec3 right,glm::vec3 up,glm::vec3 color) {
     if(!visible(center,glm::abs(right)+glm::abs(up)))return;
     flush();
-    GLint previousMode;glGetUniformiv(program_,glGetUniformLocation(program_,"mode"),&previousMode);
+    GLint previousMode;glGetUniformiv(program_,uniforms_.mode,&previousMode);
     GLboolean previousDepth;glGetBooleanv(GL_DEPTH_WRITEMASK,&previousDepth);
     const GLboolean previousBlend=glIsEnabled(GL_BLEND);
     GLint sourceRGB,destinationRGB,sourceAlpha,destinationAlpha;
     glGetIntegerv(GL_BLEND_SRC_RGB,&sourceRGB);glGetIntegerv(GL_BLEND_DST_RGB,&destinationRGB);
     glGetIntegerv(GL_BLEND_SRC_ALPHA,&sourceAlpha);glGetIntegerv(GL_BLEND_DST_ALPHA,&destinationAlpha);
     glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-    glDepthMask(GL_FALSE);glUniform1i(glGetUniformLocation(program_,"mode"),7);
+    glDepthMask(GL_FALSE);glUniform1i(uniforms_.mode,7);
     appendQuad(center,right,up,color);flush();
-    glUniform1i(glGetUniformLocation(program_,"mode"),previousMode);glDepthMask(previousDepth);
+    glUniform1i(uniforms_.mode,previousMode);glDepthMask(previousDepth);
     glBlendFuncSeparate(sourceRGB,destinationRGB,sourceAlpha,destinationAlpha);
     if(!previousBlend)glDisable(GL_BLEND);
 }
@@ -528,8 +544,8 @@ Renderer::TextTexture& Renderer::textureFor(const std::wstring& text) {
 void Renderer::drawTexture(GLuint texture, int mode, glm::vec3 c, glm::vec3 r, glm::vec3 u, glm::vec3 color,
                            const glm::mat4& reflected) {
     flush();
-    glUniform1i(glGetUniformLocation(program_, "mode"), mode);
-    glUniformMatrix4fv(glGetUniformLocation(program_, "reflectedViewProjection"), 1, GL_FALSE,
+    glUniform1i(uniforms_.mode, mode);
+    glUniformMatrix4fv(uniforms_.reflectedViewProjection, 1, GL_FALSE,
                        glm::value_ptr(reflected));
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texture);
@@ -538,7 +554,7 @@ void Renderer::drawTexture(GLuint texture, int mode, glm::vec3 c, glm::vec3 r, g
     appendQuad(c, r, u, color);
     flush();
     glDisable(GL_BLEND);
-    glUniform1i(glGetUniformLocation(program_, "mode"), 0);
+    glUniform1i(uniforms_.mode, 0);
 }
 void Renderer::label(const std::wstring& text, glm::vec3 c, glm::vec3 r, glm::vec3 u, glm::vec3 color) {
     if (!visible(c, glm::abs(r) + glm::abs(u)))
@@ -548,10 +564,10 @@ void Renderer::label(const std::wstring& text, glm::vec3 c, glm::vec3 r, glm::ve
 }
 void Renderer::masonryPaint(glm::vec3 projectionEye, float planeX, float amount) {
     flush();
-    glUniform1i(glGetUniformLocation(program_, "mode"), amount>0 ? 9 : 0);
-    glUniform3fv(glGetUniformLocation(program_, "projectorOrigin"), 1, glm::value_ptr(projectionEye));
-    glUniform1f(glGetUniformLocation(program_, "slidePlane"), planeX);
-    glUniform1f(glGetUniformLocation(program_, "masonryAmount"), amount);
+    glUniform1i(uniforms_.mode, amount>0 ? 9 : 0);
+    glUniform3fv(uniforms_.projectorOrigin, 1, glm::value_ptr(projectionEye));
+    glUniform1f(uniforms_.slidePlane, planeX);
+    glUniform1f(uniforms_.masonryAmount, amount);
 }
 void Renderer::printImage(const std::wstring& asset, glm::vec3 c, glm::vec3 r, glm::vec3 u) {
     if(!visible(c,glm::abs(r)+glm::abs(u))) return;
@@ -579,21 +595,21 @@ void Renderer::beginReflection() {
     glClearColor(0.66f, 0.74f, 0.76f, 1);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
-void Renderer::drawReflectionShell(void (*build)(Renderer&)) {
+void Renderer::drawStaticClassroom(void (*build)(Renderer&)) {
     flush();
-    if (!reflectionShellArray_) {
-        // Build the fixed opaque geometry once. Each reflected view clips it on the GPU.
+    if (!classroomArray_) {
+        // Build the fixed opaque geometry once. Both views clip the same mesh on the GPU.
         const auto planes = viewPlanes_;
         viewPlanes_ = {};
         build(*this);
         viewPlanes_ = planes;
-        createVertexArray(reflectionShellArray_, reflectionShellBuffer_);
+        createVertexArray(classroomArray_, classroomBuffer_);
         glBufferData(GL_ARRAY_BUFFER, vertices_.size() * sizeof(Vertex), vertices_.data(), GL_STATIC_DRAW);
-        reflectionShellVertices_ = static_cast<GLsizei>(vertices_.size());
+        classroomVertices_ = static_cast<GLsizei>(vertices_.size());
         vertices_.clear();
     }
-    glBindVertexArray(reflectionShellArray_);
-    glDrawArrays(GL_TRIANGLES, 0, reflectionShellVertices_);
+    glBindVertexArray(classroomArray_);
+    glDrawArrays(GL_TRIANGLES, 0, classroomVertices_);
 }
 void Renderer::endReflection(int w, int h) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -613,10 +629,10 @@ void Renderer::text(const std::wstring& t, float x, float y, float h, glm::vec3 
 }
 void Renderer::panel(float x, float y, float w, float h, glm::vec3 color) {
     flush();
-    glUniform1i(glGetUniformLocation(program_, "mode"), 3);
+    glUniform1i(uniforms_.mode, 3);
     quad({x + w / 2, y + h / 2, 0}, {w / 2, 0, 0}, {0, h / 2, 0}, color);
     flush();
-    glUniform1i(glGetUniformLocation(program_, "mode"), 0);
+    glUniform1i(uniforms_.mode, 0);
 }
 bool Renderer::saveFrame(const std::string& path, int w, int h) const {
     std::vector<unsigned char> rgb(static_cast<size_t>(w) * h * 3);

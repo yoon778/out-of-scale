@@ -1498,10 +1498,9 @@ void SchoolRoom::scene(Renderer& r, const Camera& camera, bool reflection,
     r.box({-6.005f, 1.172f, notebookStart.z}, {.030f, .046f, .56f}, timber);
     r.sign(L"관찰 노트", {-5.95f, 1.105f, notebookStart.z}, {0, 0, -.23f}, {0, .066f, 0});
     drawNotebook(r, camera, placement);
-    if (reflection)
-        r.drawReflectionShell(drawClassroomShell);
-    else
-        drawClassroomShell(r);
+    // The fixed room fits inside this box. Skip its entire draw when looking away in the corridor.
+    if (r.visible({0.f, 2.25f, 2.f}, {6.8f, 2.65f, 7.3f}))
+        r.drawStaticClassroom(drawClassroomShell);
 
     // The moving boards sit in a single frame. The numbered detents belong to each rail.
     r.box({-.85f, 2.24f, -4.86f}, {5.96f, 3.86f, .11f}, timber);
