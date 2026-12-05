@@ -155,22 +155,33 @@ inline void OfficeCorridor::drawCarriedLamp(const glm::mat4& vp,const BoxRendere
     const auto lateral=glm::cross(direction,up);
     const auto side=glm::length(lateral)>.001f?glm::normalize(lateral):glm::vec3(1,0,0);
     const float balcony=glm::smoothstep(-officeStairSpace::galleryJoinZ,-officeStairSpace::observationZ,-eye.z);
-    auto center=eye+direction*.88f+side*.29f-up*(.3f+.62f*balcony);
-    // Pull the lamp toward the player when the forward hold position touches a wall.
-    for(float depth=.88f;depth>.33f && !clear({center.x,eye.y,center.z});depth-=.11f)
-        center-=direction*.11f;
-    const float floor=floorAt(eye);
-    center.y=glm::clamp(center.y,floor+.27f,floor+2.95f);
-    const auto toWorld=officeStairSpace::stair;
-    const auto position=toWorld(center);
-    const auto beamTarget=toWorld(eye+direction*2.4f);
-    const auto worldForward=glm::normalize(beamTarget-position);
     const auto cameraUp=glm::normalize(glm::cross(side,direction));
-    const auto worldUp=glm::normalize(toWorld(center+cameraUp*.1f)-position);
-    const float scale=glm::distance(position,toWorld(center+side*.1f))/.1f;
-    const auto model=glm::inverse(glm::lookAt(position,beamTarget,worldUp));
-    drawWorkLamp(renderer,vp,glm::scale(model,glm::vec3(scale)));
+    // Held in view space, so the lamp keeps its place and size on screen whichever way the player looks.
+    // On the balcony it hangs lower in the world, out of the way until the player looks down.
+    const auto hold=direction*.88f+side*.29f-cameraUp*.3f-up*(.62f*balcony);
+    // Near a wall, floor or ceiling, bring the lamp closer and shrink it by the same factor:
+    // it looks exactly the same but no longer sinks into the wall.
+    // The floor is checked under the lamp itself, so it also stays out of the next steps up.
+    const float floor=floorAt(eye);
+    float nearer=1.f;
+    auto center=eye+hold;
+    while(nearer>.2f && (!clear({center.x,eye.y,center.z}) || center.y<floorAt({center.x,eye.y,center.z})+.27f ||
+                         center.y>floor+2.95f)) {
+        nearer-=.02f;
+        center=eye+hold*nearer;
+    }
+    // Drawn in the walking space the camera uses: the stairwell's world lens shears, which used to
+    // skew the lamp differently for every view direction.
+    const auto beamTarget=eye+direction*2.4f;
+    auto model=glm::inverse(glm::lookAt(eye+hold,beamTarget,cameraUp));
+    model[3]=glm::vec4(center,1);
+    drawWorkLamp(renderer,vp*officeStairSpace::model(),glm::scale(model,glm::vec3(nearer)));
+    // The light pass works in world space.
+    const auto toWorld=officeStairSpace::stair;
+    const auto held=toWorld(eye+hold);
+    const float worldScale=glm::distance(held,toWorld(eye+hold+side*.1f))/.1f;
+    const auto lens=toWorld(center+glm::normalize(beamTarget-eye-hold)*(.125f*nearer));
     if(!portableLight_) portableLight_=std::make_shared<OfficePortableLight>();
-    portableLight_->draw(vp,toWorld(eye),position+worldForward*(.125f*scale),.085f*scale,
-                         .78f,{.62f,.48f,.25f},8.f*scale,worldForward);
+    portableLight_->draw(vp,toWorld(eye),lens,.085f*worldScale*nearer,
+                         .78f,{.62f,.48f,.25f},8.f*worldScale,glm::normalize(toWorld(beamTarget)-held));
 }

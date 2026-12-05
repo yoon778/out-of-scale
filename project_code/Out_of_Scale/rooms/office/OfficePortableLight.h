@@ -51,8 +51,14 @@ private:
         // The visibility pass does not write depth, so the following moon pass can sample its copy.
         if(!reuseDepth) glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,viewport[0],viewport[1],width_,height_);
         glUseProgram(program_);
-        const auto inverse=glm::inverse(vp);
+        // The stairwell's projective lens makes this inverse badly conditioned in float: the depth
+        // and constant columns nearly cancel. Folding them into the far-plane point and feeding the
+        // exact 1-depth keeps reconstructed normals steady instead of a striped pattern.
+        const auto precise=glm::inverse(glm::dmat4(vp));
+        const glm::mat4 inverse(precise);
+        const glm::vec4 farPoint(precise[2]+precise[3]);
         glUniformMatrix4fv(glGetUniformLocation(program_,"inverseVP"),1,GL_FALSE,glm::value_ptr(inverse));
+        glUniform4fv(glGetUniformLocation(program_,"farPoint"),1,glm::value_ptr(farPoint));
         glUniformMatrix4fv(glGetUniformLocation(program_,"vp"),1,GL_FALSE,glm::value_ptr(vp));
         glUniform3fv(glGetUniformLocation(program_,"eye"),1,glm::value_ptr(eye));
         glUniform4f(glGetUniformLocation(program_,"emitter"),emitter.x,emitter.y,emitter.z,radius);
@@ -92,6 +98,7 @@ in vec2 uv;
 out vec4 pixel;
 uniform sampler2D depthImage;
 uniform mat4 inverseVP,vp;
+uniform vec4 farPoint;
 uniform vec3 eye;
 uniform vec4 emitter;
 uniform vec2 size;
@@ -100,7 +107,9 @@ uniform float lightReach,visibility,sightScale;
 uniform bool hideOccludedEmitter;
 uniform vec3 lightTint,beamDirection;
 vec3 world(vec2 at) {
-    vec4 p=inverseVP*vec4(at*2.0-1.0,texture(depthImage,at).r*2.0-1.0,1);
+    // Same as inverseVP*vec4(ndc,depth*2-1,1), written around the far plane so 1-depth stays exact.
+    float nearer=2.0*(1.0-texture(depthImage,at).r);
+    vec4 p=inverseVP[0]*(at.x*2.0-1.0)+inverseVP[1]*(at.y*2.0-1.0)+farPoint-inverseVP[2]*nearer;
     return p.xyz/p.w;
 }
 void main() {
