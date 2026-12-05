@@ -35,6 +35,11 @@ public:
         corridor_.startCityDrive();
         return spawn;
     }
+    glm::vec3 startDriveTest(int stop) {
+        const auto spawn=startStairTest();
+        corridor_.skipDrive(stop);
+        return spawn;
+    }
     bool isCarrying() const { return phase_==Phase::Corridor && (corridor_.holdingLamp() || corridor_.holdingMoon()); }
     bool carControls() const { return phase_==Phase::Corridor && corridor_.trafficActive(); }
     void carLook(float dx,float dy) { corridor_.trafficLook(dx,dy); }

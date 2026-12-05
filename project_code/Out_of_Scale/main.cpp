@@ -1,4 +1,5 @@
 #include "src/core/Audio.h"
+#include "src/core/DemoShortcuts.h"
 #include "src/core/MovementAudio.h"
 #include "src/core/Player.h"
 #include "src/core/PauseMenu.h"
@@ -16,6 +17,7 @@
 
 #include <algorithm>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <string_view>
 #include <type_traits>
@@ -214,7 +216,24 @@ struct Scene {
     bool carMouseSample=false;
     bool remotePlay=false, dragging=false;
     glm::vec3 arrivalVelocity{};
+    int checkpoint = 0; // A demo stop requested with a number key.
+    int step = 0;       // PageDown (+1) or PageUp (-1) towards the next or previous stop.
 };
+
+// Rebuild a room so a demo stop starts from its untouched state.
+template<class Room>
+bool rebuild(Scene<Room>& scene) {
+    std::destroy_at(&scene.room);
+    std::construct_at(&scene.room);
+    scene.initialized = scene.room.initialize();
+    return scene.initialized;
+}
+
+template<class Room>
+void place(Scene<Room>& scene, const demo::Pose& pose) {
+    scene.player = Player{pose.eye, pose.yaw, pose.pitch};
+    scene.arrivalVelocity = {};
+}
 
 template<class Room>
 Scene<Room>& sceneFor(GLFWwindow* window) {
@@ -324,7 +343,19 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
         }
         if (const auto map = mapForKey(key)) {
             scene.destination = map;
+            scene.checkpoint = 0;
             return;
+        }
+        if constexpr (demo::stops<Room> > 0) {
+            bool typing = false;
+            if constexpr (std::is_same_v<Room, HomeRoom>) typing = scene.room.usingComputer();
+            const int point = demo::pointForKey(key), step = demo::stepForKey(key);
+            if (!typing && ((point > 0 && point <= demo::stops<Room>) || step)) {
+                scene.checkpoint = step ? 0 : point;
+                scene.step = step;
+                scene.destination.reset();
+                return;
+            }
         }
         if (scene.pause->isPaused()) {
             return;
@@ -396,13 +427,13 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
             scene.player.resetMouseSample();
         }
         // F2 can return from the training ground within the military map.
-        if (scene.destination && (*scene.destination != activeMap || *scene.destination == Map::Military)) {
+        if (scene.checkpoint || scene.step || (scene.destination && (*scene.destination != activeMap || *scene.destination == Map::Military))) {
             if constexpr (std::is_same_v<Room, HomeRoom>) {
                 scene.room.closeComputer();
             }
             scene.player.resetMouseSample();
             if (!scene.remotePlay) glfwSetInputMode(window,GLFW_CURSOR,GLFW_CURSOR_DISABLED);
-            activeMap = *scene.destination;
+            if (scene.destination) activeMap = *scene.destination;
             break;
         }
         scene.destination.reset();
@@ -633,6 +664,35 @@ int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePl
     glEnable(GL_DEPTH_TEST);
     auto& audio = Audio::instance();
     bool officeVisited = false;
+    int checkpoint = 0;
+    // Demo cursor: the room and stop last opened, so PageUp/PageDown can continue across rooms.
+    constexpr Map stopRooms[]{Map::School, Map::Military, Map::Office, Map::Home};
+    constexpr int stopCounts[]{demo::schoolStops, demo::militaryStops, demo::officeStops, demo::homeStops};
+    int cursorRoom = -1, cursorStop = 0;
+    const auto roomIndex = [&](Map map) {
+        for (int i = 0; i < 4; ++i) if (stopRooms[i] == map) return i;
+        return -1;
+    };
+    const auto openStop = [&](int room, int stop) {
+        cursorRoom = room;
+        cursorStop = stop;
+        activeMap = stopRooms[room];
+        checkpoint = stop;
+    };
+    // `reached` is how far the room's own state has got, in case a puzzle was played through.
+    const auto stepStop = [&](Map from, int step, int reached) {
+        int room = roomIndex(from);
+        if (room < 0) return;
+        int stop = std::max(cursorRoom == room ? cursorStop : 0, reached) + step;
+        if (stop > stopCounts[room]) {
+            if (room == 3) stop = stopCounts[room];
+            else { ++room; stop = 1; }
+        } else if (stop < 1) {
+            if (room == 0) stop = 1;
+            else { --room; stop = stopCounts[room]; }
+        }
+        openStop(room, stop);
+    };
     while (!glfwWindowShouldClose(window)) {
         // The title theme carries through the opening door; the school theme starts on entry.
         audio.selectMusic(showTitle && activeMap == Map::School ? RoomMusic::Title
@@ -683,6 +743,7 @@ int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePl
             };
             navigation.remotePlay = remotePlay;
             navigation.handleWindowShortcut = handlePlayModeShortcut;
+            navigation.demoStop = std::exchange(checkpoint, 0);
             if (showTitle) {
                 // After crossing the title door, hold white and reveal the classroom like other doors.
                 navigation.drawEntrance = [&, revealStart = -1.0](int width, int height, float progress) mutable {
@@ -702,7 +763,13 @@ int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePl
             result = school::runPreview(window, schoolState, {}, &navigation);
             if(previewError) return 1;
             remotePlay = navigation.remotePlay;
-            if (const auto map = mapForKey(navigation.requestedKey)) {
+            if (navigation.demoStop > 0) {
+                cursorRoom = 0;
+                cursorStop = navigation.demoStop;
+            }
+            if (const int step = demo::stepForKey(navigation.requestedKey)) {
+                stepStop(Map::School, step, demo::reached(schoolState.room));
+            } else if (const auto map = mapForKey(navigation.requestedKey)) {
                 activeMap = *map;
             } else if (result == 0 && schoolState.room.escaped() && !glfwWindowShouldClose(window)) {
                 // Walking out of school enters the existing barracks flow without a hotkey.
@@ -718,7 +785,10 @@ int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePl
             break;
         }
         case Map::Military:
-            if (const auto arrival = military.room.barracksArrivalEye();
+            if (const int point = std::exchange(checkpoint, 0)) {
+                if (!rebuild(military)) return 1;
+                if (const auto pose = demo::military(military.room, point)) place(military, *pose);
+            } else if (const auto arrival = military.room.barracksArrivalEye();
                 arrival && military.room.returnToBarracks()) {
                 military.player = Player{*arrival, MilitaryRoom::spawnYaw};
             }
@@ -739,6 +809,10 @@ int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePl
             activeMap = Map::Office;
             [[fallthrough]];
         case Map::Office:
+            if (const int point = std::exchange(checkpoint, 0)) {
+                if (!rebuild(office)) return 1;
+                if (const auto pose = demo::office(office.room, point)) place(office, *pose);
+            }
             officeVisited=true;
             result = run(window, office, activeMap, pause, remotePlay, story, &home);
             if (activeMap == Map::Home && !office.destination && office.room.escaped()) {
@@ -756,6 +830,10 @@ int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePl
             activeMap = Map::Home;
             [[fallthrough]];
         case Map::Home:
+            if (const int point = std::exchange(checkpoint, 0)) {
+                if (!rebuild(home)) return 1;
+                if (const auto pose = demo::home(home.room, point)) place(home, *pose);
+            }
             // F4 and F5 show the same desk keepsakes as the walk in from the office.
             if (!office.initialized) {
                 if (!office.room.initialize()) return 1;
@@ -773,6 +851,13 @@ int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePl
         if (result != 0) {
             return result;
         }
+        const auto collect = [&](auto& scene) {
+            if (const int point = std::exchange(scene.checkpoint, 0)) openStop(roomIndex(activeMap), point);
+            if (const int step = std::exchange(scene.step, 0)) stepStop(activeMap, step, demo::reached(scene.room));
+        };
+        collect(military);
+        collect(office);
+        collect(home);
         if (pause.isPaused() && !glfwWindowShouldClose(window)) {
             pause.setPaused(false);
             if (!remotePlay) glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);

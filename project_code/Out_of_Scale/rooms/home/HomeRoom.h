@@ -24,6 +24,9 @@ public:
     void computerClearInput();
     // Development shortcut: opens the wardrobe and returns an eye on the 15 m exit landing.
     glm::vec3 startFinaleSummitTest();
+    // Demo shortcuts on a fresh room: the computer key lies out for the owl keyhole, or the hall stands open.
+    glm::vec3 startKeyholeDemo();
+    glm::vec3 startHallDemo();
     ExitState exitState() const;
     void draw(const glm::mat4& viewProjection, const glm::vec3& eye, const glm::vec3& direction) const;
     void drawEndingOverlay() const;
@@ -32,6 +35,8 @@ public:
     bool isCarrying() const { return held_ != HeldItem::None || finale_.isCarrying(); }
     const wchar_t* nextThought() const;
     bool usingComputer() const { return computerFocused_; }
+    bool keyTaken() const { return computer_.keyTaken(); }
+    bool hallOpen() const { return cabinetUnlocked_; }
     const home_finale::Room& memoryHall() const { return finale_; }
     bool repriseActive() const { return finale_.exitOpen(); }
 

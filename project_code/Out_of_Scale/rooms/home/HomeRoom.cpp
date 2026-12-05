@@ -1091,6 +1091,25 @@ glm::vec3 HomeRoom::startFinaleSummitTest() {
     return eye;
 }
 
+glm::vec3 HomeRoom::startKeyholeDemo() {
+    // The key from the screen already lies by the wardrobe; the owl picture still hides its keyhole.
+    portable_[completeKeyObject] = PortableObject{{3.0f, .30f, 3.6f}, 0.0f, 0.0f, true, true};
+    computer_.consumeKey();
+    const glm::vec3 eye{home_picture::canvasCenter.x, spawnEye.y, -3.2f};
+    lastEye_ = eye;
+    return eye;
+}
+
+glm::vec3 HomeRoom::startHallDemo() {
+    cabinetUnlocked_ = true;
+    keyTurn_ = 1.0f;
+    cabinetSwing_ = 1.0f;
+    cabinetOpen_ = true;
+    const glm::vec3 eye{home_finale::hallCenterX, spawnEye.y, 3.4f};
+    lastEye_ = eye;
+    return eye;
+}
+
 const wchar_t* HomeRoom::nextThought() const {
     if (cabinetUnlocked_) return L"장롱 뒤가 이렇게 넓었나…?";
     if (computerFocused_ && !portable_[completeKeyObject].active) {

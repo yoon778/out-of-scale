@@ -66,6 +66,24 @@ public:
     }
     glm::vec3 enter() { *this=OfficeCorridor{};return point(6); }
     void startCityDrive() { carClock_=carTime_=officeCar::sceneAt; }
+    // Development shortcut: skip the drive to a stop. 0 rear-view mirror, 1 bridge, 2 billboard, 3 desk.
+    void skipDrive(int stop) {
+        startCityDrive();
+        carClock_=carTime_=OfficeTrafficPuzzle::stopAt;
+        if(stop<=0) return;
+        traffic_.stage=OfficeTrafficPuzzle::Stage::Done;
+        traffic_.connected=true;traffic_.formation=traffic_.roadPreview=1;
+        traffic_.reverseDistance=OfficeTrafficPuzzle::reverseLength;traffic_.departure=OfficeTrafficPuzzle::departureSeconds;
+        roads_.begin();
+        if(stop>=2) {
+            roads_.bridgeLocked=roads_.bridgeCrossing=true;roads_.bridgeForm=1;
+            roads_.stage=OfficeRoadPuzzles::Stage::Billboard;
+        }
+        if(stop>=3) {
+            roads_.billboardOpen=true;roads_.roadForm=1;roads_.boardAngle=0;
+            roads_.travel=OfficeRoadPuzzles::deskStop;roads_.stage=OfficeRoadPuzzles::Stage::Desk;
+        }
+    }
     void openOfficeEntrance() { officeEntrance_=true; }
     bool inOfficePassage(glm::vec3 p) const {
         return officeEntrance_ && std::abs(p.y-eyeHeight)<3.f && officePassage::contains(p.x,p.z);

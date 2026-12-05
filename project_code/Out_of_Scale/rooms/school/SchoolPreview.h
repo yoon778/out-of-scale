@@ -34,6 +34,8 @@ struct PreviewNavigation {
     bool (*handleWindowShortcut)(GLFWwindow*, int, bool&) = nullptr;
     std::function<void(Renderer&,int,int)> finishScene;
     glm::vec3 exitVelocity{};
+    // Demo stop to open with; afterwards the last stop chosen with a number key.
+    int demoStop = 0;
 };
 
 int runPreview(GLFWwindow* window, PreviewState& preview, const std::string& captureFolder = {},

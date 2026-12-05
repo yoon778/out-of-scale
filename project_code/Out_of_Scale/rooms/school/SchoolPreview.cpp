@@ -1,5 +1,6 @@
 #include "SchoolPreview.h"
 #include "../shared/FirstPerson.h"
+#include "../shared/DemoKeys.h"
 #include "../shared/InteractionHud.h"
 #include "SchoolRenderer.h"
 #include "../shared/TitleEntranceAudio.h"
@@ -136,6 +137,48 @@ void aimProjector(Application& state, float fraction = 1) {
     state.camera.face({0.0f, 1.9f, -4.0f});
     state.room.update(state.camera, {}, 1.0f / 120);
 }
+// Demo shortcuts: number keys restart the school at a puzzle with the earlier ones solved.
+// 1 projector, 2 notebook and mirror, 3 stair viewpoint, 4 corridor key, 5 cupboard door, 6 stairwell grating.
+void stageDemo(Application& state, int point) {
+    state.room.reset();
+    state.camera = school::Camera();
+    state.jump = false;
+    if (point == 2) {
+        state.camera.feet = {-4.83f, 0.f, 3.80f};
+        state.camera.face(state.room.notebookCenter());
+    } else if (point >= 3) {
+        aimProjector(state);
+        state.camera.feet = school::SchoolRoom::alignmentEye - glm::vec3(0, 1.65f, 0);
+        if (point == 3) {
+            // A step behind the viewpoint, so walking forward lines the picture up.
+            state.camera.feet.z += 1.2f;
+            state.camera.face(school::SchoolRoom::alignmentFocus);
+        } else {
+            state.camera.face(school::SchoolRoom::alignmentFocus);
+            materializeCapture(state, school::SchoolRoom::recognitionDuration, school::SchoolRoom::formationDuration + .05f);
+            if (point == 4) {
+                state.camera.feet = {8.78f, 1.8f, -10.65f};
+                state.camera.face(school::SchoolCorridor::classroomKeySpot);
+            } else {
+                state.camera.feet = {17.0f, 1.8f, -10.9f};
+                state.camera.face(school::SchoolCorridor::hinge + glm::vec3(-.8f, 1.2f, 0));
+                if (point == 6) {
+                    state.room.toggleCupboard(state.camera);
+                    settle(state, 2.f);
+                    state.camera.feet = school::SchoolCorridor::illusionEye - glm::vec3(0, 1.65f, 0);
+                    state.camera.resetMotion();
+                    state.camera.face(school::SchoolCorridor::illusionFocus);
+                    materializeCapture(state, school::SchoolCorridor::recognitionDuration, school::SchoolCorridor::formationDuration +
+                                      school::SchoolCorridor::openingDuration + .05f);
+                    state.camera.feet = school::SchoolCorridor::bridgeEye - glm::vec3(1.2f, 1.65f, 0);
+                    state.camera.face(school::SchoolCorridor::bridgeFocus);
+                }
+            }
+        }
+    }
+    state.camera.resetMotion();
+}
+
 void stageCapture(Application& state, const std::string& stage) {
     if (stage.rfind("focus-", 0) == 0) {
         const bool mirror = stage.find("mirror") != std::string::npos;
@@ -481,6 +524,13 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
     school::Renderer renderer;
     if (!renderer.initialize())
         return 2;
+    if (navigation && navigation->demoStop > 0) {
+        try {
+            stageDemo(state, navigation->demoStop);
+        } catch (const std::exception& error) {
+            std::cerr << "Demo stop failed: " << error.what() << '\n';
+        }
+    }
     if (navigation && navigation->drawEntrance) {
         if (navigation->handleWindowShortcut) {
             glfwSetWindowUserPointer(window, &state);
@@ -581,6 +631,25 @@ int school::runPreview(GLFWwindow* window, PreviewState& preview, const std::str
         }
         if (a.navigation && ((key >= GLFW_KEY_F2 && key <= GLFW_KEY_F6) || key == GLFW_KEY_F9)) {
             a.navigation->requestedKey = key;
+            return;
+        }
+        // PageUp/PageDown leave for the game loop, which may continue in the next room.
+        if (a.navigation && demo::stepForKey(key)) {
+            a.navigation->requestedKey = key;
+            return;
+        }
+        if (const int point = demo::pointForKey(key); a.navigation && point > 0 && point <= demo::schoolStops) {
+            a.navigation->demoStop = point;
+            try {
+                stageDemo(a, point);
+            } catch (const std::exception& error) {
+                std::cerr << "Demo stop failed: " << error.what() << '\n';
+                a.room.reset();
+                a.camera = school::Camera();
+            }
+            if (sharedPause)
+                sharedPause->setPaused(sharedPause->context, false);
+            pause(w, false);
             return;
         }
         if (!sharedPause && key == GLFW_KEY_ESCAPE) {
