@@ -252,7 +252,8 @@ void drawFrame(const Player& player, const Room& room, int width, int height, bo
 template<class Room>
 int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause, bool& remotePlay, Monologue& story, Scene<HomeRoom>* nextHome = nullptr,
         const OfficeRoom* previousOffice = nullptr, Scene<OfficeRoom>* nextOffice = nullptr) {
-    bool entranceVisible = previousOffice != nullptr;
+    // The doorway behind the bedroom spawn exists only after walking in from the office desk.
+    bool entranceVisible = previousOffice != nullptr && previousOffice->escaped();
     if (!scene.initialized) {
         if (!scene.room.initialize()) {
             return 1;
@@ -754,8 +755,13 @@ int runSession(GLFWwindow* window, Map activeMap, bool showTitle, bool& remotePl
             home.player = Player{home.room.startFinaleSummitTest(), HomeRoom::finaleSummitYaw};
             activeMap = Map::Home;
             [[fallthrough]];
-        case Map::Home: result = run(window, home, activeMap, pause, remotePlay, story, nullptr,
-                                    office.room.escaped() ? &office.room : nullptr);
+        case Map::Home:
+            // F4 and F5 show the same desk keepsakes as the walk in from the office.
+            if (!office.initialized) {
+                if (!office.room.initialize()) return 1;
+                office.initialized = true;
+            }
+            result = run(window, home, activeMap, pause, remotePlay, story, nullptr, &office.room);
             if (!result && !glfwWindowShouldClose(window) && activeMap == Map::Home && home.room.creditsProgress() >= 1.f) {
                 audio.selectMusic(RoomMusic::None);
                 if (!pause.showEnding(window, updateAudioAndFitWindow)) return 1;
