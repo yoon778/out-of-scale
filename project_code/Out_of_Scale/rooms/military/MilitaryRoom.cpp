@@ -80,7 +80,9 @@ constexpr float trenchY = -4.0f;
 constexpr float ladderX = 11.82f;
 constexpr float ladderZ = gapNear + playerRadius;
 constexpr float ladderReach = 0.46f;
-constexpr float climbPerStep = 0.65f;
+// Climbing speed while moving towards the ladder: the walking speed times the former 0.65 m of rise per metre.
+// It is timed by the frame because the ladder holds the player in place, which resets the walking speed every frame.
+constexpr float climbSpeed = 2.6f;
 
 using Polygon = std::vector<glm::vec2>;
 
@@ -849,6 +851,7 @@ std::optional<MilitaryRoom::Placement> MilitaryRoom::placement(
 }
 
 void MilitaryRoom::update(float elapsed, const glm::vec3& playerEye) {
+    frameSeconds_ = std::clamp(elapsed, 0.0f, 0.05f);
     if (elapsed <= 0.0f) return;
     if (!inBarracks()) {
         const auto feet = footprint(playerEye, glm::vec2{playerRadius});
@@ -1239,7 +1242,7 @@ glm::vec3 MilitaryRoom::resolveOutpostMovement(const glm::vec3& previous, const 
         climbing_ = true;
     }
     if (climbing_) {
-        const float y = previous.y + towardLadder * climbPerStep;
+        const float y = previous.y + (towardLadder > 0.0f ? climbSpeed * frameSeconds_ : 0.0f);
         if (grounded) {
             *grounded = true;
         }

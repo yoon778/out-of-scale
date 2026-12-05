@@ -81,5 +81,6 @@ private:
     bool moonHeld_ = false;
     std::vector<glm::vec2> bridge_;
     bool climbing_ = false;
+    float frameSeconds_ = 0.0f; // this frame's time, for the ladder climb
     float dischargeDoorProgress_ = 0.0f;
 };
