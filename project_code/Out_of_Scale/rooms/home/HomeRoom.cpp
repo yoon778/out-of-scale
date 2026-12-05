@@ -1194,7 +1194,12 @@ void HomeRoom::draw(const glm::mat4& viewProjection, const glm::vec3& eye, const
 
 void HomeRoom::drawEndingOverlay() const {
     const float alpha = ending_.fade();
-    if (alpha <= 0.0f) return;
+    // Walking into the open exit fills the view with its light; the credits darken over it.
+    float light = 0.0f;
+    if (finale_.escaped()) light = 1.0f;
+    else if (lastEye_.y > home_finale::exitHeight)
+        light = finale_.doorProgress() * glm::smoothstep(home_finale::backZ - 1.1f, home_finale::exitZ, lastEye_.z);
+    if (alpha <= 0.0f && light <= 0.0f) return;
 
     const GLboolean wasDepth = glIsEnabled(GL_DEPTH_TEST);
     const GLboolean wasBlend = glIsEnabled(GL_BLEND);
@@ -1223,7 +1228,6 @@ void HomeRoom::drawEndingOverlay() const {
     glEnable(GL_BLEND);
     glBlendEquation(GL_FUNC_ADD);
     glBlendFunc(GL_CONSTANT_ALPHA,GL_ONE_MINUS_CONSTANT_ALPHA);
-    glBlendColor(0.0f,0.0f,0.0f,alpha);
     // Map the renderer's XZ polygon to clip-space XY for a single blended layer.
     glm::mat4 screen{1.0f};
     screen[1][1] = 0.0f;
@@ -1234,7 +1238,11 @@ void HomeRoom::drawEndingOverlay() const {
         {-1.0f,-1.0f},{1.0f,-1.0f},{1.0f,1.0f},{-1.0f,1.0f},
     }};
     renderer_.begin(screen);
-    renderer_.drawFlatPolygon(fullScreen,0.0f,{0.0f,0.0f,0.0f});
+    for (const auto& [layer, color] : {std::pair{light, home_finale::exitLight}, std::pair{alpha, glm::vec3{0.0f}}}) {
+        if (layer <= 0.0f) continue;
+        glBlendColor(0.0f,0.0f,0.0f,layer);
+        renderer_.drawFlatPolygon(fullScreen,0.0f,color);
+    }
 
     glBlendColor(blendColor[0],blendColor[1],blendColor[2],blendColor[3]);
     glBlendFuncSeparate(sourceRgb,destinationRgb,sourceAlpha,destinationAlpha);

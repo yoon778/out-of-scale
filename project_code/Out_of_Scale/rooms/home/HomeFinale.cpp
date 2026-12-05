@@ -1,4 +1,4 @@
-#include "FinalePropCatalog.h"
+#include "FinaleDecor.h"
 
 #include "../shared/PerspectiveCarry.h"
 
@@ -23,6 +23,14 @@ constexpr Box floor{{hallCenterX, -.15f, (frontZ + backZ) * .5f}, {right - left,
 constexpr Box exitDoor{{hallCenterX, exitHeight + exitDoorHeight * .5f, backZ},
                       {2 * exitHalfWidth, exitDoorHeight, .16f}};
 constexpr std::array levelSurfaces{rests[0], rests[1], rests[2], exitLanding, exitSill};
+// Everything fixed in the hall: the climbing surfaces and the exhibits along the walls.
+constexpr auto solids = [] {
+    std::array<Box, levelSurfaces.size() + decor::solids.size()> result{};
+    std::size_t index = 0;
+    for (const auto& surface : levelSurfaces) result[index++] = surface;
+    for (const auto& piece : decor::solids) result[index++] = piece;
+    return result;
+}();
 
 float top(Box box) { return box.center.y + box.size.y * .5f; }
 float bottom(Box box) { return box.center.y - box.size.y * .5f; }
@@ -143,7 +151,7 @@ Room::SightHit Room::sight(glm::vec3 eye, glm::vec3 direction, float limit) cons
         }
     };
     check(floor);
-    for (const auto& surface : levelSurfaces) check(surface);
+    for (const auto& surface : solids) check(surface);
     if (doorProgress_ < .99f) check(exitDoor);
     for (std::size_t i = 0; i < props_.size(); ++i) {
         if (held_ != i) visitParts(props_[i], [&](Box part) { check(part, i); });
@@ -175,7 +183,7 @@ bool Room::placeable(const Prop& prop, glm::vec3 eye) const {
         visitParts(prop, [&](Box part) { hit |= overlap(part, obstacle); });
         return hit;
     };
-    if (intersects(playerBody(eye)) || std::any_of(levelSurfaces.begin(), levelSurfaces.end(), intersects)) return false;
+    if (intersects(playerBody(eye)) || std::any_of(solids.begin(), solids.end(), intersects)) return false;
     for (std::size_t i = 0; i < props_.size(); ++i) {
         if (held_ == i || !overlap(box, bounds(props_[i]))) continue;
         bool hit = false;
@@ -328,7 +336,7 @@ void Room::update(float elapsed, glm::vec3 eye, glm::vec3 direction) {
                     dropAvailable = std::min(dropAvailable, gap);
             });
         };
-        for (const auto& rest : levelSurfaces) consider(rest);
+        for (const auto& rest : solids) consider(rest);
         for (std::size_t j = 0; j < props_.size(); ++j) {
             if (j != i && held_ != j && horizontallyOverlaps(box, bounds(props_[j])))
                 visitParts(props_[j], consider);
@@ -366,7 +374,7 @@ glm::vec3 Room::resolveMovement(glm::vec3 previous, glm::vec3 desired, bool* gro
     const float previousHead = previous.y + headClearance;
     const bool descending = desired.y <= previous.y;
     const auto forEachSolid = [&](const auto& handle) {
-        for (const auto& surface : levelSurfaces) handle(surface);
+        for (const auto& surface : solids) handle(surface);
         for (std::size_t i = 0; i < props_.size(); ++i) {
             if (held_ != i) visitParts(props_[i], handle);
         }

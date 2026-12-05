@@ -211,6 +211,7 @@
     <ClInclude Include="rooms\shared\QuadMesh.h" />
     <ClInclude Include="rooms\shared\TitleEntranceAudio.h" />
     <ClInclude Include="rooms\home\FinalePropCatalog.h" />
+    <ClInclude Include="rooms\home\FinaleDecor.h" />
     <ClInclude Include="rooms\home\FinalePropBox.h" />
     <ClInclude Include="rooms\home\FinaleBedroomProps.h" />
     <ClInclude Include="rooms\home\FinaleBedroomRanges.inc" />

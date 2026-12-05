@@ -88,6 +88,9 @@
     <ClInclude Include="rooms\home\FinalePropCatalog.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
+    <ClInclude Include="rooms\home\FinaleDecor.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
     <ClInclude Include="rooms\home\FinalePropBox.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>

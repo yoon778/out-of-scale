@@ -1,6 +1,6 @@
 #pragma once
 
-#include "FinalePropCatalog.h"
+#include "FinaleDecor.h"
 #include "../shared/BoxRenderer.h"
 
 #include <GL/glm/gtc/matrix_transform.hpp>
@@ -13,6 +13,9 @@
 #include <vector>
 
 namespace home_finale {
+// Daylight beyond the last door; the whiteout as the player walks into it uses the same colour.
+inline constexpr glm::vec3 exitLight{1.0f, .98f, .92f};
+
 namespace visual_detail {
 struct Range {
     GLint first;
@@ -30,7 +33,8 @@ inline constexpr glm::vec3 sage{.36f, .47f, .36f};
 inline constexpr float midZ = (frontZ + backZ) * .5f;
 inline constexpr float aisle = 2.40f;
 
-inline void box(std::vector<MeshVertex>& vertices, glm::vec3 center, glm::vec3 size, glm::vec3 color) {
+inline void shadedBox(std::vector<MeshVertex>& vertices, glm::vec3 center, glm::vec3 size, glm::vec3 color,
+                      bool glowing) {
     constexpr std::array<glm::vec3, 8> corners{{
         {-.5f, -.5f, -.5f}, {.5f, -.5f, -.5f}, {.5f, .5f, -.5f}, {-.5f, .5f, -.5f},
         {-.5f, -.5f, .5f}, {.5f, -.5f, .5f}, {.5f, .5f, .5f}, {-.5f, .5f, .5f},
@@ -40,8 +44,17 @@ inline void box(std::vector<MeshVertex>& vertices, glm::vec3 center, glm::vec3 s
     constexpr float light[]{.88f,.78f,.81f,.95f,.63f,1.0f};
     for (std::size_t face = 0; face < std::size(indices); ++face) {
         for (int index : indices[face])
-            vertices.push_back({center + corners[index] * size, color * light[face]});
+            vertices.push_back({center + corners[index] * size, glowing ? color : color * light[face]});
     }
+}
+
+inline void box(std::vector<MeshVertex>& vertices, glm::vec3 center, glm::vec3 size, glm::vec3 color) {
+    shadedBox(vertices, center, size, color, false);
+}
+
+// Light sources are not shaded per face, so they read as flat glowing surfaces.
+inline void glowBox(std::vector<MeshVertex>& vertices, glm::vec3 center, glm::vec3 size, glm::vec3 color) {
+    shadedBox(vertices, center, size, color, true);
 }
 
 inline void surface(std::vector<MeshVertex>& vertices, const Box& bounds, glm::vec3 color) {
@@ -249,6 +262,196 @@ inline void bedroom(std::vector<MeshVertex>& vertices) {
     box(vertices,{schoolX,.81f,frontZ+.086f},{segment,1.62f,.027f},sage);
 }
 
+// ---- Exhibits from the earlier rooms (positions and collision in FinaleDecor.h) ----
+inline void quad(std::vector<MeshVertex>& v, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, glm::vec3 color) {
+    v.insert(v.end(),{{a,color},{b,color},{c,color},{a,color},{c,color},{d,color}});
+}
+
+// A square bar between two points, for slanted pillars and stripes.
+inline void beam(std::vector<MeshVertex>& v, glm::vec3 from, glm::vec3 to, float width, glm::vec3 color) {
+    const auto axis = glm::normalize(to - from);
+    const auto reference = std::abs(axis.z) < .9f ? glm::vec3{0,0,1} : glm::vec3{1,0,0};
+    const auto s = glm::normalize(glm::cross(axis, reference)) * (width * .5f);
+    const auto t = glm::normalize(glm::cross(axis, s)) * (width * .5f);
+    const std::array<glm::vec3,4> ring{s+t, -s+t, -s-t, s-t};
+    constexpr float shade[]{1.0f,.82f,.66f,.86f};
+    for (std::size_t i = 0; i < ring.size(); ++i) {
+        const auto j = (i + 1) % ring.size();
+        quad(v, from+ring[i], from+ring[j], to+ring[j], to+ring[i], color * shade[i]);
+    }
+}
+
+// The office tyre profile: rubber tread with a pale rim on the outer face.
+inline void tire(std::vector<MeshVertex>& v, glm::vec3 center, float side) {
+    constexpr glm::vec3 rubber{.10f,.12f,.13f}, rim{.51f,.55f,.54f};
+    constexpr int segments = 14;
+    constexpr float radius = .34f, hubRadius = .1768f, halfWidth = .12f;
+    const auto at = [&](int i, float r, float x) {
+        const float a = static_cast<float>(i) * (2.0f * std::numbers::pi_v<float> / segments);
+        return center + glm::vec3{x, std::sin(a) * r, std::cos(a) * r};
+    };
+    const float outer = side * halfWidth;
+    for (int i = 0; i < segments; ++i) {
+        const float shade = .78f + .22f * std::sin((static_cast<float>(i) + .5f) * (2.0f * std::numbers::pi_v<float> / segments));
+        quad(v, at(i,radius,-halfWidth), at(i+1,radius,-halfWidth), at(i+1,radius,halfWidth), at(i,radius,halfWidth), rubber * shade);
+        for (float face : {-1.0f, 1.0f}) {
+            const float x = face * halfWidth;
+            v.insert(v.end(),{{center+glm::vec3{x,0,0},rubber*.75f},{at(i,radius,x),rubber*.75f},{at(i+1,radius,x),rubber*.75f}});
+        }
+        const float x = outer + side * .006f;
+        v.insert(v.end(),{{center+glm::vec3{x,0,0},rim},{at(i,hubRadius,x),rim},{at(i+1,hubRadius,x),rim}});
+    }
+}
+
+// The player's car as it is parked in the office stairwell (front towards +Z).
+inline void ownCar(std::vector<MeshVertex>& v, glm::vec3 paint) {
+    constexpr glm::vec3 trim{.08f,.11f,.13f}, seat{.22f,.25f,.24f}, chrome{.65f,.67f,.64f};
+    const auto part = [&](glm::vec3 center, glm::vec3 size, glm::vec3 color) { appendOutlinedBox(v, center, size, color); };
+    part({0,.53f,0},{1.9f,.48f,4.2f},paint);
+    part({0,.94f,1.5f},{1.82f,.4f,1.12f},paint);
+    part({0,.85f,-1.65f},{1.82f,.45f,.8f},paint);
+    for (float x : {-.9f,.9f}) {
+        part({x,1.05f,-.1f},{.08f,.6f,2.6f},paint);
+        beam(v,{x,1.25f,1.01f},{x,2.76f,.67f},.045f,trim);
+        part({x,2.01f,-1.25f},{.05f,1.5f,.05f},trim);
+        part({x*1.07f,1.37f,.42f},{.07f,.07f,.28f},chrome);
+    }
+    for (float x : {-.46f,.46f}) {
+        part({x,.82f,-.3f},{.65f,.2f,.7f},seat);
+        part({x,1.13f,-.64f},{.65f,.65f,.17f},seat);
+        part({x,1.35f,-.64f},{.36f,.22f,.16f},seat);
+    }
+    part({0,2.76f,-.31f},{1.92f,.08f,2.37f},paint);
+    part({0,1.13f,.83f},{1.72f,.25f,.34f},trim);
+    part({-.35f,1.27f,.65f},{.34f,.12f,.04f},{.2f,.47f,.48f});
+    part({0,.75f,2.12f},{1.2f,.13f,.04f},{.95f,.88f,.61f});
+    part({0,.72f,-2.12f},{1.2f,.12f,.04f},{.65f,.12f,.08f});
+    for (float side : {-1.0f,1.0f})
+        for (float z : {-1.45f,1.4f}) tire(v,{side*.90f,.34f,z},side);
+}
+
+// A street car from the drive home (front towards -Z), with its sloped glass cabin.
+inline void streetCar(std::vector<MeshVertex>& v, const decor::Car& car) {
+    const float length = car.length, height = car.height;
+    const auto color = car.paint;
+    appendOutlinedBox(v,{0,.65f,0},{1.9f,.75f,length},color);
+    for (float x : {-.7f,.7f}) {
+        appendOutlinedBox(v,{x,.8f,length*.5f+.02f},{.29f,.16f,.04f},{1.f,.12f,.045f});
+        appendOutlinedBox(v,{x,.78f,-length*.5f-.02f},{.30f,.15f,.04f},{.98f,.89f,.65f});
+    }
+    const float front = -length*.28f, back = length*.33f;
+    constexpr glm::vec3 glass{.16f,.24f,.26f};
+    for (float side : {-1.0f,1.0f}) {
+        const float base = side*.88f, roof = side*.74f;
+        quad(v,{base,1.f,front},{base,1.f,back},{roof,height,back-.48f},{roof,height,front+.44f},glass);
+        beam(v,{base,1.f,.12f},{roof,height,.12f},.08f,color);
+        beam(v,{base,1.f,back},{roof,height,back-.48f},.09f,color);
+        beam(v,{base,1.f,front},{roof,height,front+.44f},.07f,color);
+        for (float axle : {-.32f,.32f}) tire(v,{side*.92f,.34f,length*axle},side);
+    }
+    quad(v,{-.88f,1.f,back},{.88f,1.f,back},{.74f,height,back-.48f},{-.74f,height,back-.48f},glass*1.15f);
+    quad(v,{.88f,1.f,front},{-.88f,1.f,front},{-.74f,height,front+.44f},{.74f,height,front+.44f},glass*1.3f);
+    quad(v,{-.74f,height,front+.44f},{-.74f,height,back-.48f},{.74f,height,back-.48f},{.74f,height,front+.44f},color);
+}
+
+// The road works barrier from the jam, at indoor height (runs along X).
+inline void workFence(std::vector<MeshVertex>& v) {
+    constexpr glm::vec3 amber{.97f,.66f,.20f}, red{.60f,.18f,.12f}, cream{.97f,.93f,.80f}, dark{.16f,.18f,.19f};
+    for (float x : {-1.4f,1.4f}) {
+        appendOutlinedBox(v,{x,.04f,0},{.36f,.08f,.5f},dark);
+        appendOutlinedBox(v,{x,.80f,0},{.12f,1.60f,.14f},dark);
+        appendOutlinedBox(v,{x,1.66f,0},{.22f,.14f,.22f},amber);
+    }
+    appendOutlinedBox(v,{0,.55f,0},{2.9f,.34f,.10f},amber);
+    for (int i = 0; i < 7; ++i) {
+        const float x = -1.2f + .4f * static_cast<float>(i);
+        beam(v,{x-.09f,.40f,0},{x+.09f,.70f,0},.105f,dark);
+    }
+    appendOutlinedBox(v,{0,1.27f,0},{2.9f,.52f,.08f},red);
+    appendOutlinedBox(v,{0,1.37f,0},{1.7f,.08f,.086f},cream);
+    appendOutlinedBox(v,{0,1.19f,0},{1.2f,.05f,.086f},cream);
+}
+
+// The stairwell work lamp, twice its size, on a pedestal (lens towards -Z).
+inline void workLamp(std::vector<MeshVertex>& v) {
+    box(v,{0,.42f,0},{.62f,.84f,.5f},{.30f,.34f,.35f});
+    box(v,{0,.855f,0},{.68f,.03f,.56f},bronze * .8f);
+    constexpr float scale = 2.2f;
+    const glm::vec3 origin{0,.87f + .13f * scale,0};
+    const auto part = [&](glm::vec3 center, glm::vec3 size, glm::vec3 color) {
+        appendOutlinedBox(v, origin + center * scale, size * scale, color);
+    };
+    part({0,0,0},{.4f,.26f,.19f},{.55f,.35f,.09f});
+    part({0,0,-.096f},{.36f,.22f,.026f},{.19f,.22f,.21f});
+    part({0,0,-.113f},{.295f,.156f,.016f},{1.f,.94f,.67f});
+    for (float y : {-.073f,-.039f,-.005f,.029f}) part({0,y,.098f},{.23f,.014f,.02f},{.32f,.24f,.13f});
+    part({.139f,.052f,.101f},{.041f,.057f,.02f},{.23f,.28f,.23f});
+    for (float x : {-.124f,.124f}) part({x,.158f,.01f},{.036f,.09f,.048f},{.18f,.21f,.2f});
+    part({0,.204f,.01f},{.28f,.039f,.05f},{.18f,.21f,.2f});
+}
+
+// A plain bed from home (headboard towards -X).
+inline void homeBed(std::vector<MeshVertex>& v) {
+    box(v,{0,.17f,0},{2.1f,.34f,1.5f},oak);
+    box(v,{.03f,.45f,0},{2.0f,.22f,1.42f},{.92f,.89f,.82f});
+    box(v,{.36f,.575f,0},{1.34f,.07f,1.46f},{.42f,.55f,.62f});
+    box(v,{-.68f,.62f,0},{.42f,.13f,.95f},{.96f,.95f,.90f});
+    box(v,{-1.01f,.45f,0},{.08f,.90f,1.5f},oak * .85f);
+}
+
+inline void decorPiece(std::vector<MeshVertex>& v, const decor::Piece& piece) {
+    const auto first = v.size();
+    const auto size = decor::modelSize(piece.model);
+    bool unit = true;
+    if (const auto* team = std::get_if<catalog::Team>(&piece.model)) {
+        home_team_props::append(v, *team, box);
+    } else if (const auto* military = std::get_if<MilitaryModel>(&piece.model)) {
+        appendMilitaryModel(v, *military);
+    } else if (const auto* car = std::get_if<decor::Car>(&piece.model)) {
+        unit = false;
+        if (car->own) ownCar(v, car->paint);
+        else streetCar(v, *car);
+    } else {
+        unit = false;
+        switch (std::get<decor::Extra>(piece.model)) {
+        case decor::Extra::WorkFence: workFence(v); break;
+        case decor::Extra::WorkLamp: workLamp(v); break;
+        case decor::Extra::Bed: homeBed(v); break;
+        }
+    }
+    const auto turn = glm::rotate(glm::mat4{1.0f}, .5f*std::numbers::pi_v<float>*piece.turns, {0,1,0});
+    const glm::vec3 offset{piece.floor.x, decor::base(piece), piece.floor.y};
+    for (auto i = first; i < v.size(); ++i) {
+        auto local = v[i].position;
+        if (unit) local = local * size + glm::vec3{0, size.y * .5f, 0};
+        v[i].position = offset + glm::vec3{turn * glm::vec4{local, 1.0f}};
+    }
+}
+
+inline void exhibits(std::vector<MeshVertex>& v) {
+    constexpr glm::vec3 stone{.24f,.28f,.29f};
+    constexpr float h = decor::plinthHeight;
+    for (const auto& plinth : decor::plinths) {
+        const auto solid = decor::plinthBox(plinth);
+        box(v, solid.center, solid.size, stone);
+        const auto low = plinth.low, high = plinth.high;
+        for (float z : {low.y, high.y})
+            box(v, {solid.center.x,h+.004f,z + (z == low.y ? .02f : -.02f)}, {solid.size.x,.008f,.04f}, bronze * .78f);
+        for (float x : {low.x, high.x})
+            box(v, {x + (x == low.x ? .02f : -.02f),h+.004f,solid.center.z}, {.04f,.008f,solid.size.z}, bronze * .78f);
+    }
+    // Parking bays between the cars.
+    constexpr glm::vec3 paint{.86f,.84f,.74f};
+    plane(v, 9.15f, 9.23f, 24.45f, 29.05f, h+.003f, paint, paint);
+    plane(v, 9.43f, 9.51f, 29.25f, 34.20f, h+.003f, paint, paint);
+    plane(v, 6.60f, 12.20f, 29.11f, 29.19f, h+.003f, paint, paint);
+    // A rug under the bed by the right wall.
+    constexpr glm::vec3 rug{.56f,.36f,.33f};
+    plane(v, 14.55f, 17.55f, 8.95f, 11.95f, .007f, rug, rug * .92f);
+    plane(v, 14.75f, 17.35f, 9.15f, 11.75f, .008f, rug * .78f, rug * .74f);
+    for (const auto& piece : decor::pieces) decorPiece(v, piece);
+}
+
 inline void architecture(std::vector<MeshVertex>& vertices) {
     constexpr float hallWidth = right - left;
     constexpr float hallLength = backZ - frontZ;
@@ -283,6 +486,7 @@ inline void architecture(std::vector<MeshVertex>& vertices) {
     office(vertices);
     bedroom(vertices);
     districtFloors(vertices);
+    exhibits(vertices);
     skyFields(vertices);
 
     for (float z : {frontZ+.21f,backZ-.28f}) {
@@ -311,12 +515,51 @@ inline void architecture(std::vector<MeshVertex>& vertices) {
     box(vertices, {hallCenterX,doorTop+.11f,backZ-.19f},
         {2*exitHalfWidth+.34f,.24f,.43f}, bronze);
     box(vertices, {hallCenterX,doorTop+.37f,backZ-.20f}, {1.32f,.12f,.12f}, ivory);
+    // Beyond the door there is only light: every surface of the niche glows.
     for (float side : {-1.0f,1.0f}) {
-        box(vertices, {hallCenterX+side*(exitHalfWidth+.13f),exitHeight+1.35f,exitZ+.04f},
-            {.18f,2.70f,1.23f}, {.72f,.66f,.50f});
+        glowBox(vertices, {hallCenterX+side*(exitHalfWidth+.13f),exitHeight+1.35f,exitZ+.04f},
+                {.18f,2.70f,1.23f}, exitLight * glm::vec3{1.0f,.97f,.91f});
     }
-    box(vertices, {hallCenterX,exitHeight+2.72f,exitZ+.06f}, {2*exitHalfWidth,.12f,1.25f}, ivory);
-    box(vertices, {hallCenterX,exitHeight+1.34f,exitZ+.64f}, {2*exitHalfWidth,2.68f,.055f}, {1.0f,.90f,.67f});
+    glowBox(vertices, {hallCenterX,exitHeight+2.72f,exitZ+.06f}, {2*exitHalfWidth,.12f,1.25f},
+            exitLight * glm::vec3{1.0f,.99f,.95f});
+    glowBox(vertices, {hallCenterX,exitHeight+1.34f,exitZ+.64f}, {2*exitHalfWidth,2.68f,.055f}, exitLight);
+}
+
+// Light falling through the open door onto the landing. It fades into the landing's own
+// colour, so drawing it shorter while the door opens reads as the light spreading.
+inline constexpr float spillStartZ = backZ - .03f;
+inline void exitSpill(std::vector<MeshVertex>& v) {
+    constexpr float y = exitLanding.center.y + exitLanding.size.y * .5f + .004f;
+    constexpr float farZ = exitLanding.center.z - exitLanding.size.z * .5f + .35f;
+    constexpr float farHalfWidth = exitLanding.size.x * .5f - .12f;
+    const glm::vec3 nearColor = exitLight * glm::vec3{1.0f,.94f,.80f};
+    constexpr glm::vec3 landingTop{.55f,.44f,.32f};
+    const MeshVertex a{{hallCenterX-exitHalfWidth,y,spillStartZ},nearColor};
+    const MeshVertex b{{hallCenterX+exitHalfWidth,y,spillStartZ},nearColor};
+    const MeshVertex c{{hallCenterX+farHalfWidth,y,farZ},landingTop};
+    const MeshVertex d{{hallCenterX-farHalfWidth,y,farZ},landingTop};
+    v.insert(v.end(),{a,d,b,b,d,c});
+}
+
+// Bands around the door frame, from bright to the wall colour, like a glare on the wall.
+inline constexpr int haloBands = 3;
+inline constexpr float haloWidth = .24f;
+inline glm::vec3 haloColor(int band) {
+    const float t = (static_cast<float>(band) + 1.0f) / (haloBands + 1.0f);
+    return exitLight + (wall * .88f - exitLight) * t;
+}
+inline void exitHalo(std::vector<MeshVertex>& v, int band) {
+    constexpr float frameHalfWidth = exitHalfWidth + .19f;
+    constexpr float frameTop = exitHeight + exitDoorHeight + .48f;
+    constexpr float z = backZ - .07f;
+    const float inner = static_cast<float>(band) * haloWidth;
+    const float outer = inner + haloWidth;
+    const float height = frameTop + outer - exitHeight;
+    for (float side : {-1.0f,1.0f})
+        glowBox(v, {hallCenterX+side*(frameHalfWidth+inner+haloWidth*.5f),exitHeight+height*.5f,z},
+                {haloWidth,height,.02f}, haloColor(band));
+    glowBox(v, {hallCenterX,frameTop+inner+haloWidth*.5f,z},
+            {2*(frameHalfWidth+inner),haloWidth,.02f}, haloColor(band));
 }
 
 using catalog::Bookmark;
@@ -427,7 +670,8 @@ inline void propArt(std::vector<MeshVertex>& vertices, const catalog::Entry& ent
 
 struct VisualMesh {
     std::vector<MeshVertex> vertices;
-    Range hall{}, door{};
+    Range hall{}, door{}, spill{};
+    std::array<Range,haloBands> halo{};
     std::array<Range,propCount> props{};
 };
 
@@ -448,6 +692,9 @@ inline const VisualMesh& mesh(std::span<const MeshVertex> bedroomGeometry) {
             box(vertices, {2*exitHalfWidth-.33f,.99f,-.12f}, {.22f,.10f,.08f}, bronze);
             box(vertices, {exitHalfWidth,.12f,-.087f}, {2*exitHalfWidth-.22f,.135f,.032f}, bronze*.68f);
         });
+        visual.spill = append(exitSpill);
+        for (int band = 0; band < haloBands; ++band)
+            visual.halo[band] = append([band](auto& vertices) { exitHalo(vertices, band); });
         for (std::size_t i = 0; i < catalog::entries.size(); ++i)
             visual.props[i] = append([&](auto& vertices) { propArt(vertices, catalog::entries[i], bedroomGeometry); });
         return visual;
@@ -471,6 +718,15 @@ inline void draw(const BoxRenderer& renderer, GLint visualFirst, const Room& roo
     part(visual.hall,identity);
     const auto hinge = glm::translate(identity,{hallCenterX-exitHalfWidth,exitHeight,backZ-.15f});
     part(visual.door,glm::rotate(hinge, -1.40f * room.doorProgress(),{0,1,0}));
+    if (const float open = room.doorProgress(); open > 0.0f) {
+        const auto toDoor = glm::translate(identity,{0,0,spillStartZ});
+        part(visual.spill,glm::translate(glm::scale(toDoor,{1,1,open}),{0,0,-spillStartZ}));
+        // Each band starts as the wall colour and brightens with the opening door.
+        for (int band = 0; band < haloBands; ++band) {
+            const auto bright = haloColor(band);
+            part(visual.halo[band],identity,glm::mix(wall * .88f / bright,glm::vec3{1.0f},open));
+        }
+    }
     const auto held = room.heldIndex();
     for (std::size_t i = 0; i < room.props().size(); ++i) {
         const auto& prop = room.props()[i];
