@@ -262,7 +262,7 @@ inline void bedroom(std::vector<MeshVertex>& vertices) {
     box(vertices,{schoolX,.81f,frontZ+.086f},{segment,1.62f,.027f},sage);
 }
 
-// ---- Exhibits from the earlier rooms (positions and collision in FinaleDecor.h) ----
+// ---- Exhibits from the earlier rooms (starting spots in FinaleDecor.h, drawn and moved as props) ----
 inline void quad(std::vector<MeshVertex>& v, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, glm::vec3 color) {
     v.insert(v.end(),{{a,color},{b,color},{c,color},{a,color},{c,color},{d,color}});
 }
@@ -399,36 +399,35 @@ inline void homeBed(std::vector<MeshVertex>& v) {
     box(v,{-1.01f,.45f,0},{.08f,.90f,1.5f},oak * .85f);
 }
 
-inline void decorPiece(std::vector<MeshVertex>& v, const decor::Piece& piece) {
-    const auto first = v.size();
-    const auto size = decor::modelSize(piece.model);
-    bool unit = true;
-    if (const auto* team = std::get_if<catalog::Team>(&piece.model)) {
+// An exhibit in the centered unit box every prop is drawn from.
+inline void exhibitArt(std::vector<MeshVertex>& v, const decor::Model& model) {
+    if (const auto* team = std::get_if<catalog::Team>(&model)) {
         home_team_props::append(v, *team, box);
-    } else if (const auto* military = std::get_if<MilitaryModel>(&piece.model)) {
+        return;
+    }
+    if (const auto* military = std::get_if<MilitaryModel>(&model)) {
         appendMilitaryModel(v, *military);
-    } else if (const auto* car = std::get_if<decor::Car>(&piece.model)) {
-        unit = false;
+        return;
+    }
+    // The rest is built in metres standing on the floor.
+    const auto first = v.size();
+    if (const auto* car = std::get_if<decor::Car>(&model)) {
         if (car->own) ownCar(v, car->paint);
         else streetCar(v, *car);
     } else {
-        unit = false;
-        switch (std::get<decor::Extra>(piece.model)) {
+        switch (std::get<decor::Extra>(model)) {
         case decor::Extra::WorkFence: workFence(v); break;
         case decor::Extra::WorkLamp: workLamp(v); break;
         case decor::Extra::Bed: homeBed(v); break;
         }
     }
-    const auto turn = glm::rotate(glm::mat4{1.0f}, .5f*std::numbers::pi_v<float>*piece.turns, {0,1,0});
-    const glm::vec3 offset{piece.floor.x, decor::base(piece), piece.floor.y};
-    for (auto i = first; i < v.size(); ++i) {
-        auto local = v[i].position;
-        if (unit) local = local * size + glm::vec3{0, size.y * .5f, 0};
-        v[i].position = offset + glm::vec3{turn * glm::vec4{local, 1.0f}};
-    }
+    const auto size = decor::modelSize(model);
+    for (auto i = first; i < v.size(); ++i)
+        v[i].position = (v[i].position - glm::vec3{0, size.y * .5f, 0}) / size;
 }
 
-inline void exhibits(std::vector<MeshVertex>& v) {
+// The fixed parts of the exhibition: plinths, parking bays and the rug.
+inline void exhibitStands(std::vector<MeshVertex>& v) {
     constexpr glm::vec3 stone{.24f,.28f,.29f};
     constexpr float h = decor::plinthHeight;
     for (const auto& plinth : decor::plinths) {
@@ -449,7 +448,6 @@ inline void exhibits(std::vector<MeshVertex>& v) {
     constexpr glm::vec3 rug{.56f,.36f,.33f};
     plane(v, 14.55f, 17.55f, 8.95f, 11.95f, .007f, rug, rug * .92f);
     plane(v, 14.75f, 17.35f, 9.15f, 11.75f, .008f, rug * .78f, rug * .74f);
-    for (const auto& piece : decor::pieces) decorPiece(v, piece);
 }
 
 inline void architecture(std::vector<MeshVertex>& vertices) {
@@ -486,7 +484,7 @@ inline void architecture(std::vector<MeshVertex>& vertices) {
     office(vertices);
     bedroom(vertices);
     districtFloors(vertices);
-    exhibits(vertices);
+    exhibitStands(vertices);
     skyFields(vertices);
 
     for (float z : {frontZ+.21f,backZ-.28f}) {
@@ -697,6 +695,8 @@ inline const VisualMesh& mesh(std::span<const MeshVertex> bedroomGeometry) {
             visual.halo[band] = append([band](auto& vertices) { exitHalo(vertices, band); });
         for (std::size_t i = 0; i < catalog::entries.size(); ++i)
             visual.props[i] = append([&](auto& vertices) { propArt(vertices, catalog::entries[i], bedroomGeometry); });
+        for (std::size_t i = 0; i < decor::pieces.size(); ++i)
+            visual.props[puzzlePropCount + i] = append([&](auto& vertices) { exhibitArt(vertices, decor::pieces[i].model); });
         return visual;
     }();
     return result;

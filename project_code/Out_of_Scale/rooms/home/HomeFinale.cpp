@@ -132,7 +132,7 @@ Box playerBody(glm::vec3 eye) {
 } // namespace
 
 Room::Room() {
-    for (std::size_t i = 0; i < props_.size(); ++i) {
+    for (std::size_t i = 0; i < catalog::entries.size(); ++i) {
         const auto& entry = catalog::entries[i];
         auto size = entry.modelSize();
         size.y += entry.bookThickness();
@@ -140,6 +140,8 @@ Room::Room() {
                      {entry.floorPosition.x, size.y * .5f, entry.floorPosition.y},
                      1.0f, entry.bookmark == catalog::Bookmark::Together ? 1 : 0};
     }
+    for (std::size_t i = 0; i < decor::pieces.size(); ++i)
+        props_[puzzlePropCount + i] = decor::startingProp(decor::pieces[i]);
 }
 
 Room::SightHit Room::sight(glm::vec3 eye, glm::vec3 direction, float limit) const {
@@ -255,6 +257,7 @@ Room::Memory Room::memoryInView(glm::vec3 eye, glm::vec3 direction) const {
     std::size_t index{};
     if (held_) index = *held_;
     else if (target(eye, direction, 5.f, index) != Action::Grab) return Memory::None;
+    if (index >= catalog::entries.size()) return Memory::None;
     const auto& entry = catalog::entries[index];
     if (std::holds_alternative<catalog::Notebook>(entry.model)) return Memory::Notebook;
     switch (entry.bookmark) {

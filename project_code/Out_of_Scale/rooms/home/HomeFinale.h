@@ -35,7 +35,10 @@ inline constexpr Box exitSill{{hallCenterX, exitHeight - .18f, 35.325f}, {2 * ex
 
 enum class Region { School, Military, Office, Home };
 enum class SupportShape { Block, SchoolChair, OfficeChair, Bed };
-inline constexpr std::size_t propCount = 20;
+// The memory puzzle's own props come first, then the exhibits from the earlier rooms.
+inline constexpr std::size_t puzzlePropCount = 20;
+inline constexpr std::size_t exhibitCount = 25;
+inline constexpr std::size_t propCount = puzzlePropCount + exhibitCount;
 
 struct Prop {
     Region region;

@@ -56,5 +56,5 @@ inline constexpr std::array entries{
     Entry{Region::Home, Bedroom::Tower, {13.85f, 10.25f}},
     Entry{Region::Home, Bedroom::Desk, {8.60f, 15.20f}},
 };
-static_assert(entries.size() == propCount);
+static_assert(entries.size() == puzzlePropCount);
 } // namespace home_finale::catalog

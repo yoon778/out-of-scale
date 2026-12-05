@@ -3,12 +3,11 @@
 #include "FinalePropCatalog.h"
 
 #include <array>
-#include <utility>
 #include <variant>
 
-// Fixed exhibits from the earlier rooms that make the memory hall feel lived in.
-// Nothing here can be picked up; floor pieces collide like the rests.
-// They stay along the walls, away from the rests and the puzzle props' starting spots.
+// Exhibits from the earlier rooms that make the memory hall feel lived in.
+// They start along the walls, away from the aisles and the puzzle props' starting spots,
+// and can be picked up, resized and stacked like the puzzle props. Only the plinths are fixed.
 namespace home_finale::decor {
 struct Car {
     glm::vec3 paint;
@@ -76,11 +75,23 @@ inline constexpr std::array pieces{
     Piece{Car{{.25f, .38f, .41f}, 4.8f, 1.85f}, {16.40f, 16.60f}},
     Piece{Extra::Bed, {16.55f, 10.0f}, 2},
 };
+static_assert(pieces.size() == exhibitCount);
 
-constexpr glm::vec3 footprint(const Piece& piece) {
-    auto size = modelSize(piece.model);
-    if (piece.turns % 2) std::swap(size.x, size.z);
-    return size;
+// Chairs and bunks keep the open space of the puzzle props of the same model.
+constexpr SupportShape support(const Model& model) {
+    if (const auto* team = std::get_if<catalog::Team>(&model)) {
+        if (*team == Team::SchoolChair) return SupportShape::SchoolChair;
+        if (*team == Team::OfficeChair) return SupportShape::OfficeChair;
+    }
+    if (const auto* military = std::get_if<MilitaryModel>(&model); military && *military == MilitaryModel::Bed)
+        return SupportShape::Bed;
+    return SupportShape::Block;
+}
+
+constexpr Region region(const Piece& piece) {
+    const bool back = piece.floor.y > (frontZ + backZ) * .5f;
+    if (piece.floor.x < hallCenterX) return back ? Region::Military : Region::School;
+    return back ? Region::Office : Region::Home;
 }
 
 constexpr float base(const Piece& piece) {
@@ -97,16 +108,17 @@ constexpr Box plinthBox(const Plinth& plinth) {
     return {{middle.x, plinthHeight * .5f, middle.y}, {extent.x, plinthHeight, extent.y}};
 }
 
-// Each piece collides as its whole bounding box, down to the floor under its plinth.
+// The plinths stay where they are and collide like the rests.
 inline constexpr auto solids = [] {
-    std::array<Box, plinths.size() + pieces.size()> result{};
-    std::size_t index = 0;
-    for (const auto& plinth : plinths) result[index++] = plinthBox(plinth);
-    for (const auto& piece : pieces) {
-        const auto size = footprint(piece);
-        const float height = base(piece) + size.y;
-        result[index++] = {{piece.floor.x, height * .5f, piece.floor.y}, {size.x, height, size.z}};
-    }
+    std::array<Box, plinths.size()> result{};
+    for (std::size_t i = 0; i < plinths.size(); ++i) result[i] = plinthBox(plinths[i]);
     return result;
 }();
+
+// Where an exhibit starts: standing on its plinth, or on the floor.
+constexpr Prop startingProp(const Piece& piece) {
+    const auto size = modelSize(piece.model);
+    return {region(piece), support(piece.model), size,
+            {piece.floor.x, base(piece) + size.y * .5f, piece.floor.y}, 1.0f, piece.turns};
+}
 } // namespace home_finale::decor
