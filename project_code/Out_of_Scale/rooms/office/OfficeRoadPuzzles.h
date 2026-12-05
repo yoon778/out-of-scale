@@ -70,6 +70,12 @@ public:
     glm::vec3 boardingFrom{0},boardingTo{0};
     glm::vec3 footVelocity{};
     glm::vec3 foot{-28.5f,-40,bridgeStopZ+6.f};
+    // Out of the car Space hops like everywhere else. The hop only lifts the view: walking,
+    // collisions and the alignment checks keep using the feet, so it opens no shortcut.
+    float hop=0,hopSpeed=0;
+    void jump() {
+        if(onFoot && boarding<=0 && heldControl==Control::None && hop<=0 && hopSpeed<=0) hopSpeed=firstPerson::jumpSpeed;
+    }
     float homeDoorAngle() const {
         return glm::half_pi<float>()*glm::smoothstep(.18f,1.f,doorTime);
     }
@@ -133,7 +139,7 @@ public:
     }
     glm::vec3 eye() const {
         if(boarding>0) {const float u=glm::smoothstep(0.f,1.f,1.f-boarding/.65f);return glm::mix(boardingFrom,boardingTo,u);}
-        return onFoot?foot:carEye();
+        return onFoot?foot+glm::vec3(0,hop,0):carEye();
     }
     float doorAngle() const {
         if(boarding<=0) return onFoot?openDoorAngle:0.f;
@@ -208,7 +214,7 @@ public:
         }
         if(atHandle()) {homeOpening=true;return;}
         if(aims(door(),3.f)){
-            boardingFrom=foot;boardingTo=carEye();onFoot=false;boarding=.65f;
+            boardingFrom=eye();boardingTo=carEye();onFoot=false;boarding=.65f;hop=hopSpeed=0;
             returnYaw=std::remainder(lookYaw,glm::two_pi<float>());returnPitch=lookPitch;return;
         }
         if(stage==Stage::Bridge && !bridgeLocked && bridgeAligned()) bridgeLocked=true;
@@ -235,6 +241,10 @@ public:
             return;
         }
         if(onFoot) {
+            if(hop>0 || hopSpeed>0) {
+                hop+=firstPerson::rise(hopSpeed,dt);
+                if(hop<=0) hop=hopSpeed=0;
+            }
             if(heldControl!=Control::None) {
                 const auto target=glm::normalize(workView()-foot);
                 const float blend=1.f-std::exp(-8.f*dt);

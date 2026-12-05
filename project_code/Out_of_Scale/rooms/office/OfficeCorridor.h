@@ -92,6 +92,7 @@ public:
     const OfficeRoadPuzzles& roadPuzzles() const {return roads_;}
     const OfficeTrafficPuzzle& traffic() const { return traffic_; }
     void trafficLook(float dx,float dy) { if(roads_.started)roads_.look(dx,dy);else if(trafficActive()) traffic_.look(dx,dy); }
+    void roadJump() { if(roads_.started) roads_.jump(); }
     void trafficDrive(float input,float side=0) { drive_=glm::clamp(input,-1.f,1.f);strafe_=glm::clamp(side,-1.f,1.f); }
     bool busy() const { return carTime_>=0; }
     bool guardViewed() const { return guardViewed_; }

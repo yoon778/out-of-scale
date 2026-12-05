@@ -44,6 +44,7 @@ public:
     bool carControls() const { return phase_==Phase::Corridor && corridor_.trafficActive(); }
     void carLook(float dx,float dy) { corridor_.trafficLook(dx,dy); }
     void carDrive(float input,float side=0) { corridor_.trafficDrive(input,side); }
+    void footJump() { if(phase_==Phase::Corridor) corridor_.roadJump(); }
     bool escaped() const { return escaped_; }
     int heldItem() const { return -1; }
     Phase phase() const { return phase_; }

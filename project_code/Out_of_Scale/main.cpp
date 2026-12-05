@@ -365,7 +365,11 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
         }
         if (key == GLFW_KEY_SPACE) {
             if constexpr (std::is_same_v<Room, OfficeRoom>) {
-                if (scene.room.inspectingWindow()) return;
+                // Out of the car on the road, the road's own walker takes the hop.
+                if (scene.room.corridor().roadPuzzles().started) {
+                    scene.room.footJump();
+                    return;
+                }
             }
             scene.player.jump();
         } else if (key == GLFW_KEY_E) {
@@ -491,8 +495,9 @@ int run(GLFWwindow* window, Scene<Room>& scene, Map& activeMap, PauseMenu& pause
         if constexpr (std::is_same_v<Room,OfficeRoom>) {
             const auto& road=scene.room.corridor().roadPuzzles();
             if(scene.room.carControls()) {
-                if(playRoomAudio && road.onFoot && road.boarding<=0) playMovement(movement.sample(road.foot,true));
-                else movement.reset(road.foot,true);
+                const auto feet=road.foot+glm::vec3(0,road.hop,0);
+                if(playRoomAudio && road.onFoot && road.boarding<=0) playMovement(movement.sample(feet,road.hop<=0));
+                else movement.reset(feet,road.hop<=0);
             } else if(playRoomAudio) playMovement(movement.sample(scene.player.eyePosition(),scene.player.isGrounded()));
             else movement.reset(scene.player.eyePosition(),scene.player.isGrounded());
         } else if (playRoomAudio) {
