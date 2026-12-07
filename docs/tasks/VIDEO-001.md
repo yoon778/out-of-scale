@@ -35,3 +35,14 @@
 - C:/Users/rlato/Videos/OutOfScale_1207/의 scene-ko.txt, scene_edit.py, ko_audio.py, scene.json, verify_scene.py로 편집·검사했다. 결과물은 Out_of_Scale_Journey_KO.mp4 및 같은 이름의 SRT다.
 - 1280×720, 33fps, 24,525프레임, 743.18초. 18곳 모두 출력 화면에서 자막 표시 확인. 전체 검사 실패 0건, 깜빡임·음향 끊김 0건. 화면에 자막을 합성해 선택형 트랙은 없다는 경고 1건. Drive와 로컬의 90,326,419바이트 및 MD5 215a5063405cd19f63eccb9aded9c372 일치.
 - 새 편집본의 사용자 검토와 실제 휴대폰 재생은 미확인. 저장소는 이 기록만 로컬 main에 커밋한다. 상대 작업 영향과 푸시·병합 없음.
+
+## 2026-12-07 추가 촬영 — 물건을 놓고 다시 집는 과정
+
+- 새누 측 Codex / main 6f3dfdb / 촬영 복사본 acbcddf. 기획서 학교·생활관 및 origin/main의 B-067, B-072 확인.
+- 사용자가 직접 녹화한 생활관 예시에서 위로 놓기, 낙하를 따라 시점 내리기, 발밑에 다시 놓기를 확인했다. 한 번에 변해 크기 차이를 보기 어렵다는 피드백에 따라 단계와 관찰 시간을 늘렸다.
+- 별도 film-source/project_code/Out_of_Scale/의 main.cpp, Film.inc, rooms/school/SchoolRoom.h, rooms/school/SchoolCorridor.h, rooms/military/MilitaryRoom.h에서만 촬영과 상태 조회를 준비했다. Visual Studio Insiders Debug x64에서 실행해 카메라와 상호작용을 스크립트로 제어하고 게임 렌더링 결과를 직접 저장했다. 낙하 구간은 시뮬레이션 시간 간격을 줄여 천천히 보여 줬다. 사용자 녹화는 참고용이다.
+- 공책을 같은 바닥에 두 번 놓아 약 195%, 283%로 키운 뒤 받침대에 360%로 배치했다. 열쇠는 84%, 42%로 줄여 잠금을 해제했다. 생활관 물건 세 개의 반환과 출구 개방을 로그로 확인했다. 공책과 열쇠의 비율은 편집 자막이며 게임 UI에는 추가하지 않았다.
+- 작업 폴더 C:/Users/rlato/Videos/OutOfScale_1207/에 reshoot.py, gradual.py, gradual-take.inc, book-front.inc, steps_cut.py, step_overlay.py, steps.json, steps-review.json, check_steps.py와 원본을 보관했다. 게임 음악과 효과음을 편집본에 맞춰 다시 배치했다.
+- 전체본 Out_of_Scale_Journey_Steps_KO.mp4 및 SRT. 1280×720, 33fps, 25,851프레임, 783.364초. 프레임 간격, 오디오 길이, 20개 자막 표시, 수정 장면 추출 화면을 검사했다. 기존 발표본은 보존했다.
+- 수정 구간 모음 Out_of_Scale_Steps_Review.mp4는 80.394초다. 전환 4곳 양쪽 화면과 오디오 길이를 확인했다. 촬영 복사본 소스를 원복하고 Git 변경 없음 확인. 최종 사용자 검토는 미확인이다.
+- 인계 가능. 저장소는 이 기록만 로컬 커밋한다. 공통 설정·상대 담당 작업 영향과 원격 푸시·병합·Drive 업로드는 없다.
