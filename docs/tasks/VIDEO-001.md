@@ -60,3 +60,10 @@
 - C:/Users/rlato/Videos/OutOfScale_1207/의 guide-captions.txt, location_label.py, dual_label.py, guide_edit.py, guide_validate.py로 28개 구간을 편집했다. 청소도구함, 발판, 관물대 등을 추가하고 퇴근길에서는 설명 위치를 70픽셀 올려 게임 조작 안내가 보이게 했다.
 - Out_of_Scale_Journey_Guide_KO.mp4와 하단 설명용 SRT 저장. 1280×720, 33fps, 783.364초. 장소명과 설명 각각 28곳을 출력 프레임에서 대조했다. 룸미러와 광고판 조작 안내가 가려지지 않는 것을 확인했다. 기존 단계별 전체본과 25,851개 프레임의 재생 시각 및 오디오 해시 일치. 자막은 영상에 합성해 별도 내장 트랙 없음 경고만 남았다.
 - 사용자 최종 검토는 미확인. 기존 영상과 게임 소스는 보존했다. 이 기록만 로컬 커밋하며 상대 작업 영향, 원격 푸시·병합, Drive 업로드는 없다.
+
+## 2026-12-07 추가 편집 — 장소와 퍼즐 설명의 표시 시점 분리
+
+- 새누 측 Codex / main 784cf02 / 인계 가능. 상단과 하단이 동시에 표시될 필요가 없다는 피드백을 반영했다. 기존 기획서와 origin/main B-067, B-072를 확인했다.
+- C:/Users/rlato/Videos/OutOfScale_1207/의 timed_locations.txt, timed_explanations.txt, retime_guide.py, timed_edit.py로 장소명을 공간 진입 시점 12곳에 배치했다. 하단 문구 28개는 유지하고 실제 조작과 결과에 맞췄다. 생활관에서는 철판이 발판을 누르고 TV가 켜질 때까지 설명을 남겼다.
+- Out_of_Scale_Journey_Timed_KO.mp4 및 하단 SRT, 생활관 예시 Out_of_Scale_Timing_Example.mp4(36.73초)를 저장했다. timed_validate.py로 위치 12곳과 설명 28곳의 출력, 최소 10프레임 간격, 이전 전체본과 오디오 해시 및 25,851개 프레임 재생 시각 일치를 확인했다. 전체본과 예시 화면을 추출해 검토했다.
+- 기존 영상과 게임 소스 보존. 완성본 사용자 검토 미확인. 이 기록만 로컬 커밋하며 상대 작업 영향, 원격 푸시·병합, Drive 업로드는 없다.
